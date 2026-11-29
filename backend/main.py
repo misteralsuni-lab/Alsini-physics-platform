@@ -5,7 +5,8 @@ import re
 import uuid
 from typing import List, Optional
 
-import google.generativeai as genai
+from google import genai
+from google.genai import types as genai_types
 import requests
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -86,6 +87,23 @@ def _env_float(name: str, default: float, min_val: float, max_val: float) -> flo
     return max(min_val, min(max_val, parsed))
 
 
+ALLOWED_GEMINI_THINKING_LEVELS = frozenset({"low", "medium", "high", "xhigh"})
+
+
+def _env_choice(name: str, default: str, allowed: frozenset[str]) -> str:
+    """Return a validated lowercase enum env var or default if unset/invalid."""
+    raw = _env_str(name, default).lower()
+    if raw in allowed:
+        return raw
+    logger.warning(
+        "Invalid %s=%r; falling back to default %r.",
+        name,
+        raw[:32],
+        default,
+    )
+    return default
+
+
 # Environment Variables
 GEMINI_API_KEY = _env_str("GEMINI_API_KEY") or None
 NVIDIA_API_KEY = _env_str("NVIDIA_API_KEY") or None
@@ -94,10 +112,21 @@ SUPABASE_URL = _env_str("SUPABASE_URL").rstrip("/") or None
 SUPABASE_KEY = _env_str("SUPABASE_SERVICE_ROLE_KEY") or _env_str("SUPABASE_SERVICE_KEY") or None
 SUPABASE_ANON_KEY = _env_str("SUPABASE_ANON_KEY") or None
 
-OPENCODE_ZEN_MODEL = _env_str("OPENCODE_ZEN_MODEL", "deepseek-v4.1-flash-free")
+# Tier 1 (Primary) & Tier 2 (Latest Gemini Fallbacks)
+GEMINI_CHAT_MODEL = _env_str("GEMINI_CHAT_MODEL", "gemini-4-hydrogen")
+GEMINI_THINKING_LEVEL = _env_choice(
+    "GEMINI_THINKING_LEVEL", "medium", ALLOWED_GEMINI_THINKING_LEVELS
+)
+GEMINI_FALLBACK_MODEL = _env_str("GEMINI_FALLBACK_MODEL", "gemini-3.8-flash")
+GEMINI_LITE_FALLBACK_MODEL = _env_str(
+    "GEMINI_LITE_FALLBACK_MODEL", "gemini-3.5-flash-lite"
+)
+# Tier 3 (Cross-Provider Fallback — NVIDIA NIM)
 NVIDIA_CHAT_MODEL = _env_str("NVIDIA_CHAT_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b")
 NVIDIA_FALLBACK_CHAT_MODEL = _env_str("NVIDIA_FALLBACK_CHAT_MODEL", "nvidia/nemotron-3.5-bolt-e4b")
-GEMINI_CHAT_MODEL = _env_str("GEMINI_CHAT_MODEL", "gemini-2.5-flash")
+# Tier 4 (Optional Fallback — OpenCode Zen, only when OPENCODE_ZEN_API_KEY is set)
+OPENCODE_ZEN_MODEL = _env_str("OPENCODE_ZEN_MODEL", "deepseek-v4.1-flash-free")
+# Active RAG Embedding Model (preserved)
 EMBED_MODEL = _env_str("NVIDIA_EMBED_MODEL", "nvidia/nemotron-3.5-embed-1b")
 EMBED_DIM = 1024
 LLM_TIMEOUT_SECONDS = _env_float("LLM_TIMEOUT_SECONDS", 30.0, 5.0, 90.0)
@@ -111,6 +140,8 @@ def _sanitize_error_text(exc: Exception) -> str:
             msg = msg.replace(secret, "[REDACTED]")
     msg = re.sub(r"(Bearer\s+)[A-Za-z0-9._-]+", r"\1[REDACTED]", msg, flags=re.IGNORECASE)
     msg = re.sub(r"([?&]key=)[^&\s]+", r"\1[REDACTED]", msg, flags=re.IGNORECASE)
+    msg = re.sub(r"(x-goog-api-key\s*[:=]\s*)\S+", r"\1[REDACTED]", msg, flags=re.IGNORECASE)
+    msg = re.sub(r"AIza[A-Za-z0-9_-]{20,}", "[REDACTED]", msg)
     return f"{type(exc).__name__}: {msg[:180]}" if msg else type(exc).__name__
 
 
@@ -248,9 +279,28 @@ def get_current_user(
     return user
 
 
-# Initialize APIs (max_retries=0 so multi-tier fallback does not multiply latency)
-if GEMINI_API_KEY:
-    genai.configure(api_key=GEMINI_API_KEY)
+# Initialize APIs (single attempt / max_retries=0 so multi-tier fallback does not multiply latency)
+def _build_gemini_client(api_key: Optional[str]) -> Optional[genai.Client]:
+    """Initialize the google-genai client with bounded timeout and single-attempt fast failover."""
+    if not api_key:
+        return None
+    try:
+        http_kwargs: dict = {"timeout": int(LLM_TIMEOUT_SECONDS * 1000)}
+        if hasattr(genai_types, "HttpRetryOptions"):
+            http_kwargs["retry_options"] = genai_types.HttpRetryOptions(attempts=1)
+        return genai.Client(
+            api_key=api_key,
+            http_options=genai_types.HttpOptions(**http_kwargs),
+        )
+    except Exception as exc:
+        logger.warning(
+            "Failed to initialize Gemini client (%s); Gemini tiers disabled.",
+            _sanitize_error_text(exc),
+        )
+        return None
+
+
+gemini_client = _build_gemini_client(GEMINI_API_KEY)
 
 nvidia_client = OpenAI(
     base_url="https://integrate.api.nvidia.com/v1",
@@ -1180,12 +1230,12 @@ def _model_tag(model_name: str) -> str:
 # Semantic Router Logic
 def evaluate_routing(prompt: str) -> str:
     """Return the highest-priority configured LLM provider name."""
-    if opencode_zen_client:
-        return "OPENCODE_ZEN"
+    if gemini_client:
+        return "GEMINI"
     if nvidia_client:
         return "NVIDIA"
-    if GEMINI_API_KEY:
-        return "GEMINI"
+    if opencode_zen_client:
+        return "OPENCODE_ZEN"
     return "NONE"
 
 
@@ -1222,7 +1272,8 @@ def _call_opencode_zen(
     content = (response.choices[0].message.content or "").strip()
     if not content:
         raise RuntimeError("OpenCode Zen returned empty response")
-    return content, f"OPENCODE_ZEN_{_model_tag(OPENCODE_ZEN_MODEL)}"
+    logger.info("[LLM] Served reply via provider=OPENCODE_ZEN model=%s", OPENCODE_ZEN_MODEL)
+    return content, OPENCODE_ZEN_MODEL
 
 
 def _call_nvidia(
@@ -1233,12 +1284,12 @@ def _call_nvidia(
     max_tokens: int = 4096,
 ) -> tuple[str, str]:
     full_messages = [{"role": "system", "content": system_prompt}] + messages
-    candidate_models = list(dict.fromkeys([NVIDIA_CHAT_MODEL, NVIDIA_FALLBACK_CHAT_MODEL]))
+    candidate_models = [
+        m for m in dict.fromkeys([NVIDIA_CHAT_MODEL, NVIDIA_FALLBACK_CHAT_MODEL]) if m
+    ]
     last_exc: Optional[Exception] = None
 
     for model_name in candidate_models:
-        if not model_name:
-            continue
         try:
             response = nvidia_client.chat.completions.create(
                 model=model_name,
@@ -1250,7 +1301,8 @@ def _call_nvidia(
             content = (response.choices[0].message.content or "").strip()
             if not content:
                 raise RuntimeError(f"NVIDIA model {model_name} returned empty response")
-            return content, _model_tag(model_name)
+            logger.info("[LLM] Served reply via provider=NVIDIA model=%s", model_name)
+            return content, model_name
         except Exception as exc:
             last_exc = exc
             logger.warning(
@@ -1264,38 +1316,122 @@ def _call_nvidia(
     raise RuntimeError("No NVIDIA chat model configured")
 
 
-def _call_gemini(
+def _gemini_candidate_models() -> list[str]:
+    """Return deduplicated, non-empty Gemini candidate models in priority order."""
+    candidates = [
+        GEMINI_CHAT_MODEL,
+        GEMINI_FALLBACK_MODEL,
+        GEMINI_LITE_FALLBACK_MODEL,
+    ]
+    return [m.strip() for m in dict.fromkeys(candidates) if m and m.strip()]
+
+
+def _resolve_gemini_thinking_level(
+    model_name: str,
+    configured_level: Optional[str] = None,
+) -> str:
+    """Validate and clamp thinking_level for the target Gemini model."""
+    level = (configured_level if configured_level is not None else GEMINI_THINKING_LEVEL).strip().lower()
+    if level not in ALLOWED_GEMINI_THINKING_LEVELS:
+        level = "medium"
+    if level == "xhigh" and not model_name.lower().startswith("gemini-4"):
+        return "high"
+    return level
+
+
+def _build_gemini_contents(
     history: Optional[List[Message]],
     user_prompt: str,
-    system_prompt: str,
-    *,
-    temperature: float = 0.2,
-) -> tuple[str, str]:
-    gemini_history = []
+) -> list[genai_types.Content]:
+    """Build Gemini Content turns guaranteed never to end on a model turn."""
+    contents: list[genai_types.Content] = []
     for msg in history or []:
         content = (msg.content or "").strip()
         if not content:
             continue
         role = "user" if msg.role == "user" else "model"
-        gemini_history.append({"role": role, "parts": [{"text": content}]})
+        contents.append(
+            genai_types.Content(
+                role=role,
+                parts=[genai_types.Part.from_text(text=content)],
+            )
+        )
 
-    local_model = genai.GenerativeModel(
-        GEMINI_CHAT_MODEL,
-        system_instruction=system_prompt,
-        generation_config={"temperature": temperature},
-    )
-    chat = local_model.start_chat(history=gemini_history)
-    result = chat.send_message(
-        user_prompt,
-        request_options={"timeout": LLM_TIMEOUT_SECONDS},
-    )
-    try:
-        reply_text = (result.text or "").strip()
-    except ValueError as exc:
-        raise RuntimeError("Gemini response had no text content") from exc
-    if not reply_text:
-        raise RuntimeError("Gemini returned empty response")
-    return reply_text, "GEMINI_FLASH"
+    prompt_text = (user_prompt or "").strip()
+    if prompt_text:
+        contents.append(
+            genai_types.Content(
+                role="user",
+                parts=[genai_types.Part.from_text(text=prompt_text)],
+            )
+        )
+    else:
+        while contents and contents[-1].role == "model":
+            contents.pop()
+        if not contents:
+            raise ValueError("Cannot send empty prompt to Gemini.")
+
+    return contents
+
+
+def _call_gemini(
+    history: Optional[List[Message]],
+    user_prompt: str,
+    system_prompt: str,
+) -> tuple[str, str]:
+    """
+    Call Gemini models in priority order (Tier 1 -> Tier 2) using google-genai.
+
+    Omits deprecated sampling parameters (temperature, top_p, top_k) and
+    legacy thinking_budget; passes ThinkingConfig(thinking_level=...).
+    """
+    if not gemini_client:
+        raise RuntimeError("Gemini client is not configured")
+
+    candidate_models = _gemini_candidate_models()
+    if not candidate_models:
+        raise RuntimeError("No Gemini chat model configured")
+
+    contents = _build_gemini_contents(history, user_prompt)
+    last_exc: Optional[Exception] = None
+
+    for model_name in candidate_models:
+        thinking_level = _resolve_gemini_thinking_level(model_name)
+        try:
+            config = genai_types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                thinking_config=genai_types.ThinkingConfig(
+                    thinking_level=thinking_level,
+                ),
+            )
+            result = gemini_client.models.generate_content(
+                model=model_name,
+                contents=contents,
+                config=config,
+            )
+            try:
+                reply_text = (result.text or "").strip()
+            except (ValueError, AttributeError) as exc:
+                raise RuntimeError(f"Gemini model {model_name} response had no text content") from exc
+            if not reply_text:
+                raise RuntimeError(f"Gemini model {model_name} returned empty response")
+            logger.info(
+                "[LLM] Served reply via provider=GEMINI model=%s thinking_level=%s",
+                model_name,
+                thinking_level,
+            )
+            return reply_text, model_name
+        except Exception as exc:
+            last_exc = exc
+            logger.warning(
+                "Gemini model %s failed (%s); trying next Gemini model if available.",
+                model_name,
+                _sanitize_error_text(exc),
+            )
+
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError("No Gemini chat model configured")
 
 
 def _call_llm_with_fallback(
@@ -1309,17 +1445,19 @@ def _call_llm_with_fallback(
 ):
     """
     Execute an LLM request across configured providers in strict priority order:
-    OpenCode Zen -> NVIDIA NIM -> Gemini 2.5 Flash.
+    Gemini (gemini-4-hydrogen -> gemini-3.8-flash -> gemini-3.5-flash-lite)
+    -> NVIDIA NIM (nemotron-3.5-super-vl-120b-a12b -> nemotron-3.5-bolt-e4b)
+    -> optional OpenCode Zen (deepseek-v4.1-flash-free).
 
     Never leaks raw upstream error details or keys to the caller.
     """
     providers: list[str] = []
-    if opencode_zen_client:
-        providers.append("OPENCODE_ZEN")
+    if gemini_client:
+        providers.append("GEMINI")
     if nvidia_client:
         providers.append("NVIDIA")
-    if GEMINI_API_KEY:
-        providers.append("GEMINI")
+    if opencode_zen_client:
+        providers.append("OPENCODE_ZEN")
 
     if not providers:
         raise HTTPException(status_code=503, detail="AI service is not configured.")
@@ -1328,17 +1466,17 @@ def _call_llm_with_fallback(
 
     for provider in providers:
         try:
-            if provider == "OPENCODE_ZEN":
-                raw_reply, model_used = _call_opencode_zen(
-                    messages, system_prompt, temperature=temperature, max_tokens=max_tokens
+            if provider == "GEMINI":
+                raw_reply, model_used = _call_gemini(
+                    history, user_prompt, system_prompt
                 )
             elif provider == "NVIDIA":
                 raw_reply, model_used = _call_nvidia(
                     messages, system_prompt, temperature=temperature, max_tokens=max_tokens
                 )
             else:
-                raw_reply, model_used = _call_gemini(
-                    history, user_prompt, system_prompt, temperature=temperature
+                raw_reply, model_used = _call_opencode_zen(
+                    messages, system_prompt, temperature=temperature, max_tokens=max_tokens
                 )
 
             if validator is not None:

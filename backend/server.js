@@ -42,9 +42,9 @@ You never just give them the final answer immediately.
 Format your mathematical explanations cleanly.
 The UI has 4 tabs: Lesson, Worksheet, Simulation, and Quiz. If a student asks to view a resource, take a quiz, or use a simulation, you must append a navigation tag to the end of your response in the exact format: [SWITCH_TAB: TabName] (e.g., [SWITCH_TAB: Quiz]).`;
 
-// Configure the Gemini 2.5 Flash model for speed/cost efficiency & pass the system instruction
+// Configure the default Gemini chat model & pass the system instruction
 const model = genAI.getGenerativeModel({
-  model: 'gemini-2.5-flash',
+  model: process.env.GEMINI_CHAT_MODEL || 'gemini-4-hydrogen',
   systemInstruction: SYSTEM_INSTRUCTION,
 });
 

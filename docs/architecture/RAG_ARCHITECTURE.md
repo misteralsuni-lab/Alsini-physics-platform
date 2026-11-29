@@ -29,7 +29,7 @@ Hybrid Search (model-matched vector cosine similarity + PostgREST lexical fallba
   ↓
 Context Assembly (top-5 chunks + grounded asset/interactive context + metadata)
   ↓
-LLM (`OpenCode Zen → NVIDIA NIM → Gemini 2.5 Flash` fallback chain)
+LLM (`Gemini 4 Hydrogen → Gemini 3.8 Flash → Gemini 3.5 Flash-Lite → NVIDIA NIM → optional OpenCode Zen` fallback chain)
   ↓
 Student (response with compact citations)
 ```

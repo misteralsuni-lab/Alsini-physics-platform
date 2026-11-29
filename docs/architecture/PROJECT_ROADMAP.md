@@ -32,7 +32,7 @@ A modern, open-access physics education VLE with an AI tutor, RAG-powered retrie
 ## Phase 3: AI Tutor & Chat (Complete)
 
 - InteractiveTutor split-screen UI (document viewer + AI chat)
-- Express.js backend → Gemini 2.5 Flash (Socratic tutor persona)
+- Express.js backend (legacy, superseded by FastAPI Gemini 4 Hydrogen router) — Socratic tutor persona
 - Agentic tab switching via hidden `[SWITCH_TAB]` tags
 - Sliding AI Tutor drawer + floating action button
 
@@ -139,7 +139,7 @@ A modern, open-access physics education VLE with an AI tutor, RAG-powered retrie
 - Assessment for Learning (AFL) integration
 - Adaptive tutoring with personalised pathways
 - Frontend code-splitting (bundle < 500KB)
-- Migrate `google.generativeai` → `google.genai`
+- ✅ Migrated `google.generativeai` → `google.genai` (`gemini-4-hydrogen` primary + latest fallbacks)
 - Interactive physics simulations
 
 ---

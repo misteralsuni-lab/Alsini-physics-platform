@@ -40,7 +40,7 @@
 ┌──────────────────────────────────────────────────────────────────┐
 │                  Backend (FastAPI, port 8000)                     │
 │                                                                  │
-│  /api/tutor              → RAG retrieval + LLM (NVIDIA/Gemini)  │
+│  /api/tutor              → RAG retrieval + LLM (Gemini/NVIDIA)  │
 │  /api/search             → Pure vector search                    │
 │  /api/search/hybrid      → Vector + relational merge             │
 │  /api/question           → Question fetch                        │
@@ -54,7 +54,8 @@
 │    _format_chunks_as_context() → compact string (~500 chars)      │
 │    _chunks_to_sources() → TutorSource[] with citations           │
 │                                                                  │
-│  Model routing: OpenCode Zen → NVIDIA NIM → Gemini 2.5 Flash     │
+│  Model routing: Gemini 4 Hydrogen → Gemini 3.8 Flash →           │
+│    Gemini 3.5 Flash-Lite → NVIDIA NIM → optional OpenCode Zen    │
 │  Auth & CORS: Supabase Bearer JWT + explicit origin allowlist    │
 │                                                                  │
 │  — Legacy Express server (port 5000) available but deprecated — │
@@ -99,7 +100,7 @@
 | Math Rendering | KaTeX | Latest |
 | Backend (primary) | FastAPI + Uvicorn | Python 3.x |
 | Backend (legacy) | Express.js | Node.js |
-| AI Models | OpenCode Zen (`deepseek-v4.1-flash-free`), NVIDIA NIM (`nemotron-3.5-super-vl-120b-a12b` / `nemotron-3.5-bolt-e4b`), Gemini 2.5 Flash, `nvidia/nemotron-3.5-embed-1b` | — |
+| AI Models | Gemini (`gemini-4-hydrogen` primary, `gemini-3.8-flash` / `gemini-3.5-flash-lite` fallbacks via `google-genai`), NVIDIA NIM (`nemotron-3.5-super-vl-120b-a12b` / `nemotron-3.5-bolt-e4b`), optional OpenCode Zen (`deepseek-v4.1-flash-free`), `nvidia/nemotron-3.5-embed-1b` | — |
 | Database | PostgreSQL (via Supabase) | Latest |
 | Vector Search | pgvector (HNSW, cosine, 1024-dim) | Latest |
 | Storage | Supabase Storage (S3-compatible) | Latest |
@@ -124,10 +125,10 @@ User → Auth.jsx → supabase.auth.signInWithPassword()
 Student question → InteractiveTutor.handleSend()
        → POST /api/tutor {student_prompt, history, resource_id}
        → _retrieve_relevant_chunks(query)
-           → _embed_query() → NVIDIA NV-EmbedQA
+           → _embed_query() → nvidia/nemotron-3.5-embed-1b
            → match_resource_chunks RPC → top-5 chunks
        → _format_chunks_as_context(chunks) → compact string
-       → LLM (NVIDIA/Gemini) → response + citations
+       → LLM (Gemini 4 Hydrogen → fallbacks) → response + citations
        → InteractiveTutor renders: markdown + source chips
 ```
 
@@ -175,10 +176,10 @@ Worksheet render → GET /api/resources/{id}/assets
 | `VITE_API_URL` | Frontend | Backend FastAPI URL (default: localhost:8000) |
 | `SUPABASE_URL` | Backend | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Backend | Service role key for ingest pipelines |
-| `NVIDIA_API_KEY` | Backend | NVIDIA NIM + embedding API |
+| `NVIDIA_API_KEY` | Backend | RAG query embeddings + Tier 3 NVIDIA NIM fallback |
 | `NVIDIA_EMBED_MODEL` | Backend | Active embedding model (`nvidia/nemotron-3.5-embed-1b`) |
-| `OPENCODE_ZEN_API_KEY` | Backend | Primary OpenCode Zen LLM tier |
-| `GEMINI_API_KEY` | Backend | Google Gemini API (fallback tier) |
+| `GEMINI_API_KEY` | Backend | Google Gemini API (Tier 1 primary & Tier 2 fallbacks) |
+| `OPENCODE_ZEN_API_KEY` | Backend | Optional Tier 4 OpenCode Zen fallback |
 | `FRONTEND_URL` | Backend | Primary allowed CORS origin |
 | `CORS_ORIGINS` | Backend | Comma-separated CORS origin allowlist (no wildcard) |
 
