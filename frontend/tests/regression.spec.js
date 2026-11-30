@@ -114,10 +114,13 @@ test('[1] User can log in', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());
   await page.goto('/auth');
-  await expect(page.getByPlaceholder('Email Address')).toBeVisible({ timeout: 20_000 });
-  await page.getByPlaceholder('Email Address').fill(E2E_EMAIL);
-  await page.getByPlaceholder('Password').fill(E2E_PASSWORD);
-  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  const passwordToggle = page.getByRole('button', { name: /Use password instead/i });
+  await expect(passwordToggle).toBeVisible({ timeout: 20_000 });
+  await passwordToggle.click();
+  await expect(page.getByLabel(/Email address/i)).toBeVisible({ timeout: 20_000 });
+  await page.getByLabel(/Email address/i).fill(E2E_EMAIL);
+  await page.getByLabel(/^Password$/i).fill(E2E_PASSWORD);
+  await page.getByRole('button', { name: /^Sign in$/i }).click();
   await page.waitForURL('**/dashboard**', { timeout: 20_000 });
   await expect(page).toHaveURL(/\/dashboard/);
 });

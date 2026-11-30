@@ -12,10 +12,15 @@ const AUTH_FILE = 'playwright/.auth/user.json';
 setup('authenticate test account', async ({ page }) => {
   await page.goto('/auth');
 
-  await expect(page.getByPlaceholder('Email Address')).toBeVisible();
-  await page.getByPlaceholder('Email Address').fill(EMAIL);
-  await page.getByPlaceholder('Password').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  // Open the quiet Email + Password fallback toggle
+  const passwordToggle = page.getByRole('button', { name: /Use password instead/i });
+  await expect(passwordToggle).toBeVisible();
+  await passwordToggle.click();
+
+  await expect(page.getByLabel(/Email address/i)).toBeVisible();
+  await page.getByLabel(/Email address/i).fill(EMAIL);
+  await page.getByLabel(/^Password$/i).fill(PASSWORD);
+  await page.getByRole('button', { name: /^Sign in$/i }).click();
 
   // Successful login redirects to the dashboard.
   await page.waitForURL('**/dashboard**', { timeout: 20_000 });

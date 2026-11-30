@@ -1,6 +1,7 @@
 import React, { useEffect, useState, Component, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { supabase } from './lib/supabaseClient';
+import { getSafeRedirectPath } from './lib/authHelpers';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import Features from './components/Features';
@@ -120,12 +121,24 @@ const AppContent = ({ session }) => {
           <Route path="/" element={session ? <Navigate to="/dashboard" replace /> : <Home />} />
           <Route
             path="/auth"
-            element={session ? <Navigate to="/dashboard" replace /> : <Auth />}
+            element={
+              session ? (
+                <Navigate to={getSafeRedirectPath(location.state?.from, '/dashboard')} replace />
+              ) : (
+                <Auth />
+              )
+            }
           />
           <Route path="/update-password" element={<UpdatePassword />} />
           <Route
             path="/dashboard"
-            element={session ? <VLEDashboard session={session} /> : <Navigate to="/auth" replace />}
+            element={
+              session ? (
+                <VLEDashboard session={session} />
+              ) : (
+                <Navigate to="/auth" state={{ from: location.pathname }} replace />
+              )
+            }
           >
             <Route index element={null} />
             <Route path="unit/:unitId/chapter/:chapterId" element={null} />

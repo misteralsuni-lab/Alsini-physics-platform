@@ -431,3 +431,109 @@ details.studio-disclosure:not([open])::details-content {
     background: transparent;
   }
 }
+
+/* ==========================================================================
+   Modern Web Guidance: Auth Form Ergonomics, :user-invalid & Single-Input OTP
+   ========================================================================== */
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.auth-label {
+  display: inline-block;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #F5F5F5;
+  line-height: 1.4;
+}
+
+.auth-hint {
+  font-size: 0.8125rem;
+  color: #9CA3AF;
+  line-height: 1.45;
+}
+
+.auth-input {
+  width: 100%;
+  font: inherit;
+  /* Minimum 1rem (16px) prevents iOS Safari auto-zoom on focus */
+  font-size: max(1rem, 1em);
+  min-height: 48px;
+  padding: 0.6875rem 0.875rem;
+  border-radius: 0.375rem;
+  background-color: #050505;
+  color: #F5F5F5;
+  border: 1px solid #2A2A2A;
+  box-sizing: border-box;
+  transition: border-color 0.15s var(--eduvle-ease-out), background-color 0.15s var(--eduvle-ease-out);
+}
+
+.auth-input::placeholder {
+  color: #6B7280;
+}
+
+.auth-input:hover {
+  border-color: #3F3F46;
+}
+
+.auth-input:focus-visible {
+  outline: 2px solid #00D4AA;
+  outline-offset: 2px;
+  border-color: #00D4AA;
+}
+
+/* Single-input 6-digit OTP styling: avoids multi-box autofill/paste/SR breakage */
+.auth-otp-input {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 1.5rem;
+  font-weight: 500;
+  letter-spacing: 0.42em;
+  text-align: center;
+  padding-inline-start: calc(0.875rem + 0.42em);
+  min-height: 54px;
+  font-variant-numeric: tabular-nums;
+}
+
+.auth-error-msg {
+  display: none;
+  align-items: flex-start;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: #FCA5A5;
+  margin-block-start: 0.125rem;
+}
+
+/* Show error state only after user interaction (:user-invalid) with baseline fallback */
+.auth-input:is(:user-invalid, .user-invalid-fallback) {
+  border-color: #EF4444;
+  background-color: rgba(239, 68, 68, 0.06);
+}
+
+.auth-input:is(:user-valid, .user-valid-fallback) {
+  border-color: rgba(34, 197, 94, 0.55);
+}
+
+.auth-input:is(:user-invalid, .user-invalid-fallback) + .auth-error-msg,
+.auth-field:has(.auth-input:is(:user-invalid, .user-invalid-fallback)) .auth-error-msg {
+  display: flex;
+}
+
+@media (pointer: coarse) {
+  .auth-input {
+    min-height: 52px;
+  }
+}
+
+@media (forced-colors: active) {
+  .auth-input {
+    border: 1px solid CanvasText;
+  }
+  .auth-input:is(:user-invalid, .user-invalid-fallback) {
+    border-color: Mark;
+  }
+}
