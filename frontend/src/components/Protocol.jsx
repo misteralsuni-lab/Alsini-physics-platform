@@ -1,154 +1,128 @@
-import React, { useLayoutEffect, useRef } from 'react';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import React from 'react';
+import { Compass, Activity, BookOpen, CheckCircle2 } from 'lucide-react';
 
-gsap.registerPlugin(ScrollTrigger);
-
-function Motif1() {
-    return (
-        <svg className="w-full h-full text-accent-cyan opacity-80" viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" strokeWidth="0.5" className="animate-[spin_20s_linear_infinite]" strokeDasharray="4 4" />
-            <circle cx="50" cy="50" r="30" fill="none" stroke="currentColor" strokeWidth="1" className="animate-[spin_15s_linear_infinite_reverse]" strokeDasharray="10 5" />
-            <circle cx="50" cy="50" r="20" fill="none" stroke="currentColor" strokeWidth="2" className="animate-[spin_10s_linear_infinite]" strokeDasharray="20 10" />
-            <circle cx="50" cy="50" r="10" fill="currentColor" className="opacity-50 blur-[2px]" />
-        </svg>
-    );
-}
-
-function Motif2() {
-    return (
-        <div className="relative w-full h-full">
-            <div className="absolute inset-0 bg-[radial-gradient(var(--tw-colors-secondary)_1px,transparent_1px)] [background-size:20px_20px] opacity-20"></div>
-            <div className="absolute top-0 left-0 w-full h-[2px] bg-accent-purple shadow-[0_0_15px_rgba(123,97,255,0.8)] animate-[translateY_3s_ease-in-out_infinite_alternate]" style={{ animationName: 'scan' }}></div>
-            <style>{`
-        @keyframes scan {
-          0% { transform: translateY(0); }
-          100% { transform: translateY(300px); }
-        }
-      `}</style>
-        </div>
-    );
-}
-
-function Motif3() {
-    const pathRef = useRef(null);
-
-    useLayoutEffect(() => {
-        gsap.to(pathRef.current, {
-            strokeDashoffset: 0,
-            duration: 2,
-            ease: 'none',
-            repeat: -1,
-        });
-    }, []);
-
-    return (
-        <svg className="w-full h-full text-accent-cyan drop-shadow-[0_0_10px_rgba(34,211,238,0.5)]" viewBox="0 -50 200 100" preserveAspectRatio="none">
-            <path
-                ref={pathRef}
-                d="M 0 0 L 40 0 L 50 -40 L 60 40 L 70 -20 L 80 10 L 90 0 L 200 0"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeDasharray="300"
-                strokeDashoffset="300"
-            />
-        </svg>
-    );
-}
+const PROTOCOL_STAGES = [
+  {
+    num: '01',
+    stage: 'Stage 1',
+    title: 'Foundation & Intuition',
+    accent: '#00D4AA',
+    icon: Compass,
+    description:
+      'Start every block with visual simulations before equations — from walking the 24 m Classroom Loop to flipping 1D velocity vectors — paired with crystal-clear stacked equations.',
+    artifact: 'Classroom Loop · 1D Vector Flip · Formula Triangle',
+  },
+  {
+    num: '02',
+    stage: 'Stage 2',
+    title: 'Interactive Motion Graph',
+    accent: '#FF6B35',
+    icon: Activity,
+    description:
+      'Explore synchronized distance-time and velocity-time plots directly on an oscilloscope grid. Drag gradient calipers, shade area intervals, and match real motion stories.',
+    artifact: 'd-t / v-t Sync · Δy/Δt Calipers · Exact Area Split',
+  },
+  {
+    num: '03',
+    stage: 'Stage 3',
+    title: 'Guided Practice + AI Tutor',
+    accent: '#6C5CE7',
+    icon: BookOpen,
+    description:
+      'Step through I Do / We Do worked examples with explicit units, Examiner Alerts, and substitutions. Any tap connects your current graph or equation to the AI Physics Tutor.',
+    artifact: 'Worked Examples · Examiner Alerts · AI Tutor Coaching',
+  },
+  {
+    num: '04',
+    stage: 'Stage 4',
+    title: 'Calm Self-Check & Application',
+    accent: '#22C55E',
+    icon: CheckCircle2,
+    description:
+      'Confirm mastery with untimed Self-Checks and a quick reflection, then apply your skills to the motion Practical Guide, side-by-side original Worksheet PDF, and chapter quiz.',
+    artifact: 'Untimed Self-Checks · Practical Guide · Original Worksheet',
+  },
+];
 
 export default function Protocol() {
-    const container = useRef(null);
+  return (
+    <section
+      id="protocol"
+      className="w-full py-20 sm:py-24 px-4 sm:px-6 lg:px-8 bg-[#050505] border-b border-[#1F1F1F]"
+    >
+      <div className="max-w-7xl mx-auto space-y-12">
+        <div className="space-y-4 max-w-3xl">
+          <div className="flex items-center gap-3">
+            <span className="font-mono text-xs uppercase tracking-[0.12em] text-[#00D4AA]">
+              03 // Learning Protocol
+            </span>
+            <span className="h-[2px] w-12 bg-[#00D4AA]" aria-hidden="true" />
+          </div>
+          <h2
+            className="font-display font-semibold text-[#F5F5F5] tracking-[-0.02em] leading-[1.15] text-balance"
+            style={{ fontSize: 'clamp(1.75rem, 1.2rem + 2vw, 2.75rem)' }}
+          >
+            Four deliberate stages in every Learning Block.
+          </h2>
+          <p className="text-[#9CA3AF] text-base leading-relaxed max-w-[62ch] text-pretty">
+            Each Chapter 1 block follows the same calm, repeatable sequence so students build physical intuition first, verify mathematically on live graphs, and apply cleanly under exam conditions.
+          </p>
+        </div>
 
-    useLayoutEffect(() => {
-        let ctx = gsap.context(() => {
-            const cards = gsap.utils.toArray('.protocol-card');
-
-            cards.forEach((card, i) => {
-                ScrollTrigger.create({
-                    trigger: card,
-                    start: "top top",
-                    endTrigger: container.current,
-                    end: "bottom bottom",
-                    pin: true,
-                    pinSpacing: false,
-                    scrub: true,
-                });
-
-                if (i < cards.length - 1) {
-                    gsap.to(card, {
-                        scale: 0.9,
-                        opacity: 0.5,
-                        filter: 'blur(10px)',
-                        scrollTrigger: {
-                            trigger: cards[i + 1],
-                            start: "top bottom",
-                            end: "top top",
-                            scrub: true,
-                        }
-                    });
-                }
-            });
-        }, container);
-        return () => ctx.revert();
-    }, []);
-
-    const steps = [
-        {
-            num: "01",
-            title: "THE FOUNDATION",
-            desc: "A rigorous grounding in Edexcel specification requirements, ensuring absolute clarity on core physical principles.",
-            motif: <Motif1 />
-        },
-        {
-            num: "02",
-            title: "THE SYNTHESIS",
-            desc: "Connecting discrete concepts through interactive simulations and visual modeling to build deep tuition intuition.",
-            motif: <Motif2 />
-        },
-        {
-            num: "03",
-            title: "THE APPLICATION",
-            desc: "Mastering exam technique with structured past paper exposure under timed conditions.",
-            motif: <Motif3 />
-        }
-    ];
-
-    return (
-        <section ref={container} className="relative w-full bg-background" id="methodology">
-            <div className="pb-32 pt-16 text-center">
-                <h2 className="font-sans font-bold tracking-widest text-accent-purple uppercase text-sm mb-4">Methodology</h2>
-                <h3 className="font-drama italic text-5xl md:text-6xl text-primary">The Revision Protocol</h3>
-            </div>
-
-            <div className="relative w-full pb-[100vh]">
-                {steps.map((step, i) => (
-                    <div
-                        key={i}
-                        className="protocol-card absolute top-0 left-0 w-full h-[100vh] flex items-center justify-center p-6"
-                        style={{ zIndex: i }}
-                    >
-                        <div className="w-full max-w-5xl h-[70vh] bg-surface/80 backdrop-blur-3xl rounded-[3rem] border border-white/10 shadow-2xl flex flex-col md:flex-row overflow-hidden relative">
-
-                            <div className="flex-1 p-12 md:p-20 flex flex-col justify-center relative z-10">
-                                <div className="font-mono text-accent-cyan text-xl mb-4 tracking-widest">{step.num} //</div>
-                                <h4 className="font-sans font-bold text-4xl md:text-5xl text-primary mb-6">{step.title}</h4>
-                                <p className="font-sans text-lg text-secondary leading-relaxed max-w-md">
-                                    {step.desc}
-                                </p>
-                            </div>
-
-                            <div className="flex-1 bg-dark/50 relative overflow-hidden flex items-center justify-center p-12">
-                                {/* SVG Motif Container */}
-                                <div className="w-full h-full max-w-[300px] max-h-[300px] relative">
-                                    {step.motif}
-                                </div>
-                            </div>
-
-                        </div>
+        <ol className="grid grid-cols-1 md:grid-cols-2 gap-6 list-none p-0 m-0">
+          {PROTOCOL_STAGES.map((item) => {
+            const Icon = item.icon;
+            return (
+              <li
+                key={item.num}
+                className="landing-card landing-reveal p-6 sm:p-7 flex flex-col justify-between gap-5"
+              >
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span
+                        className="font-display font-bold text-2xl tabular-nums leading-none"
+                        style={{ color: item.accent }}
+                      >
+                        {item.num}
+                      </span>
+                      <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#9CA3AF]">
+                        // {item.stage}
+                      </span>
                     </div>
-                ))}
-            </div>
-        </section>
-    );
+
+                    <div
+                      className="w-9 h-9 rounded-md bg-[#050505] border border-[#1F1F1F] flex items-center justify-center shrink-0"
+                      style={{ color: item.accent }}
+                    >
+                      <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                    </div>
+                  </div>
+
+                  <h3 className="font-display text-xl font-semibold text-[#F5F5F5]">
+                    {item.title}
+                  </h3>
+
+                  <p className="text-sm text-[#9CA3AF] leading-relaxed text-pretty">
+                    {item.description}
+                  </p>
+                </div>
+
+                <div className="pt-3 border-t border-[#1F1F1F] flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] text-[#9CA3AF]">
+                    {item.artifact}
+                  </span>
+                  <span
+                    className="h-[2px] w-8 shrink-0"
+                    style={{ backgroundColor: item.accent }}
+                    aria-hidden="true"
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </section>
+  );
 }

@@ -1,50 +1,143 @@
 import React from 'react';
+import { ArrowRight, Check, Clock, Send } from 'lucide-react';
 import Button from './Button';
 
+const LIVE_FEATURES = [
+  '4 Interactive Learning Blocks on Movement and Position',
+  'Touchable d-t & v-t Motion Graphs with Gradient & Area Labs',
+  'AI Physics Tutor grounded in Edexcel mark schemes & examiner reports',
+  'Motion Practical Guide, Original Past-Paper Worksheet & Calm Self-Checks',
+];
+
+const UPCOMING_FEATURES = [
+  'AS & A2 Mechanics, Waves & Electricity Studios (Planned)',
+  'Interactive 3D Ramp & 50 Hz Ticker-Timer Virtual Lab (Next Milestone)',
+  'Core Practical Uncertainty Analysis & Synoptic Exam Practice (Planned)',
+];
+
 export default function CTA() {
-    return (
-        <section className="w-full py-40 px-6 md:px-12 lg:px-24 bg-surface z-10 relative">
-            <div className="max-w-6xl mx-auto text-center mb-20">
-                <h2 className="font-sans font-bold text-sm tracking-widest text-accent-cyan uppercase mb-4">Commence Protocol</h2>
-                <h3 className="font-drama italic text-5xl md:text-7xl text-primary">Select your exam route.</h3>
-                <p className="mt-6 font-sans text-secondary max-w-2xl mx-auto text-lg">
-                    Begin your revision journey instantly. No login required.
+  return (
+    <section
+      id="start"
+      className="w-full py-20 sm:py-24 px-4 sm:px-6 lg:px-8 bg-[#0D0D0D] border-b border-[#1F1F1F]"
+    >
+      <div className="max-w-7xl mx-auto space-y-12">
+        <div className="space-y-4 max-w-3xl">
+          <div className="flex items-center gap-3">
+            <span className="font-mono text-xs uppercase tracking-[0.12em] text-[#00D4AA]">
+              04 // Enter The Studio
+            </span>
+            <span className="h-[2px] w-12 bg-[#00D4AA]" aria-hidden="true" />
+          </div>
+          <h2
+            className="font-display font-semibold text-[#F5F5F5] tracking-[-0.02em] leading-[1.15] text-balance"
+            style={{ fontSize: 'clamp(1.75rem, 1.2rem + 2vw, 2.75rem)' }}
+          >
+            Start Chapter 1 in EDUVLE today.
+          </h2>
+          <p className="text-[#9CA3AF] text-base leading-relaxed max-w-[60ch] text-pretty">
+            Sign in with a free student account to save your quiet XP progress, unlock the docked AI Physics Tutor, and work through live IGCSE Chapter 1 lessons and worksheets.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Card 1: Live Now — Edexcel IGCSE Physics */}
+          <div className="landing-reveal bg-[#050505] border border-[#00D4AA]/40 rounded-lg p-6 sm:p-8 flex flex-col justify-between gap-8">
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-[#00D4AA] bg-[#00D4AA]/10 border border-[#00D4AA]/30 px-2.5 py-1 rounded">
+                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Live Now · Free Student Access</span>
+                </span>
+                <span className="font-mono text-xs text-[#9CA3AF]">
+                  4XPH1 · Unit 1
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F5F5]">
+                  Edexcel IGCSE Physics
+                </h3>
+                <p className="text-sm text-[#9CA3AF] leading-relaxed">
+                  Chapter 1: Movement and Position — interactive lessons, graphs, practical guide, and worksheets ready for study right now.
                 </p>
+              </div>
+
+              <ul className="space-y-3 text-sm text-[#F5F5F5] list-none p-0 m-0 pt-2">
+                {LIVE_FEATURES.map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <Check
+                      className="w-4 h-4 text-[#00D4AA] shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
-            <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-8">
-                {/* IGCSE Card */}
-                <div className="group relative bg-background rounded-[3rem] p-12 border border-white/5 hover:border-accent-cyan/50 transition-colors duration-500 overflow-hidden flex flex-col items-center text-center">
-                    <div className="absolute inset-0 bg-gradient-to-b from-accent-cyan/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
-
-                    <div className="relative z-10">
-                        <h4 className="font-mono text-xl text-accent-cyan mb-2">Level 1</h4>
-                        <h5 className="font-sans font-bold text-4xl text-primary mb-6">Edexcel IGCSE</h5>
-                        <ul className="text-secondary font-sans text-sm space-y-4 mb-10 text-left w-full max-w-[240px] mx-auto">
-                            <li className="flex items-center gap-3"><span className="text-accent-cyan">✓</span> Core & Extended Content</li>
-                            <li className="flex items-center gap-3"><span className="text-accent-cyan">✓</span> Interactive Quizzes</li>
-                            <li className="flex items-center gap-3"><span className="text-accent-cyan">✓</span> Full Past Paper DB</li>
-                        </ul>
-                        <Button variant="outline" className="w-full justify-center">Enter IGCSE Dashboard</Button>
-                    </div>
-                </div>
-
-                {/* A-Level Card */}
-                <div className="group relative bg-dark rounded-[3rem] p-12 border border-accent-purple/30 shadow-[0_0_30px_rgba(123,97,255,0.1)] hover:border-accent-purple/60 hover:shadow-[0_0_50px_rgba(123,97,255,0.2)] transition-all duration-500 overflow-hidden flex flex-col items-center text-center">
-                    <div className="absolute inset-0 bg-gradient-to-b from-accent-purple/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
-
-                    <div className="relative z-10">
-                        <h4 className="font-mono text-xl text-accent-purple mb-2">Level 2</h4>
-                        <h5 className="font-sans font-bold text-4xl text-primary mb-6">Edexcel A-Level</h5>
-                        <ul className="text-secondary font-sans text-sm space-y-4 mb-10 text-left w-full max-w-[240px] mx-auto">
-                            <li className="flex items-center gap-3"><span className="text-accent-purple">✓</span> AS & A2 Modules</li>
-                            <li className="flex items-center gap-3"><span className="text-accent-purple">✓</span> Core Practical Analysis</li>
-                            <li className="flex items-center gap-3"><span className="text-accent-purple">✓</span> Synoptic Question Training</li>
-                        </ul>
-                        <Button variant="accent" className="w-full justify-center">Enter A-Level Dashboard</Button>
-                    </div>
-                </div>
+            <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-[#1F1F1F]">
+              <Button to="/auth" variant="primary" className="w-full sm:w-auto">
+                <span>Enter IGCSE Studio</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Button>
+              <span className="font-mono text-xs text-[#9CA3AF]">
+                Free account · Instant Chapter 1 access
+              </span>
             </div>
-        </section>
-    );
+          </div>
+
+          {/* Card 2: Coming Soon — Edexcel A-Level Physics & Upcoming Labs */}
+          <div className="landing-reveal bg-[#050505] border border-[#1F1F1F] rounded-lg p-6 sm:p-8 flex flex-col justify-between gap-8">
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-[#FF6B35] bg-[#FF6B35]/10 border border-[#FF6B35]/30 px-2.5 py-1 rounded">
+                  <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Coming Soon · In Development</span>
+                </span>
+                <span className="font-mono text-xs text-[#9CA3AF]">
+                  IAS / IAL &amp; IGCSE Roadmap
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F5F5]">
+                  Edexcel A-Level Physics
+                </h3>
+                <p className="text-sm text-[#9CA3AF] leading-relaxed">
+                  A-Level modules are not live yet — currently in development alongside our upcoming 3D Ramp &amp; 50 Hz Ticker-Timer virtual lab. Join Telegram for release alerts and syllabus voting.
+                </p>
+              </div>
+
+              <ul className="space-y-3 text-sm text-[#D1D5DB] list-none p-0 m-0 pt-2">
+                {UPCOMING_FEATURES.map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <span
+                      className="font-mono text-[#FF6B35] shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    >
+                      →
+                    </span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="pt-4 border-t border-[#1F1F1F]">
+              <Button
+                variant="outline"
+                href="https://t.me/+K6arhuYMZss2YzE0"
+                target="_blank"
+                className="w-full sm:w-auto"
+              >
+                <Send className="w-4 h-4 text-[#00D4AA]" aria-hidden="true" />
+                <span>Get Release Updates on Telegram</span>
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }

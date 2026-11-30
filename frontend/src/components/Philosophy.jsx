@@ -1,62 +1,95 @@
-import React, { useLayoutEffect, useRef } from 'react';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import React from 'react';
+import { Check, Minus } from 'lucide-react';
 
-gsap.registerPlugin(ScrollTrigger);
+const CONVENTIONAL_ITEMS = [
+  'Passive video playlists and static PDF dumps with zero live feedback.',
+  'Countdown timers, streaks, and noisy gamification that rush understanding.',
+  'Generic AI chatbots blind to your active graph, equation, or worksheet question.',
+  'Cluttered revision pages that bury clear explanations under exam jargon.',
+];
+
+const EDUVLE_ITEMS = [
+  'Touchable d-t and v-t motion graphs with live gradient calipers and area shading.',
+  'Calm, untimed Self-Checks with gentle review prompts and quiet XP progress.',
+  'Docked AI Physics Tutor grounded in Edexcel mark schemes and examiner reports.',
+  'Clean, focused student lessons with distraction-free equations and worked models.',
+];
 
 export default function Philosophy() {
-    const container = useRef(null);
+  return (
+    <section
+      id="philosophy"
+      className="w-full py-20 sm:py-24 px-4 sm:px-6 lg:px-8 bg-[#0D0D0D] border-b border-[#1F1F1F]"
+    >
+      <div className="max-w-7xl mx-auto space-y-12">
+        <div className="space-y-4 max-w-3xl">
+          <div className="flex items-center gap-3">
+            <span className="font-mono text-xs uppercase tracking-[0.12em] text-[#FF6B35]">
+              02 // Design Philosophy
+            </span>
+            <span className="h-[2px] w-12 bg-[#FF6B35]" aria-hidden="true" />
+          </div>
+          <h2
+            className="font-display font-semibold text-[#F5F5F5] tracking-[-0.02em] leading-[1.15] text-balance"
+            style={{ fontSize: 'clamp(1.75rem, 1.2rem + 2vw, 2.75rem)' }}
+          >
+            Deep physical intuition over fragmented revision noise.
+          </h2>
+          <p className="text-[#9CA3AF] text-base leading-relaxed max-w-[62ch] text-pretty">
+            Most revision sites scatter notes, videos, and mark schemes across disconnected tabs. EDUVLE brings interactive simulations, Guided Practice, original past-paper Worksheets, and an Edexcel-grounded AI Physics Tutor into one calm studio.
+          </p>
+        </div>
 
-    useLayoutEffect(() => {
-        let ctx = gsap.context(() => {
-            // Parallax background
-            gsap.to('.philo-bg', {
-                yPercent: 20,
-                ease: 'none',
-                scrollTrigger: {
-                    trigger: container.current,
-                    start: 'top bottom',
-                    end: 'bottom top',
-                    scrub: true,
-                },
-            });
-
-            // Text reveal
-            gsap.from('.philo-text', {
-                y: 50,
-                opacity: 0,
-                duration: 1.2,
-                stagger: 0.2,
-                ease: 'power3.out',
-                scrollTrigger: {
-                    trigger: container.current,
-                    start: 'top 70%',
-                },
-            });
-        }, container);
-        return () => ctx.revert();
-    }, []);
-
-    return (
-        <section ref={container} className="relative w-full py-40 overflow-hidden bg-dark flex items-center justify-center">
-            {/* Background Image Parallax */}
-            <div className="absolute inset-x-0 -top-20 -bottom-20 z-0 philo-bg">
-                <img
-                    src="https://images.unsplash.com/photo-1550684848-fac1c5b4e853?q=80&w=2070&auto=format&fit=crop"
-                    alt="Bioluminescent texture"
-                    className="w-full h-full object-cover opacity-10"
-                />
-                <div className="absolute inset-0 bg-dark/60"></div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Conventional Platforms */}
+          <div className="landing-reveal bg-[#050505] border border-[#1F1F1F] rounded-lg p-6 sm:p-8 space-y-5">
+            <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#1F1F1F]">
+              <h3 className="font-display text-lg font-semibold text-[#9CA3AF]">
+                Typical Revision Platforms
+              </h3>
+              <span className="font-mono text-[11px] uppercase tracking-[0.07em] text-[#6B7280]">
+                Passive
+              </span>
             </div>
 
-            <div className="relative z-10 max-w-5xl mx-auto px-6 md:px-12 text-center flex flex-col items-center gap-12">
-                <p className="philo-text font-sans text-xl md:text-2xl text-secondary max-w-2xl leading-relaxed">
-                    Most revision platforms focus on: fragmented content and superficial metrics.
-                </p>
-                <p className="philo-text font-drama italic text-5xl md:text-7xl lg:text-[6rem] text-primary leading-tight tracking-tighter">
-                    We focus on: deep <span className="text-accent-cyan">mastery.</span>
-                </p>
+            <ul className="space-y-3.5 text-sm text-[#9CA3AF] leading-relaxed list-none p-0 m-0">
+              {CONVENTIONAL_ITEMS.map((item) => (
+                <li key={item} className="flex items-start gap-3">
+                  <Minus
+                    className="w-4 h-4 text-[#6B7280] shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* EDUVLE Approach */}
+          <div className="landing-reveal bg-[#050505] border border-[#00D4AA]/35 rounded-lg p-6 sm:p-8 space-y-5">
+            <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#1F1F1F]">
+              <h3 className="font-display text-lg font-semibold text-[#F5F5F5]">
+                EDUVLE Physics Studio
+              </h3>
+              <span className="font-mono text-[11px] uppercase tracking-[0.07em] text-[#00D4AA] bg-[#00D4AA]/10 border border-[#00D4AA]/30 px-2 py-0.5 rounded">
+                Calm Mastery
+              </span>
             </div>
-        </section>
-    );
+
+            <ul className="space-y-3.5 text-sm text-[#F5F5F5] leading-relaxed list-none p-0 m-0">
+              {EDUVLE_ITEMS.map((item) => (
+                <li key={item} className="flex items-start gap-3">
+                  <Check
+                    className="w-4 h-4 text-[#00D4AA] shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }

@@ -106,11 +106,9 @@ const SearchPanel = ({ resourceId, onNavigate }) => {
     }
   }, [query, resourceId, filterChunkType]);
 
-  const handleKey = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSearch();
-    }
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    handleSearch();
   };
 
   return (
@@ -118,35 +116,49 @@ const SearchPanel = ({ resourceId, onNavigate }) => {
       {/* Header */}
       <div className="p-4 border-b border-white/5">
         <div className="flex items-center gap-2 mb-3">
-          <Search className="w-4 h-4 text-emerald-400" />
-          <h3 className="text-sm font-drama text-emerald-400 uppercase tracking-wider">
+          <Search className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+          <h3 className="text-sm font-studio-display font-semibold text-emerald-400 uppercase tracking-wider">
             Knowledge Search
           </h3>
         </div>
-        <p className="text-[11px] text-gray-600 mb-3">
+        <p className="text-[11px] text-gray-500 mb-3">
           Semantic search across the worksheet's extracted knowledge.
         </p>
 
-        {/* Search input */}
-        <div className="relative">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={handleKey}
-            placeholder="Search concepts, formulas..."
-            className="w-full bg-[#111] border border-white/10 rounded-lg py-2.5 pl-3 pr-9 text-gray-200 text-sm focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 transition-all placeholder-gray-600"
-          />
-          {query && (
-            <button
-              onClick={() => { setQuery(''); setResults([]); setHasSearched(false); }}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-400 transition-colors"
-              aria-label="Clear search"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+        {/* Search input — native form submit provides automatic cross-browser IME safety */}
+        <form onSubmit={handleSubmit} className="relative flex items-center gap-1.5">
+          <label htmlFor="knowledge-search-input" className="visually-hidden">
+            Search concepts and formulas
+          </label>
+          <div className="relative flex-1">
+            <input
+              id="knowledge-search-input"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search concepts, formulas..."
+              className="w-full bg-[#111] border border-white/10 rounded-lg py-2.5 pl-3 pr-9 text-gray-200 text-sm focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 transition-all placeholder-gray-600"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => { setQuery(''); setResults([]); setHasSearched(false); }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 transition-colors"
+                aria-label="Clear search"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <button
+            type="submit"
+            disabled={isLoading || !query.trim()}
+            aria-label="Run knowledge search"
+            className="shrink-0 min-h-[40px] px-3 rounded-lg bg-[#00D4AA]/15 border border-[#00D4AA]/35 text-[#00D4AA] hover:bg-[#00D4AA]/25 disabled:opacity-40 transition-colors flex items-center justify-center"
+          >
+            <Search className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </form>
 
         {/* Chunk type filters */}
         <div className="flex flex-wrap gap-1.5 mt-2.5">

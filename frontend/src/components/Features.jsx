@@ -1,191 +1,252 @@
-import React, { useEffect, useRef, useState } from 'react';
-import gsap from 'gsap';
-// --- CARD 1: Diagnostic Shuffler ---
-function DiagnosticShuffler() {
+import React from 'react';
+import {
+  Activity,
+  Sparkles,
+  FileSpreadsheet,
+  FlaskConical,
+  CheckSquare,
+  AlertTriangle,
+} from 'lucide-react';
 
-    const [cards, setCards] = useState([
-        { id: 1, title: 'Topic 1: Mechanics', color: 'bg-accent-purple/10 border-accent-purple/20 text-accent-purple' },
-        { id: 2, title: 'Topic 2: Waves & Particle Nature', color: 'bg-accent-cyan/10 border-accent-cyan/20 text-accent-cyan' },
-        { id: 3, title: 'Topic 3: Electric Circuits', color: 'bg-secondary/10 border-secondary/20 text-secondary' },
-    ]);
+const CHAPTER_1_BLOCKS = [
+  {
+    num: '01',
+    title: 'Distance-Time Graphs & Speed',
+    formula: 'v = s / t',
+    tag: 'Block 1',
+    summary:
+      'Classroom Loop distance vs. displacement simulation, reading speed from d-t gradients, and formula triangle practice.',
+  },
+  {
+    num: '02',
+    title: 'Acceleration & Velocity Change',
+    formula: 'a = (v − u) / t',
+    tag: 'Block 2',
+    summary:
+      '1D direction-flip simulation distinguishing speed from velocity, plus positive and negative acceleration worked examples.',
+  },
+  {
+    num: '03',
+    title: 'v-t Gradient & Shaded Area',
+    formula: 'a = Δv / Δt · s = area',
+    tag: 'Block 3',
+    summary:
+      'Synchronized v-t and d-t graphs with draggable gradient calipers and exact rectangle + triangle area breakdown.',
+  },
+  {
+    num: '04',
+    title: 'Uniform Acceleration Equation',
+    formula: 'v² = u² + 2as',
+    tag: 'Block 4',
+    summary:
+      'Time-independent motion problems with structured u, v, a, s checklists, Examiner Alerts, and calm Self-Checks.',
+  },
+];
 
-    useEffect(() => {
-        const interval = setInterval(() => {
-            setCards((prev) => {
-                const newCards = [...prev];
-                const last = newCards.pop();
-                newCards.unshift(last);
-                return newCards;
-            });
-        }, 3000);
-        return () => clearInterval(interval);
-    }, []);
-
-    return (
-        <div className="relative w-full h-48 flex items-center justify-center pointer-events-none">
-            {cards.map((item, index) => {
-
-                const scale = 1 - index * 0.05;
-                const translateY = index * 12;
-                const zIndex = 30 - index;
-                const opacity = 1 - index * 0.3;
-
-                return (
-                    <div
-                        key={item.id}
-                        className={`absolute w-full max-w-[240px] p-4 rounded-2xl border backdrop-blur-md transition-all duration-700 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${item.color}`}
-                        style={{
-                            transform: `translateY(${translateY}px) scale(${scale})`,
-                            zIndex,
-                            opacity,
-                        }}
-                    >
-                        <div className="flex items-center gap-3">
-                            <div className="w-2 h-2 rounded-full animate-pulse bg-current"></div>
-                            <span className="font-mono text-xs">{item.title}</span>
-                        </div>
-                    </div>
-                );
-            })}
-        </div>
-    );
-}
-
-// --- CARD 2: Telemetry Typewriter ---
-function TelemetryTypewriter() {
-    const [text, setText] = useState('');
-    const [cursorVisible, setCursorVisible] = useState(true);
-    const fullText = "Status: OK\n> Initializing PhET Simulation...\n> Embedded Video Lesson Ready.\n> Past Paper DB Connected.\n> Awaiting Input...";
-
-    useEffect(() => {
-        let index = 0;
-        const typeInterval = setInterval(() => {
-            if (index <= fullText.length) {
-                setText(fullText.slice(0, index));
-                index++;
-            } else {
-                clearInterval(typeInterval);
-            }
-        }, 50);
-
-        const blinkInterval = setInterval(() => {
-            setCursorVisible(v => !v);
-        }, 500);
-
-        return () => {
-            clearInterval(typeInterval);
-            clearInterval(blinkInterval);
-        };
-    }, []);
-
-    return (
-        <div className="relative w-full h-48 bg-dark/50 rounded-2xl border border-secondary/10 p-4 font-mono text-xs flex flex-col pointer-events-none overflow-hidden">
-            <div className="flex items-center gap-2 mb-3 pb-3 border-b border-secondary/10">
-                <div className="w-2 h-2 rounded-full bg-accent-cyan animate-pulse"></div>
-                <span className="text-secondary tracking-widest uppercase text-[10px]">Live Telemetry</span>
-            </div>
-            <div className="text-primary whitespace-pre-wrap leading-relaxed opacity-80">
-                {text}<span className={`text-accent-cyan ${cursorVisible ? 'opacity-100' : 'opacity-0'}`}>_</span>
-            </div>
-        </div>
-    );
-}
-
-// --- CARD 3: Cursor Protocol Scheduler ---
-function CursorProtocolScheduler() {
-    const svgRef = useRef(null);
-    const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-
-    useEffect(() => {
-        let ctx = gsap.context(() => {
-            const tl = gsap.timeline({ repeat: -1, repeatDelay: 1 });
-            // starting pos
-            tl.set("#cursor-icon", { x: 200, y: 150, opacity: 0 })
-                .to("#cursor-icon", { opacity: 1, duration: 0.3 })
-                .to("#cursor-icon", { x: 35, y: 40, duration: 1, ease: "power2.inOut" })
-                .to("#cursor-icon", { scale: 0.8, duration: 0.1, yoyo: true, repeat: 1 })
-                .to("#day-1", { backgroundColor: "rgba(123, 97, 255, 0.2)", borderColor: "rgba(123, 97, 255, 0.5)", color: "#7B61FF", duration: 0.2 }, "-=0.1")
-                .to("#cursor-icon", { x: 95, y: 40, duration: 0.8, ease: "power2.inOut", delay: 0.5 })
-                .to("#cursor-icon", { scale: 0.8, duration: 0.1, yoyo: true, repeat: 1 })
-                .to("#day-3", { backgroundColor: "rgba(34, 211, 238, 0.2)", borderColor: "rgba(34, 211, 238, 0.5)", color: "#22D3EE", duration: 0.2 }, "-=0.1")
-                .to("#cursor-icon", { x: 180, y: 120, duration: 0.8, ease: "power2.inOut", delay: 0.5 })
-                .to("#cursor-icon", { scale: 0.8, duration: 0.1, yoyo: true, repeat: 1 })
-                .to("#save-btn", { scale: 0.95, duration: 0.1, yoyo: true, repeat: 1 }, "-=0.1")
-                .to("#cursor-icon", { opacity: 0, duration: 0.3, delay: 0.5 })
-                .to(["#day-1", "#day-3"], { clearProps: "all", duration: 0.5 }); // reset
-        }, svgRef);
-        return () => ctx.revert();
-    }, []);
-
-    return (
-        <div ref={svgRef} className="relative w-full h-48 bg-dark/50 rounded-2xl border border-secondary/10 p-4 font-mono text-xs flex flex-col justify-center pointer-events-none">
-            <div className="flex gap-2 justify-center mb-6">
-                {days.map((day, i) => (
-                    <div key={i} id={`day-${i}`} className="w-8 h-8 rounded-md border border-secondary/20 flex items-center justify-center text-secondary transition-colors duration-300">
-                        {day}
-                    </div>
-                ))}
-            </div>
-            <div className="flex justify-center mt-2">
-                <div id="save-btn" className="px-4 py-1.5 rounded-full bg-white/5 border border-white/10 text-primary/70 text-[10px] uppercase tracking-wider">
-                    Save Protocol
-                </div>
-            </div>
-
-            {/* SVG Cursor */}
-            <svg id="cursor-icon" className="absolute top-0 left-0 w-5 h-5 text-white drop-shadow-md z-10" fill="currentColor" viewBox="0 0 24 24" style={{ transform: 'translate(200px, 150px)' }}>
-                <path d="M7 2l12 11.2-5.8.5 3.3 7.3-2.2.9-3.2-7.4-4.4 5.2z" />
-            </svg>
-        </div>
-    );
-}
+const STUDIO_PILLARS = [
+  {
+    icon: Sparkles,
+    accent: '#00D4AA',
+    badge: 'Edexcel-Grounded',
+    title: 'AI Physics Tutor Built for Real Understanding',
+    description:
+      'Docked directly alongside every lesson, graph, and worksheet. Tap any caliper reading, worked example, or question to reason step by step with an AI Physics Tutor grounded in Edexcel mark schemes and examiner reports.',
+    highlights: [
+      'Sees your live graph probe, gradient reading, and active formula',
+      'Coaches you with hints and questions instead of dumping answers',
+      'Surfaces real Examiner Alerts so you avoid common exam mistakes',
+    ],
+  },
+  {
+    icon: Activity,
+    accent: '#FF6B35',
+    badge: 'Interactive Simulations',
+    title: 'Touchable Motion Graphs & Visual Demos',
+    description:
+      'Every Chapter 1 concept opens with hands-on physics: walk a 24 m classroom loop, flip velocity direction vectors, scrub synchronized d-t and v-t traces, and match motion stories directly on the graph.',
+    highlights: [
+      'Draggable gradient calipers showing rise over run (Δy / Δt)',
+      'Live shaded area under v-t graphs split into rectangles and triangles',
+      'Full keyboard controls and reduced-motion friendly playback',
+    ],
+  },
+  {
+    icon: FileSpreadsheet,
+    accent: '#6C5CE7',
+    badge: 'Complete Chapter Workspace',
+    title: 'Practical Guide, Worksheets & Calm Self-Checks',
+    description:
+      'Move cleanly across Chapter 1 from Learning Blocks to the ramp and 50 Hz ticker-timer Practical Guide, side-by-side original past-paper Worksheets, and untimed Self-Checks with quiet progress tracking.',
+    highlights: [
+      'Step-by-step ramp, trolley, and 50 Hz ticker-timer investigation method',
+      'Original PDF worksheets paired with instant concept & formula search',
+      'Low-stakes Self-Checks with calm review prompts — zero countdown pressure',
+    ],
+  },
+];
 
 export default function Features() {
-    return (
-        <section id="syllabus" className="w-full py-32 px-6 md:px-12 lg:px-24 bg-surface z-10 relative">
-            <div className="max-w-6xl mx-auto">
-                <div className="mb-16">
-                    <h2 className="font-sans font-bold text-sm tracking-widest text-accent-cyan uppercase mb-4">Core Architecture</h2>
-                    <h3 className="font-drama italic text-5xl md:text-6xl text-primary leading-tight">Interactive functional <br /><span className="text-secondary">artifacts.</span></h3>
+  return (
+    <section
+      id="chapter-1"
+      className="w-full py-20 sm:py-24 px-4 sm:px-6 lg:px-8 bg-[#050505] border-b border-[#1F1F1F]"
+    >
+      <div className="max-w-7xl mx-auto space-y-16">
+        {/* Section Heading */}
+        <div className="space-y-4 max-w-3xl">
+          <div className="flex items-center gap-3">
+            <span className="font-mono text-xs uppercase tracking-[0.12em] text-[#00D4AA]">
+              01 // Live Chapter 1 Experience
+            </span>
+            <span className="h-[2px] w-12 bg-[#00D4AA]" aria-hidden="true" />
+          </div>
+          <h2
+            className="font-display font-semibold text-[#F5F5F5] tracking-[-0.02em] leading-[1.15] text-balance"
+            style={{ fontSize: 'clamp(1.75rem, 1.2rem + 2vw, 2.75rem)' }}
+          >
+            Unit 1 · Chapter 1: Movement and Position — live inside the studio.
+          </h2>
+          <p className="text-[#9CA3AF] text-base leading-relaxed max-w-[62ch] text-pretty">
+            Everything shown here is ready to study in EDUVLE today: four structured Learning Blocks, touchable motion graphs, Guided Practice, a motion Practical Guide, past-paper Worksheets, and your docked AI Physics Tutor.
+          </p>
+        </div>
+
+        {/* 4 Live Learning Blocks */}
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-lg font-medium text-[#F5F5F5]">
+              Chapter 1 Learning Sequence
+            </h3>
+            <span className="font-mono text-xs text-[#9CA3AF]">
+              4 Learning Blocks · Practical · Worksheet · Quiz
+            </span>
+          </div>
+
+          <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 list-none p-0 m-0">
+            {CHAPTER_1_BLOCKS.map((block) => (
+              <li
+                key={block.num}
+                className="landing-card landing-reveal p-5 flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-medium text-[#00D4AA] bg-[#00D4AA]/10 border border-[#00D4AA]/25 px-2 py-0.5 rounded">
+                      {block.tag}
+                    </span>
+                    <span className="font-mono text-[11px] text-[#9CA3AF]">
+                      {block.num} / 04
+                    </span>
+                  </div>
+
+                  <h4 className="font-display text-base font-semibold text-[#F5F5F5] leading-snug">
+                    {block.title}
+                  </h4>
+
+                  <div className="bg-[#050505] border border-[#1F1F1F] rounded px-3 py-2 font-mono text-xs text-[#00D4AA]">
+                    {block.formula}
+                  </div>
+
+                  <p className="text-sm text-[#9CA3AF] leading-relaxed text-pretty">
+                    {block.summary}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        {/* 3 Core Studio Pillars */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {STUDIO_PILLARS.map((pillar) => {
+            const Icon = pillar.icon;
+            return (
+              <article
+                key={pillar.title}
+                className="landing-card landing-reveal p-6 flex flex-col justify-between gap-5"
+              >
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div
+                      className="w-10 h-10 rounded-md bg-[#050505] border border-[#1F1F1F] flex items-center justify-center shrink-0"
+                      style={{ color: pillar.accent }}
+                    >
+                      <Icon className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
+                    </div>
+                    <span
+                      className="font-mono text-[11px] uppercase tracking-[0.07em] px-2.5 py-1 rounded bg-[#050505] border border-[#1F1F1F]"
+                      style={{ color: pillar.accent }}
+                    >
+                      {pillar.badge}
+                    </span>
+                  </div>
+
+                  <h3 className="font-display text-xl font-semibold text-[#F5F5F5] leading-snug">
+                    {pillar.title}
+                  </h3>
+
+                  <p className="text-sm text-[#9CA3AF] leading-relaxed text-pretty">
+                    {pillar.description}
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <ul className="pt-4 border-t border-[#1F1F1F] space-y-2 text-xs text-[#D1D5DB] list-none p-0 m-0">
+                  {pillar.highlights.map((item) => (
+                    <li key={item} className="flex items-start gap-2">
+                      <span
+                        className="font-mono mt-0.5 shrink-0"
+                        style={{ color: pillar.accent }}
+                        aria-hidden="true"
+                      >
+                        —
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            );
+          })}
+        </div>
 
-                    {/* Feature 1 */}
-                    <div className="flex flex-col gap-6 bg-background rounded-[2.5rem] p-8 border border-white/5 shadow-xl hover:border-white/10 transition-colors duration-500">
-                        <DiagnosticShuffler />
-                        <div>
-                            <h4 className="font-sans font-semibold text-lg text-primary mb-2">Structured Syllabus Mastery</h4>
-                            <p className="font-sans text-sm text-secondary leading-relaxed">
-                                Content is organised into intuitive, Moodle-style collapsible topic accordions for rapid navigation and frictionless revision.
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* Feature 2 */}
-                    <div className="flex flex-col gap-6 bg-background rounded-[2.5rem] p-8 border border-white/5 shadow-xl hover:border-white/10 transition-colors duration-500">
-                        <TelemetryTypewriter />
-                        <div>
-                            <h4 className="font-sans font-semibold text-lg text-primary mb-2">Interactive Learning</h4>
-                            <p className="font-sans text-sm text-secondary leading-relaxed">
-                                Seamlessly embedded video lessons, PhET simulations, and structured past paper tasks provide dynamic cognitive engagement.
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* Feature 3 */}
-                    <div className="flex flex-col gap-6 bg-background rounded-[2.5rem] p-8 border border-white/5 shadow-xl hover:border-white/10 transition-colors duration-500">
-                        <CursorProtocolScheduler />
-                        <div>
-                            <h4 className="font-sans font-semibold text-lg text-primary mb-2">FHEQ Level 7 Experience</h4>
-                            <p className="font-sans text-sm text-secondary leading-relaxed">
-                                A highly professional, distraction-free interface explicitly optimised for iPads, designed to mimic modern university platforms.
-                            </p>
-                        </div>
-                    </div>
-
-                </div>
+        {/* Compact Studio Surfaces Summary Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+          <div className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-md p-4 flex items-start gap-3">
+            <FlaskConical className="w-4 h-4 text-[#00D4AA] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1">
+              <div className="font-display text-sm font-semibold text-[#F5F5F5]">
+                Motion Investigation Practical
+              </div>
+              <p className="text-xs text-[#9CA3AF] leading-relaxed">
+                Ramp, trolley, and 50 Hz ticker-timer (0.20 s 10-space strip) method and accuracy tips.
+              </p>
             </div>
-        </section>
-    );
+          </div>
+
+          <div className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-md p-4 flex items-start gap-3">
+            <AlertTriangle className="w-4 h-4 text-[#FF6B35] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1">
+              <div className="font-display text-sm font-semibold text-[#F5F5F5]">
+                Edexcel Examiner Alerts
+              </div>
+              <p className="text-xs text-[#9CA3AF] leading-relaxed">
+                Real examiner report warnings placed directly beside worked examples and past-paper tasks.
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-md p-4 flex items-start gap-3">
+            <CheckSquare className="w-4 h-4 text-[#6C5CE7] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1">
+              <div className="font-display text-sm font-semibold text-[#F5F5F5]">
+                Quick Jump &amp; Tutor Dock
+              </div>
+              <p className="text-xs text-[#9CA3AF] leading-relaxed">
+                Press <kbd className="font-mono text-[#F5F5F5] bg-[#050505] border border-[#1F1F1F] px-1 py-0.5 rounded text-[10px]">Ctrl K</kbd> to jump topics and <kbd className="font-mono text-[#F5F5F5] bg-[#050505] border border-[#1F1F1F] px-1 py-0.5 rounded text-[10px]">Ctrl .</kbd> to toggle the resizable AI Tutor dock.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }

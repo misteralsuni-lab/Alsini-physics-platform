@@ -2,27 +2,82 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  body {
-    @apply bg-background text-primary font-sans antialiased overflow-x-hidden selection:bg-accent-purple/30 selection:text-white;
+:root {
+  color-scheme: dark;
+  accent-color: #00D4AA;
+  --eduvle-canvas: #050505;
+  --eduvle-surface: #0D0D0D;
+  --eduvle-surface-elevated: #141414;
+  --eduvle-accent: #00D4AA;
+  --eduvle-accent-orange: #FF6B35;
+  --eduvle-accent-purple: #6C5CE7;
+  --eduvle-text: #F5F5F5;
+  --eduvle-text-secondary: #9CA3AF;
+  --eduvle-text-muted: #6B7280;
+  --eduvle-border: #1F1F1F;
+  --eduvle-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
   }
 }
 
-@layer utilities {
-  .noise-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    pointer-events: none;
-    z-index: 50;
-    opacity: 0.05;
+:target {
+  scroll-margin-top: 4.5rem;
+}
+
+@layer base {
+  body {
+    @apply bg-[#050505] text-[#F5F5F5] font-sans antialiased overflow-x-hidden selection:bg-[#00D4AA]/25 selection:text-[#F5F5F5];
+    line-height: 1.5;
+    text-align: start;
   }
 
-  .text-border {
-    -webkit-text-stroke: 1px rgba(255, 255, 255, 0.2);
-    color: transparent;
+  :where(a:any-link, button, summary, input, textarea, select):focus-visible {
+    outline: 2px solid #00D4AA;
+    outline-offset: 2px;
+  }
+}
+
+/* Accessible visually hidden utility (Modern Web Guidance: accessibility) */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 100;
+  padding: 0.625rem 1rem;
+  border-radius: 0.375rem;
+  background: #00D4AA;
+  color: #050505;
+  font-family: "Space Grotesk", sans-serif;
+  font-weight: 600;
+  font-size: 0.875rem;
+  text-decoration: none;
+  outline: 2px solid #F5F5F5;
+  outline-offset: 2px;
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .text-pretty {
+    text-wrap: pretty;
   }
 
   .styled-scrollbar::-webkit-scrollbar {
@@ -30,14 +85,14 @@
     height: 6px;
   }
   .styled-scrollbar::-webkit-scrollbar-track {
-    background: transparent; 
+    background: transparent;
   }
   .styled-scrollbar::-webkit-scrollbar-thumb {
-    background: theme('colors.surface'); 
-    border-radius: 10px;
+    background: #1F1F1F;
+    border-radius: 6px;
   }
   .styled-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: theme('colors.secondary'); 
+    background: #6B7280;
   }
 
   .scrollbar-thin {
@@ -53,10 +108,222 @@
   }
   .scrollbar-thin::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.12);
-    border-radius: 9999px;
+    border-radius: 6px;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
     background: rgba(255, 255, 255, 0.24);
+  }
+}
+
+/* ==========================================================================
+   Modern Web Guidance: Responsive Site Navigation (Single <nav> + Popover)
+   Top-level, unscoped rules with baseline-aware fallbacks.
+   ========================================================================== */
+
+.site-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 40;
+  background-color: rgba(5, 5, 5, 0.92);
+  border-block-end: 1px solid #1F1F1F;
+  backdrop-filter: blur(12px);
+}
+
+.site-header .header-inner > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.site-header.is-measuring * {
+  transition: none !important;
+}
+
+.site-header .menu-button {
+  anchor-name: --landing-menu-btn;
+}
+
+/* Narrow / default layout: native top-layer popover menu */
+.site-header .site-menu[popover] {
+  position: fixed;
+  inset: auto;
+  /* Fallback offset for browsers without CSS Anchor Positioning */
+  inset-block-start: 4rem;
+  inset-block-start: anchor(--landing-menu-btn bottom);
+  inset-inline-end: 1rem;
+  inline-size: min(86dvw, 20rem);
+  max-inline-size: calc(100dvw - 2rem);
+  block-size: fit-content;
+  max-block-size: calc(100dvh - 5rem);
+  margin: 0.5rem 0 0 0;
+  padding: 0.75rem;
+  overflow: auto;
+  background: #0D0D0D;
+  color: #F5F5F5;
+  border: 1px solid #1F1F1F;
+  border-radius: 0.5rem;
+}
+
+.site-header .site-menu[popover]::backdrop {
+  background: rgba(5, 5, 5, 0.55);
+}
+
+@supports not selector(:popover-open) {
+  .site-header .site-menu[popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+.site-header .site-menu[popover]:is(:popover-open, .\:popover-open) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .site-header:not(.is-wide) .site-menu[popover] {
+    opacity: 0;
+    translate: 0 -6px;
+    transition:
+      opacity 0.18s var(--eduvle-ease-out),
+      translate 0.18s var(--eduvle-ease-out),
+      display 0.18s,
+      overlay 0.18s;
+    transition-behavior: allow-discrete;
+  }
+
+  .site-header:not(.is-wide) .site-menu[popover]:is(:popover-open, .\:popover-open) {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  @starting-style {
+    .site-header:not(.is-wide) .site-menu[popover]:is(:popover-open, .\:popover-open) {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+}
+
+/* Wide layout: inline horizontal navigation */
+.site-header.is-wide .menu-button {
+  display: none;
+}
+
+.site-header.is-wide .site-menu {
+  position: static;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.375rem;
+  inline-size: auto;
+  max-inline-size: none;
+  block-size: auto;
+  max-block-size: none;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  opacity: 1;
+  translate: none;
+}
+
+.site-header.is-wide .site-menu::backdrop {
+  display: none;
+}
+
+/* ==========================================================================
+   DESIGN.md & Modern Web Guidance: Compositor-Only Motion & Scroll Reveals
+   ========================================================================== */
+
+.landing-card {
+  background: #0D0D0D;
+  border: 1px solid #1F1F1F;
+  border-radius: 0.5rem;
+  transition: border-color 0.2s var(--eduvle-ease-out), background-color 0.2s var(--eduvle-ease-out);
+}
+
+.landing-card:hover {
+  border-color: rgba(0, 212, 170, 0.3);
+  background-color: #141414;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-card {
+    transition:
+      border-color 0.2s var(--eduvle-ease-out),
+      background-color 0.2s var(--eduvle-ease-out),
+      translate 0.2s var(--eduvle-ease-out);
+  }
+
+  .landing-card:hover {
+    translate: 0 -2px;
+  }
+
+  /* Subtle 2px oscilloscope scan line (DESIGN.md Title Card template) */
+  @keyframes eduvle-scan-line {
+    0% {
+      transform: translateY(-2px);
+      opacity: 0;
+    }
+    10% {
+      opacity: 0.45;
+    }
+    90% {
+      opacity: 0.45;
+    }
+    100% {
+      transform: translateY(100%);
+      opacity: 0;
+    }
+  }
+
+  .eduvle-scan-sweep {
+    animation: eduvle-scan-line 20s linear infinite;
+  }
+
+  /* Progressive-enhancement Scroll-Driven entry reveal (no layout shifts) */
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes eduvle-scroll-enter {
+      from {
+        opacity: 0.85;
+        translate: 0 12px;
+      }
+      to {
+        opacity: 1;
+        translate: 0 0;
+      }
+    }
+
+    .landing-reveal {
+      animation: eduvle-scroll-enter auto linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 25%;
+    }
+  }
+}
+
+.eduvle-scope-widget {
+  contain: layout style paint;
+}
+
+/* Forced Colors Mode (Windows High Contrast) support */
+@media (forced-colors: active) {
+  .site-header,
+  .site-header .site-menu[popover],
+  .landing-card {
+    border: 1px solid CanvasText;
+  }
+
+  .site-header a[aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  :where(a:any-link, button, summary, input, textarea, select):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
   }
 }
 

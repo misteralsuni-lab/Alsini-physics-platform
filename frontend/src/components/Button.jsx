@@ -1,61 +1,79 @@
-import React, { useRef } from 'react';
+import React from 'react';
+import { Link } from 'react-router-dom';
 
-export default function Button({ children, className = '', variant = 'accent', onClick, href, target, rel }) {
-    const btnRef = useRef(null);
+const VARIANT_CLASSES = {
+  primary:
+    'bg-[#00D4AA] text-[#050505] border border-[#00D4AA] hover:bg-[#00E5B8] hover:border-[#00E5B8] font-semibold',
+  cyan:
+    'bg-[#00D4AA] text-[#050505] border border-[#00D4AA] hover:bg-[#00E5B8] hover:border-[#00E5B8] font-semibold',
+  secondary:
+    'bg-[#0D0D0D] text-[#F5F5F5] border border-[#1F1F1F] hover:bg-[#141414] hover:border-[#00D4AA]/45 font-medium',
+  outline:
+    'bg-transparent text-[#F5F5F5] border border-[#1F1F1F] hover:bg-[#141414] hover:border-[#00D4AA]/45 hover:text-[#00D4AA] font-medium',
+  orange:
+    'bg-[#FF6B35]/15 text-[#FF6B35] border border-[#FF6B35]/40 hover:bg-[#FF6B35]/25 font-medium',
+  accent:
+    'bg-[#6C5CE7] text-[#F5F5F5] border border-[#6C5CE7] hover:bg-[#7C6EF0] font-semibold',
+};
 
-    const baseClasses = "relative overflow-hidden rounded-[2rem] font-sans font-medium hover:scale-[1.03] transition-transform duration-300 pointer-events-auto inline-flex items-center justify-center gap-2";
+export default function Button({
+  children,
+  className = '',
+  variant = 'primary',
+  onClick,
+  to,
+  href,
+  target,
+  rel,
+  type = 'button',
+  ...rest
+}) {
+  const baseClasses =
+    'inline-flex items-center justify-center gap-2 min-h-[40px] px-5 py-2.5 rounded-md font-display text-sm tracking-tight transition-colors duration-150 ease-out cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00D4AA] focus-visible:outline-offset-2 disabled:opacity-50 disabled:cursor-not-allowed';
 
-    const style = { transitionTimingFunction: "cubic-bezier(0.25, 0.46, 0.45, 0.94)" };
+  const variantClass = VARIANT_CLASSES[variant] || VARIANT_CLASSES.primary;
+  const combinedClasses = `${baseClasses} ${variantClass} ${className}`.trim();
 
-    let variantClasses = "";
-    let hoverOverlay = "";
-    if (variant === 'accent') {
-        variantClasses = "bg-accent-purple text-primary px-6 py-3";
-        hoverOverlay = "bg-accent-cyan/20";
-    } else if (variant === 'outline') {
-        variantClasses = "border border-secondary/30 text-primary px-6 py-3 hover:border-accent-cyan/50 transition-colors";
-        hoverOverlay = "bg-accent-cyan/10";
-    } else if (variant === 'cyan') {
-        variantClasses = "bg-accent-cyan text-background px-6 py-3";
-        hoverOverlay = "bg-white/30";
-    }
+  // Security: prevent reverse tabnabbing on external links
+  let finalRel = rel;
+  if (target === '_blank') {
+    const tokens = new Set((rel || '').split(/\s+/).filter(Boolean));
+    tokens.add('noopener');
+    tokens.add('noreferrer');
+    finalRel = Array.from(tokens).join(' ');
+  }
 
-    const content = (
-        <>
-            <span className="relative z-10 flex items-center justify-center gap-2">{children}</span>
-            <span className={`absolute inset-0 ${hoverOverlay} translate-y-[101%] group-hover:translate-y-0 transition-transform duration-300 ease-out`} />
-        </>
-    );
-
-    // Security: Prevent reverse tabnabbing for external links.
-    let finalRel = rel;
-    if (target === '_blank') {
-        finalRel = rel ? `${rel} noopener noreferrer` : 'noopener noreferrer';
-    }
-
-    if (href) {
-        return (
-            <a
-                ref={btnRef}
-                style={style}
-                href={href}
-                target={target}
-                rel={finalRel}
-                className={`${baseClasses} ${variantClasses} group ${className}`}
-            >
-                {content}
-            </a>
-        );
-    }
-
+  if (to) {
     return (
-        <button
-            ref={btnRef}
-            style={style}
-            onClick={onClick}
-            className={`${baseClasses} ${variantClasses} group ${className}`}
-        >
-            {content}
-        </button>
+      <Link to={to} onClick={onClick} className={combinedClasses} {...rest}>
+        {children}
+      </Link>
     );
+  }
+
+  if (href) {
+    return (
+      <a
+        href={href}
+        target={target}
+        rel={finalRel}
+        onClick={onClick}
+        className={combinedClasses}
+        {...rest}
+      >
+        {children}
+      </a>
+    );
+  }
+
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      className={combinedClasses}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
 }

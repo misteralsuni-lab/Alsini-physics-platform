@@ -7,20 +7,32 @@ export default {
   theme: {
     extend: {
       colors: {
-        background: '#0f172a', // Deep slate grey
-        surface: '#1e293b',    // Slightly lighter slate for cards
-        primary: '#f8fafc',    // Off-white text
-        secondary: '#94a3b8',  // Muted text
+        // DESIGN.md canonical physics studio palette
+        canvas: '#050505',
+        background: '#050505',
+        surface: '#0D0D0D',
+        'surface-elevated': '#141414',
+        primary: '#F5F5F5',
+        secondary: '#9CA3AF',
+        muted: '#6B7280',
+        border: '#1F1F1F',
+        dark: '#050505',
         accent: {
-          purple: '#7B61FF',
+          green: '#00D4AA',
+          orange: '#FF6B35',
+          purple: '#6C5CE7',
           cyan: '#22D3EE',
         },
-        dark: '#020617', // For the deepest backgrounds/footers
+        status: {
+          success: '#22C55E',
+          error: '#EF4444',
+        },
       },
       fontFamily: {
-        sans: ['"Sora"', 'sans-serif'],
-        drama: ['"Instrument Serif"', 'serif'],
-        mono: ['"Fira Code"', 'monospace'],
+        sans: ['"IBM Plex Sans"', 'sans-serif'],
+        display: ['"Space Grotesk"', 'sans-serif'],
+        drama: ['"Space Grotesk"', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'monospace'],
         'studio-display': ['"Space Grotesk"', 'sans-serif'],
         'studio-sans': ['"IBM Plex Sans"', 'sans-serif'],
         'studio-mono': ['"JetBrains Mono"', 'monospace'],
@@ -28,4 +40,4 @@ export default {
     },
   },
   plugins: [],
-}
+};
