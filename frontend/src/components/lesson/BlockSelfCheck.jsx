@@ -11,6 +11,7 @@ import {
   Save,
 } from 'lucide-react';
 import { buildSafeInteractiveState } from '../../lib/kinematicsMath';
+import { formatStudentOrTeacherText } from '../../lib/studentModeText';
 
 /**
  * Curated untimed AfL self-check questions aligned verbatim to Chapter 1's
@@ -160,15 +161,21 @@ const CHAPTER1_SELF_CHECKS = {
 export default function BlockSelfCheck({
   block,
   progressRow = null,
+  isTeacherMode = false,
   onSaveProgress,
   onSyncTutor,
   onReviewGraph,
 }) {
   const blockIndex = block?.block_index || 1;
   const config = CHAPTER1_SELF_CHECKS[blockIndex] || CHAPTER1_SELF_CHECKS[1];
-  const parsedRemediation =
-    block?.metadata?.solo_remediation?.[0]?.remediation_guidance || config.remediationTip;
-  const reflectionLabel = block?.reflection_prompt || config.reflectionPrompt;
+  const parsedRemediation = formatStudentOrTeacherText(
+    block?.metadata?.solo_remediation?.[0]?.remediation_guidance || config.remediationTip,
+    isTeacherMode
+  );
+  const reflectionLabel = formatStudentOrTeacherText(
+    block?.reflection_prompt || config.reflectionPrompt,
+    isTeacherMode
+  );
 
   const [answers, setAnswers] = useState({});
   const [nudgeLevel, setNudgeLevel] = useState({});
@@ -178,7 +185,8 @@ export default function BlockSelfCheck({
   const [isSaving, setIsSaving] = useState(false);
   const [reflectionSaved, setReflectionSaved] = useState(false);
 
-  // Reset local check state when switching blocks
+  // Reset local check state ONLY when switching blocks — never wipe submitted results
+  // when optimistic progressRow updates arrive after Check Answers or Save Reflection.
   useEffect(() => {
     setAnswers({});
     setNudgeLevel({});
@@ -186,7 +194,18 @@ export default function BlockSelfCheck({
     setAttempts(progressRow?.self_check_attempts || 0);
     setReflectionText(progressRow?.reflection_text || '');
     setReflectionSaved(false);
-  }, [block?.id, progressRow?.self_check_attempts, progressRow?.reflection_text]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [block?.id]);
+
+  // Hydrate persisted attempts / reflection if loaded asynchronously after mount
+  useEffect(() => {
+    if (typeof progressRow?.self_check_attempts === 'number') {
+      setAttempts((prev) => Math.max(prev, progressRow.self_check_attempts));
+    }
+    if (progressRow?.reflection_text) {
+      setReflectionText((prev) => (prev ? prev : progressRow.reflection_text));
+    }
+  }, [progressRow?.self_check_attempts, progressRow?.reflection_text]);
 
   const totalQuestions = config.questions.length;
   const answeredCount = Object.keys(answers).length;

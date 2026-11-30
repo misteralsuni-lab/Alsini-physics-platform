@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Bot, Send, User, ChevronDown, Sparkles } from 'lucide-react';
+import React, { useState, useRef, useEffect, useId } from 'react';
+import { Bot, Send, User, ChevronDown, Sparkles, X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
@@ -10,6 +10,8 @@ import {
   formatApiError,
   parseApiErrorResponse,
 } from '../lib/apiClient';
+import { formatStudentOrTeacherText } from '../lib/studentModeText';
+import { usePopoverFallback } from '../lib/usePopoverFallback';
 
 // Initial greeting — module-scoped stable constant for mount & chapter reset.
 const INITIAL_MESSAGE = {
@@ -60,22 +62,28 @@ function citationLabel(src, index) {
 }
 
 /**
- * Expandable provenance citation chip — rendered ONLY in Teacher/Dev Mode
+ * Native Popover API provenance citation chip — rendered ONLY in Teacher/Dev Mode
  * per locked Run 2 Student Mode vs. Teacher/Dev Mode rules.
  */
 const CitationChip = ({ src, index }) => {
-  const [expanded, setExpanded] = useState(false);
+  const rawId = useId();
+  const popoverId = `citation-pop-${rawId.replace(/:/g, '')}`;
+  const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
+  const { isNative, fallbackOpen, toggleFallback, closeFallback } = usePopoverFallback(
+    triggerRef,
+    popoverRef
+  );
   const label = citationLabel(src, index);
 
   return (
-    <div className="inline-block relative">
+    <div className="inline-block">
       <button
+        ref={triggerRef}
         type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setExpanded((prev) => !prev);
-        }}
-        aria-expanded={expanded}
+        popoverTarget={popoverId}
+        onClick={isNative ? undefined : toggleFallback}
+        aria-expanded={isNative ? undefined : fallbackOpen}
         className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#050505] border border-[#00D4AA]/25 text-[10px] text-[#00D4AA] font-studio-mono hover:border-[#00D4AA]/55 transition-colors"
         title={`${src.source_type || src.chunk_type || 'source'}${
           src.similarity != null ? ` · similarity: ${src.similarity.toFixed(4)}` : ''
@@ -83,17 +91,30 @@ const CitationChip = ({ src, index }) => {
         aria-label={`Citation ${label} (teacher mode)`}
       >
         <span>{label}</span>
-        <ChevronDown
-          className={`w-2.5 h-2.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
-        />
+        <ChevronDown className="w-2.5 h-2.5" aria-hidden="true" />
       </button>
-      {expanded && (
-        <div className="absolute left-0 mt-1 z-50 p-3 rounded-md bg-[#0A0A0A] border border-white/[0.12] shadow-xl text-[10.5px] font-studio-mono space-y-1.5 min-w-[230px]">
-          <div className="flex items-center justify-between border-b border-white/[0.08] pb-1.5">
-            <span className="text-[#00D4AA] font-medium">{label}</span>
-            <span className="text-[#6B7280] uppercase text-[9.5px]">
-              {src.source_type || src.chunk_type || 'chunk'}
-            </span>
+      <div
+        ref={popoverRef}
+        id={popoverId}
+        popover="auto"
+        className="studio-popover min-w-[250px] max-w-[320px]"
+      >
+        <div className="p-3 text-[10.5px] font-studio-mono space-y-1.5">
+          <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-1.5">
+            <span className="text-[#00D4AA] font-medium">[{label}]</span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[#6B7280] uppercase text-[9.5px]">
+                {src.source_type || src.chunk_type || 'chunk'}
+              </span>
+              <button
+                type="button"
+                onClick={closeFallback}
+                aria-label={`Close citation ${label}`}
+                className="w-5 h-5 rounded flex items-center justify-center text-[#8A8F98] hover:text-[#F5F5F5] hover:bg-[#161616]"
+              >
+                <X className="w-3 h-3" aria-hidden="true" />
+              </button>
+            </div>
           </div>
           <div className="space-y-1 text-[#9CA3AF]">
             {src.resource_title && (
@@ -125,7 +146,7 @@ const CitationChip = ({ src, index }) => {
             </div>
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 };
@@ -415,7 +436,9 @@ export function TutorChatPanel({
               ) : (
                 <div className="prose prose-invert prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-ol:my-1 prose-strong:text-[#F5F5F5] prose-code:text-[#00D4AA]">
                   <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                    {msg.text}
+                    {msg.role === 'ai'
+                      ? formatStudentOrTeacherText(msg.text, isTeacherMode)
+                      : msg.text}
                   </ReactMarkdown>
                 </div>
               )}

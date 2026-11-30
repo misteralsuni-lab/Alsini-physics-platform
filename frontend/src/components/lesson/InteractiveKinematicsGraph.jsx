@@ -920,142 +920,140 @@ export default function InteractiveKinematicsGraph({
           )}
         </div>
 
-        {/* Drag-to-Match Motion Story Challenge */}
+        {/* Drag-to-Match Motion Story Challenge behind native <details>/<summary> to lower initial cognitive load */}
         {preset.motionStory && (
-          <div className="p-4 rounded-md bg-[#0A0A0A] border border-white/[0.08] space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <GitCompare className="w-4 h-4 text-[#00D4AA]" strokeWidth={1.5} />
-                <h4 className="font-studio-display text-[13.5px] font-medium text-[#F5F5F5]">
-                  Match the Motion Story
-                </h4>
-              </div>
-              <span className="font-studio-mono tabular-nums text-[11px] text-[#9CA3AF]">
+          <details className="studio-disclosure rounded-md bg-[#0A0A0A] border border-white/[0.08] overflow-hidden">
+            <summary className="px-4 py-3 hover:bg-[#141414] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60">
+              <GitCompare className="w-4 h-4 text-[#00D4AA] shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              <span className="font-studio-display text-[13.5px] font-medium text-[#F5F5F5]">
+                Match the Motion Story
+              </span>
+              <span className="ml-auto font-studio-mono tabular-nums text-[11px] text-[#9CA3AF]">
                 {storyResult.matchedCount}/{storyResult.total} matched
               </span>
-            </div>
+            </summary>
 
-            <p className="text-[12.5px] text-[#9CA3AF]">
-              {preset.motionStory.prompt} Drag a description card onto a time segment, or click a card then click a segment.
-            </p>
+            <div className="p-4 pt-3 border-t border-white/[0.06] space-y-3">
+              <p className="text-[12.5px] text-[#9CA3AF]">
+                {preset.motionStory.prompt} Drag a description card onto a time segment, or click a card then click a segment.
+              </p>
 
-            {/* Draggable / Clickable Story Cards */}
-            <div className="flex flex-wrap gap-2">
-              {preset.motionStory.stories.map((story) => {
-                const isSelected = selectedStoryId === story.id;
-                return (
-                  <button
-                    key={story.id}
-                    type="button"
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData('text/plain', story.id);
-                      setSelectedStoryId(story.id);
-                    }}
-                    onClick={() => setSelectedStoryId((prev) => (prev === story.id ? null : story.id))}
-                    className={[
-                      'px-2.5 py-1.5 rounded-md border text-[12px] font-medium transition-colors duration-150 cursor-grab active:cursor-grabbing',
-                      isSelected
-                        ? 'bg-[#00D4AA]/15 text-[#00D4AA] border-[#00D4AA]/50'
-                        : 'bg-[#141414] text-[#D1D5DB] border-white/[0.1] hover:border-white/[0.22]',
-                    ].join(' ')}
-                  >
-                    {story.label}
-                  </button>
-                );
-              })}
-            </div>
+              {/* Draggable / Clickable Story Cards */}
+              <div className="flex flex-wrap gap-2">
+                {preset.motionStory.stories.map((story) => {
+                  const isSelected = selectedStoryId === story.id;
+                  return (
+                    <button
+                      key={story.id}
+                      type="button"
+                      draggable
+                      aria-pressed={isSelected}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData('text/plain', story.id);
+                        setSelectedStoryId(story.id);
+                      }}
+                      onClick={() => setSelectedStoryId((prev) => (prev === story.id ? null : story.id))}
+                      className={[
+                        'px-2.5 py-1.5 rounded-md border text-[12px] font-medium transition-colors duration-150 cursor-grab active:cursor-grabbing',
+                        isSelected
+                          ? 'bg-[#00D4AA]/15 text-[#00D4AA] border-[#00D4AA]/50'
+                          : 'bg-[#141414] text-[#D1D5DB] border-white/[0.1] hover:border-white/[0.22]',
+                      ].join(' ')}
+                    >
+                      {story.label}
+                    </button>
+                  );
+                })}
+              </div>
 
-            {/* Drop Targets (Graph Segments) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {preset.motionStory.segments.map((seg) => {
-                const assignedId = storyAssignments[seg.id];
-                const assignedObj = preset.motionStory.stories.find((s) => s.id === assignedId);
-                const status = storyResult.bySegment[seg.id];
-                const isRight = assignedId && status?.isCorrect;
-                const isWrong = assignedId && !status?.isCorrect;
+              {/* Drop Targets (Graph Segments — semantic sibling buttons, zero nested interactive controls) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {preset.motionStory.segments.map((seg) => {
+                  const assignedId = storyAssignments[seg.id];
+                  const assignedObj = preset.motionStory.stories.find((s) => s.id === assignedId);
+                  const status = storyResult.bySegment[seg.id];
+                  const isRight = assignedId && status?.isCorrect;
+                  const isWrong = assignedId && !status?.isCorrect;
 
-                return (
-                  <div
-                    key={seg.id}
-                    role="button"
-                    tabIndex={0}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const droppedId = e.dataTransfer.getData('text/plain') || selectedStoryId;
-                      assignStoryToSegment(seg.id, droppedId);
-                    }}
-                    onClick={() => {
-                      if (selectedStoryId) {
-                        assignStoryToSegment(seg.id, selectedStoryId);
-                      } else {
-                        setCaliperT1(seg.tStart);
-                        setCaliperT2(seg.tEnd);
-                        setCurrentTime(seg.tStart);
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if ((e.key === 'Enter' || e.key === ' ') && selectedStoryId) {
+                  return (
+                    <div
+                      key={seg.id}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
                         e.preventDefault();
-                        assignStoryToSegment(seg.id, selectedStoryId);
-                      }
-                    }}
-                    className={[
-                      'p-2.5 rounded-md border text-left transition-colors duration-150 cursor-pointer',
-                      isRight
-                        ? 'bg-[#22C55E]/[0.07] border-[#22C55E]/35'
-                        : isWrong
-                          ? 'bg-[#FF6B35]/[0.07] border-[#FF6B35]/35'
-                          : selectedStoryId
-                            ? 'bg-[#0D0D0D] border-[#00D4AA]/40 border-dashed'
-                            : 'bg-[#050505] border-white/[0.08] hover:border-white/[0.18]',
-                    ].join(' ')}
-                  >
-                    <div className="flex items-center justify-between gap-1 font-studio-mono text-[11px] text-[#9CA3AF] mb-1">
-                      <span>{seg.label}</span>
-                      {isRight && <CheckCircle2 className="w-3.5 h-3.5 text-[#22C55E]" />}
-                    </div>
-                    <div className="text-[12px] text-[#F5F5F5] min-h-[20px]">
-                      {assignedObj ? assignedObj.label : <span className="text-[#6B7280]">Drop or tap to assign</span>}
-                    </div>
-                    {isWrong && (
-                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[#FF6B35]">
-                        <span>Check the slope on this segment.</span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
+                        const droppedId = e.dataTransfer.getData('text/plain') || selectedStoryId;
+                        assignStoryToSegment(seg.id, droppedId);
+                      }}
+                      className={[
+                        'p-2.5 rounded-md border text-left transition-colors duration-150 space-y-1.5',
+                        isRight
+                          ? 'bg-[#22C55E]/[0.07] border-[#22C55E]/35'
+                          : isWrong
+                            ? 'bg-[#FF6B35]/[0.07] border-[#FF6B35]/35'
+                            : selectedStoryId
+                              ? 'bg-[#0D0D0D] border-[#00D4AA]/40 border-dashed'
+                              : 'bg-[#050505] border-white/[0.08] hover:border-white/[0.18]',
+                      ].join(' ')}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (selectedStoryId) {
+                            assignStoryToSegment(seg.id, selectedStoryId);
+                          } else {
                             setCaliperT1(seg.tStart);
                             setCaliperT2(seg.tEnd);
-                            emitTutorSync('caliper', {
-                              motionStory: {
-                                storyId: preset.motionStory.storyId,
-                                matched: false,
-                                attempts: storyAttempts,
-                                selectedSegment: seg.id,
-                              },
-                              suggestedPrompt: `I matched segment ${seg.label} incorrectly. Can you give me a small hint about what the graph slope shows there?`,
-                            });
-                          }}
-                          className="underline hover:text-[#F5F5F5]"
-                        >
-                          Hint
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                            setCurrentTime(seg.tStart);
+                          }
+                        }}
+                        className="w-full text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60 rounded"
+                      >
+                        <div className="flex items-center justify-between gap-1 font-studio-mono text-[11px] text-[#9CA3AF] mb-1">
+                          <span>{seg.label}</span>
+                          {isRight && <CheckCircle2 className="w-3.5 h-3.5 text-[#22C55E]" aria-hidden="true" />}
+                        </div>
+                        <div className="text-[12px] text-[#F5F5F5] min-h-[20px]">
+                          {assignedObj ? assignedObj.label : <span className="text-[#6B7280]">Drop or tap to assign</span>}
+                        </div>
+                      </button>
 
-            {storyResult.allMatched && (
-              <div className="px-3 py-2 rounded-md bg-[#22C55E]/10 border border-[#22C55E]/30 text-[12.5px] text-[#22C55E] flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>All segments matched cleanly — every slope matches its motion story.</span>
+                      {isWrong && (
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#FF6B35]">
+                          <span>Check the slope on this segment.</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCaliperT1(seg.tStart);
+                              setCaliperT2(seg.tEnd);
+                              emitTutorSync('caliper', {
+                                motionStory: {
+                                  storyId: preset.motionStory.storyId,
+                                  matched: false,
+                                  attempts: storyAttempts,
+                                  selectedSegment: seg.id,
+                                },
+                                suggestedPrompt: `I matched segment ${seg.label} incorrectly. Can you give me a small hint about what the graph slope shows there?`,
+                              });
+                            }}
+                            className="underline hover:text-[#F5F5F5]"
+                          >
+                            Hint
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            )}
-          </div>
+
+              {storyResult.allMatched && (
+                <div className="px-3 py-2 rounded-md bg-[#22C55E]/10 border border-[#22C55E]/30 text-[12.5px] text-[#22C55E] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>All segments matched cleanly — every slope matches its motion story.</span>
+                </div>
+              )}
+            </div>
+          </details>
         )}
 
         {isTeacherMode && (

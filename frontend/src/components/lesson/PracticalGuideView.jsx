@@ -4,6 +4,10 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import { FlaskConical, Sparkles, Clock } from 'lucide-react';
 import { buildSafeInteractiveState } from '../../lib/kinematicsMath';
+import {
+  cleanStudentHeading,
+  formatStudentOrTeacherText,
+} from '../../lib/studentModeText';
 
 /**
  * Clean Practical Guide surface for Chapter 1.
@@ -64,17 +68,22 @@ export default function PracticalGuideView({
         </div>
 
         <h2 className="font-studio-display text-2xl font-semibold text-[#F5F5F5]">
-          {content?.title || `Investigating Motion — ${chapterTitle}`}
+          {isTeacherMode
+            ? content?.title || `Investigating Motion — ${chapterTitle}`
+            : cleanStudentHeading(content?.title || `Investigating Motion — ${chapterTitle}`)}
         </h2>
         <p className="text-[14px] text-[#9CA3AF] leading-relaxed">
-          {content?.spec_statement ||
-            'Investigate the motion of everyday objects such as toy cars, trolleys, or tennis balls using repeatable distance and time measurements.'}
+          {formatStudentOrTeacherText(
+            content?.spec_statement ||
+              'Investigate the motion of everyday objects such as toy cars, trolleys, or tennis balls using repeatable distance and time measurements.',
+            isTeacherMode
+          )}
         </p>
       </header>
 
       {/* Upcoming Simulation Milestone Notice (Issue #15 deferral) */}
       <div className="p-4 rounded-lg bg-[#0D0D0D] border border-[#6C5CE7]/30 flex items-start gap-3">
-        <Clock className="w-4 h-4 text-[#A79BFF] shrink-0 mt-0.5" strokeWidth={1.5} />
+        <Clock className="w-4 h-4 text-[#A79BFF] shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
         <div className="space-y-1 text-[13px] text-[#D1D5DB]">
           <div className="font-medium text-[#F5F5F5]">
             Interactive 3D Ramp &amp; 50 Hz Ticker-Timer Lab — Next Milestone
@@ -94,12 +103,12 @@ export default function PracticalGuideView({
               className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg p-5 space-y-3"
             >
               <h3 className="font-studio-display text-[16px] font-medium text-[#F5F5F5]">
-                {method.name}
+                {isTeacherMode ? method.name : cleanStudentHeading(method.name)}
               </h3>
               {method.summary && (
                 <div className="text-[14px] text-[#D1D5DB] leading-relaxed prose prose-invert prose-sm max-w-none">
                   <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                    {method.summary}
+                    {formatStudentOrTeacherText(method.summary, isTeacherMode)}
                   </ReactMarkdown>
                 </div>
               )}
@@ -116,7 +125,7 @@ export default function PracticalGuideView({
                           remarkPlugins={[remarkMath]}
                           rehypePlugins={[rehypeKatex]}
                         >
-                          {step}
+                          {formatStudentOrTeacherText(step, isTeacherMode)}
                         </ReactMarkdown>
                       </li>
                     ))}
@@ -136,7 +145,7 @@ export default function PracticalGuideView({
                           remarkPlugins={[remarkMath]}
                           rehypePlugins={[rehypeKatex]}
                         >
-                          {note}
+                          {formatStudentOrTeacherText(note, isTeacherMode)}
                         </ReactMarkdown>
                       </li>
                     ))}
@@ -149,7 +158,7 @@ export default function PracticalGuideView({
       ) : practicalResource?.content_markdown ? (
         <div className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg p-5 prose prose-invert prose-sm max-w-none">
           <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-            {practicalResource.content_markdown}
+            {formatStudentOrTeacherText(practicalResource.content_markdown, isTeacherMode)}
           </ReactMarkdown>
         </div>
       ) : (

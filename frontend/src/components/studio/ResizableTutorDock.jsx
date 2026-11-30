@@ -6,6 +6,7 @@ import {
   Crosshair,
   RotateCcw,
 } from 'lucide-react';
+import { formatStudentOrTeacherText } from '../../lib/studentModeText';
 
 function clampWidth(val, min, max) {
   return Math.min(max, Math.max(min, Math.round(val)));
@@ -199,7 +200,7 @@ export default function ResizableTutorDock({
   const focusLabel = focusedContext
     ? isTeacherMode && focusedContext.teacherLabel
       ? focusedContext.teacherLabel
-      : focusedContext.label
+      : formatStudentOrTeacherText(focusedContext.label, isTeacherMode)
     : 'Chapter Workspace';
 
   return (
@@ -305,7 +306,7 @@ export default function ResizableTutorDock({
 
           {focusedContext.detail && (
             <p className="mt-1.5 text-[11.5px] text-[#9CA3AF] leading-snug">
-              {focusedContext.detail}
+              {formatStudentOrTeacherText(focusedContext.detail, isTeacherMode)}
             </p>
           )}
 

@@ -59,3 +59,108 @@
     background: rgba(255, 255, 255, 0.24);
   }
 }
+
+/* ==========================================================================
+   Modern Web Guidance: Native <details>/<summary> Disclosures & Popover API
+   Top-level, unscoped rules with baseline-aware progressive enhancement.
+   ========================================================================== */
+
+details.studio-disclosure > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+details.studio-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Left-aligned rotating chevron marker next to label text for vertical scanning */
+details.studio-disclosure > summary::before {
+  content: "";
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  flex-shrink: 0;
+  background-color: currentColor;
+  opacity: 0.75;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") no-repeat center / contain;
+  rotate: -90deg;
+}
+
+details.studio-disclosure[open] > summary::before {
+  rotate: 0deg;
+  opacity: 1;
+}
+
+details.studio-disclosure::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+details.studio-disclosure:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details.studio-disclosure > summary::before {
+    transition: rotate 0.2s ease-out, opacity 0.15s ease-out;
+  }
+
+  details.studio-disclosure::details-content {
+    transition: block-size 0.24s ease-out, content-visibility 0.24s ease-out, display 0.24s ease-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+/* Native Popover API with baseline-aware fallback & @supports-gated anchor positioning */
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
+
+  [popover].studio-popover.\:popover-open {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 60;
+    margin: 0;
+  }
+}
+
+[popover].studio-popover:is(:popover-open, .\:popover-open) {
+  display: block;
+}
+
+[popover].studio-popover {
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0.5rem;
+  background: #0D0D0D;
+  color: #F5F5F5;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72);
+  max-width: min(92vw, 380px);
+}
+
+[popover].studio-popover::backdrop {
+  background: rgba(5, 5, 5, 0.45);
+}
+
+/* Only apply anchor-relative placement when CSS Anchor Positioning is supported;
+   browsers without position-area retain safe native centered top-layer placement. */
+@supports (position-area: block-end) {
+  [popover].studio-popover {
+    inset: auto;
+    margin: 0.375rem 0 0 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+
+  [popover].studio-popover::backdrop {
+    background: transparent;
+  }
+}

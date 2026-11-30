@@ -47,6 +47,7 @@ export default function InnerSideMenu({
     <aside
       aria-label="Course syllabus navigation"
       aria-hidden={!isOpen}
+      inert={!isOpen || undefined}
       className={[
         'h-full bg-[#0A0A0A] flex flex-col overflow-hidden select-none shrink-0 transition-[width,opacity] duration-200 ease-out',
         isOpen

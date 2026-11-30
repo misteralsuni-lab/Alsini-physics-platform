@@ -27,6 +27,7 @@ import HybridDocumentViewer from './HybridDocumentViewer';
 import SearchPanel from './SearchPanel';
 import QuizEngine from './QuizEngine';
 import { TutorChatPanel } from './InteractiveTutor';
+import { cleanStudentHeading } from '../lib/studentModeText';
 
 const CHAPTER_1_UNIT_ID = '2cf312d3-0f4b-4339-84f3-97b10b2907ea';
 const CHAPTER_1_ID = 'b95f8fac-355e-4037-bc1f-2d3b2bf77140';
@@ -73,8 +74,7 @@ function deriveSafeInitials(session) {
 }
 
 function stripSpecParens(text) {
-  if (!text) return '';
-  return String(text).replace(/\s*\(\s*\d+\.\d+(?:[\s,–-]+\d+\.\d+)*\s*\)/g, '').trim();
+  return cleanStudentHeading(text);
 }
 
 export const DashboardHome = ({ onOpenChapter1, totalChapters = 0 }) => (
