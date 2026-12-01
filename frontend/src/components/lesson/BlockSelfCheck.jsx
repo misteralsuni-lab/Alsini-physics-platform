@@ -75,15 +75,15 @@ const CHAPTER1_SELF_CHECKS = {
       },
       {
         id: 'ch1-b2-q2',
-        prompt: 'In a ramp timing practical using a $50\\text{ Hz}$ ticker-timer, how much time does one 10-space tape strip represent?',
+        prompt: 'In a ramp investigation measuring the average speed of a toy car between two marked lines, why should you repeat the timing at least 3 times and calculate a mean (or use light gates)?',
         options: [
-          { id: 'a', label: '$0.02\\text{ s}$', feedback: '$0.02\\text{ s}$ is the time for a single dot-space ($\\dfrac{1}{50}\\text{ s}$).' },
-          { id: 'b', label: '$0.20\\text{ s}$', isCorrect: true, feedback: 'Correct: $10 \\times 0.02\\text{ s} = 0.20\\text{ s}$ per 10-space strip.' },
-          { id: 'c', label: '$2.0\\text{ s}$', feedback: 'At $50\\text{ Hz}$ there are 50 spaces in 1 second, so 10 spaces is one-fifth of a second.' },
+          { id: 'a', label: 'To reduce human reaction-time error and spot any anomalous readings', isCorrect: true, feedback: 'Correct: repeating runs lets you discard anomalies and average out random stopwatch reaction-time error, while light gates remove human reaction time altogether.' },
+          { id: 'b', label: 'To change the release height of the toy car on every run', feedback: 'Keep the release mark and ramp angle constant so it remains a fair test.' },
+          { id: 'c', label: 'So you do not need to measure the distance with a metre ruler', feedback: 'You always need an accurate distance $s$ read at eye level on a metre ruler to compute $v = \\dfrac{s}{t}$.' },
         ],
         nudges: [
-          'At $50\\text{ Hz}$, one dot-space takes $\\dfrac{1}{50} = 0.02\\text{ s}$.',
-          'Multiply $0.02\\text{ s}$ by $10$ spaces.',
+          'Think about what happens when starting and stopping a handheld stopwatch by eye.',
+          'Repeating readings helps identify anomalies and reduces random reaction-time error; light gates time automatically.',
         ],
       },
     ],

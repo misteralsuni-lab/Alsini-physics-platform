@@ -7,12 +7,14 @@ import { buildSafeInteractiveState } from '../../lib/kinematicsMath';
 import {
   cleanStudentHeading,
   formatStudentOrTeacherText,
+  buildPracticalMethodsForView,
 } from '../../lib/studentModeText';
 
 /**
- * Clean Practical Guide surface for Chapter 1.
- * The interactive lazy-loaded 3D Ramp & 50 Hz Ticker-Timer Simulation
- * remains explicitly scoped to Issue #15 per locked Run 2 decisions.
+ * Clean Practical Guide surface for Chapter 1 (Spec 1.5).
+ * Student Mode presents strict Spec 1.5 ramp, toy car, metre ruler, and
+ * stopwatch / light gates guidance with zero Unit 3 frequency/Hz overload.
+ * Any technical ticker-timer notes stay strictly inside Teacher / Dev Mode.
  */
 export default function PracticalGuideView({
   practicalResource = null,
@@ -21,7 +23,8 @@ export default function PracticalGuideView({
   onSyncTutor,
 }) {
   const content = practicalResource?.content || null;
-  const methods = Array.isArray(content?.methods) ? content.methods : [];
+  const rawMethods = Array.isArray(content?.methods) ? content.methods : [];
+  const methods = buildPracticalMethodsForView(rawMethods, isTeacherMode);
 
   const handleDiscussPractical = () => {
     if (!onSyncTutor) return;
@@ -33,7 +36,9 @@ export default function PracticalGuideView({
     onSyncTutor(telemetry, {
       label: 'Motion Investigation Practical',
       teacherLabel: 'Spec 1.5 Practical Guide · PRC-1.5',
-      detail: 'Investigating the motion of everyday objects (ramp, trolley, and 50 Hz ticker-timer).',
+      detail: isTeacherMode
+        ? 'Investigating the motion of everyday objects (ramp, trolley, stopwatch / light gates, and optional ticker-timer notes).'
+        : 'Investigating the motion of everyday objects (ramp, toy car, metre ruler, and stopwatch / light gates).',
       formulaRef: 'ch1.average_speed',
       specRef: '1.5',
       suggestedPrompt:
@@ -86,15 +91,15 @@ export default function PracticalGuideView({
         <Clock className="w-4 h-4 text-[#A79BFF] shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
         <div className="space-y-1 text-[13px] text-[#D1D5DB]">
           <div className="font-medium text-[#F5F5F5]">
-            Interactive 3D Ramp &amp; 50 Hz Ticker-Timer Lab — Next Milestone
+            Interactive 3D Ramp, Toy Car &amp; Light Gates Lab — Next Milestone
           </div>
           <p className="text-[#9CA3AF] leading-relaxed">
-            Use the step-by-step experimental guide below and ask the AI Tutor about controlling variables, reaction-time error, and 10-space tape strips (0.20 s at 50 Hz). The interactive virtual bench lab arrives in the next release.
+            Use the step-by-step experimental guide below and ask the AI Tutor about controlling variables, avoiding parallax error with a metre ruler, and reducing reaction-time error using light gates. The interactive virtual bench lab arrives in the next release.
           </p>
         </div>
       </div>
 
-      {/* Methods from Supabase Practical Resource or Clean Fallback */}
+      {/* Methods from Supabase Practical Resource or Clean Spec 1.5 Fallback */}
       {methods.length > 0 ? (
         <div className="space-y-4">
           {methods.map((method, idx) => (
@@ -155,7 +160,7 @@ export default function PracticalGuideView({
             </section>
           ))}
         </div>
-      ) : practicalResource?.content_markdown ? (
+      ) : isTeacherMode && practicalResource?.content_markdown ? (
         <div className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg p-5 prose prose-invert prose-sm max-w-none">
           <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
             {formatStudentOrTeacherText(practicalResource.content_markdown, isTeacherMode)}
@@ -167,10 +172,9 @@ export default function PracticalGuideView({
             Core Experimental Method
           </h3>
           <ul className="list-disc pl-5 space-y-1.5">
-            <li>Release a trolley or toy car from a fixed release mark on a shallow ramp.</li>
-            <li>Measure the distance between two fixed timing marks using a metre rule.</li>
-            <li>Time from the <strong>front</strong> of the car crossing each mark; repeat at least three times and strike through anomalies before averaging.</li>
-            <li>With a 50 Hz ticker-timer, each dot-space is 0.02 s, so every 10-space strip spans exactly 0.20 s.</li>
+            <li>Release the toy car or trolley from rest at the exact same marked line (no push), and start/stop the stopwatch consistently as the front of the car crosses each mark.</li>
+            <li>Measure the distance between the two marks with a metre ruler read at eye level to avoid parallax error.</li>
+            <li>Repeat the timing at least 3 times, discard any anomalies, and calculate the mean time (or use light gates to remove human reaction-time error).</li>
           </ul>
         </div>
       )}

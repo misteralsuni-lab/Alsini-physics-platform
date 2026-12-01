@@ -28,6 +28,7 @@ import SearchPanel from './SearchPanel';
 import QuizEngine from './QuizEngine';
 import { TutorChatPanel } from './InteractiveTutor';
 import { cleanStudentHeading } from '../lib/studentModeText';
+import { canUseTeacherDevMode, resolveTeacherDevMode } from '../lib/authHelpers';
 
 const CHAPTER_1_UNIT_ID = '2cf312d3-0f4b-4339-84f3-97b10b2907ea';
 const CHAPTER_1_ID = 'b95f8fac-355e-4037-bc1f-2d3b2bf77140';
@@ -43,8 +44,8 @@ const RAIL_ITEMS = [
 
 const RAIL_FOOTER_ITEMS = [{ id: 'settings', label: 'Settings', icon: Settings }];
 
-function readInitialTeacherMode() {
-  if (typeof window === 'undefined') return false;
+function readInitialTeacherMode(canAccess) {
+  if (!canAccess || typeof window === 'undefined') return false;
   try {
     return window.localStorage.getItem(VIEW_MODE_STORAGE_KEY) === 'teacher';
   } catch {
@@ -143,13 +144,23 @@ const VLEDashboard = ({ session }) => {
   const { unitId, chapterId } = useParams();
   const navigate = useNavigate();
 
+  const currentUser = session?.user || null;
+  const canToggleTeacherMode = canUseTeacherDevMode(currentUser, import.meta.env.DEV);
+
   // Shell UI states
   const [activeSection, setActiveSection] = useState('lessons');
   const [isSideMenuOpen, setIsSideMenuOpen] = useState(true);
   const [isTutorOpen, setIsTutorOpen] = useState(true);
   const [tutorWidth, setTutorWidth] = useState(readInitialTutorWidth);
   const [isCommandOpen, setIsCommandOpen] = useState(false);
-  const [isTeacherMode, setIsTeacherMode] = useState(readInitialTeacherMode);
+  const [teacherModePreference, setTeacherModePreference] = useState(() =>
+    readInitialTeacherMode(canToggleTeacherMode)
+  );
+  const isTeacherMode = resolveTeacherDevMode(
+    currentUser,
+    import.meta.env.DEV,
+    teacherModePreference
+  );
   const [isTripleScience, setIsTripleScience] = useState(true);
   const [tutorStatusLabel, setTutorStatusLabel] = useState(null);
 
@@ -177,8 +188,21 @@ const VLEDashboard = ({ session }) => {
   const conceptCardRefs = useRef({});
   const chapterAbortRef = useRef(null);
 
+  // Scrub any stale or manually edited Teacher/Dev Mode preference for student accounts
+  useEffect(() => {
+    if (canToggleTeacherMode || typeof window === 'undefined') return;
+    try {
+      if (window.localStorage.getItem(VIEW_MODE_STORAGE_KEY) === 'teacher') {
+        window.localStorage.removeItem(VIEW_MODE_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage failure
+    }
+  }, [canToggleTeacherMode]);
+
   const toggleTeacherMode = useCallback(() => {
-    setIsTeacherMode((prev) => {
+    if (!canToggleTeacherMode) return;
+    setTeacherModePreference((prev) => {
       const next = !prev;
       try {
         window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, next ? 'teacher' : 'student');
@@ -187,10 +211,15 @@ const VLEDashboard = ({ session }) => {
       }
       return next;
     });
-  }, []);
+  }, [canToggleTeacherMode]);
 
   const handleSignOut = useCallback(async () => {
     try {
+      try {
+        window.localStorage.removeItem(VIEW_MODE_STORAGE_KEY);
+      } catch {
+        // Ignore storage failure
+      }
       await supabase.auth.signOut();
     } finally {
       window.location.assign('/auth');
@@ -631,7 +660,7 @@ const VLEDashboard = ({ session }) => {
           subtitle: 'Experimental method and accuracy checklist',
           specBadge: '1.5',
           icon: FlaskConical,
-          keywords: 'practical ramp ticker timer simulation',
+          keywords: 'practical ramp toy car stopwatch light gates motion timer simulation',
           action: () => setActiveSection('practicals'),
         },
         {
@@ -676,20 +705,32 @@ const VLEDashboard = ({ session }) => {
         });
     });
 
-    items.push({
-      id: 'cmd-settings',
-      group: 'Preferences',
-      title: isTeacherMode ? 'Switch to Student Mode' : 'Switch to Teacher / Dev Mode',
-      subtitle: isTeacherMode
-        ? 'Hide specification codes and citation IDs'
-        : 'Reveal specification codes and RAG citation provenance',
-      icon: Settings,
-      keywords: 'settings mode student teacher dev',
-      action: () => toggleTeacherMode(),
-    });
+    if (canToggleTeacherMode) {
+      items.push({
+        id: 'cmd-settings',
+        group: 'Preferences',
+        teacherOnly: true,
+        title: isTeacherMode ? 'Switch to Student Mode' : 'Switch to Teacher / Dev Mode',
+        subtitle: isTeacherMode
+          ? 'Hide specification codes and citation IDs'
+          : 'Reveal specification codes and RAG citation provenance',
+        icon: Settings,
+        keywords: 'settings mode student teacher dev',
+        action: () => toggleTeacherMode(),
+      });
+    }
 
     return items;
-  }, [chapterId, blocks, units, chapters, isTeacherMode, navigate, toggleTeacherMode]);
+  }, [
+    chapterId,
+    blocks,
+    units,
+    chapters,
+    canToggleTeacherMode,
+    isTeacherMode,
+    navigate,
+    toggleTeacherMode,
+  ]);
 
   const activeSpecBadge = useMemo(() => {
     if (!isTeacherMode || !chapterId) return null;
@@ -719,8 +760,9 @@ const VLEDashboard = ({ session }) => {
           progressSummary={progressSummary}
           isTutorOpen={isTutorOpen}
           onToggleTutor={() => setIsTutorOpen((prev) => !prev)}
+          user={currentUser}
           isTeacherMode={isTeacherMode}
-          onToggleTeacherMode={toggleTeacherMode}
+          onToggleTeacherMode={canToggleTeacherMode ? toggleTeacherMode : undefined}
         />
       }
       iconRail={
@@ -794,6 +836,7 @@ const VLEDashboard = ({ session }) => {
             interactiveState={interactiveState}
             suggestedPrompt={suggestedPrompt}
             onClearSuggestedPrompt={() => setSuggestedPrompt(null)}
+            user={currentUser}
             isTeacherMode={isTeacherMode}
             onSwitchSection={(sec) => setActiveSection(sec)}
             onLoadingChange={(loading, phase) => {
@@ -811,6 +854,7 @@ const VLEDashboard = ({ session }) => {
           onClose={() => setIsCommandOpen(false)}
           items={commandItems}
           onSelect={(item) => item.action?.()}
+          user={currentUser}
           isTeacherMode={isTeacherMode}
           footerLabel={
             activeChapter
@@ -825,8 +869,9 @@ const VLEDashboard = ({ session }) => {
       {/* Main Center Workspace */}
       {activeSection === 'settings' ? (
         <StudioSettingsPanel
+          user={currentUser}
           isTeacherMode={isTeacherMode}
-          onToggleTeacherMode={toggleTeacherMode}
+          onToggleTeacherMode={canToggleTeacherMode ? toggleTeacherMode : undefined}
           isTripleScience={isTripleScience}
           onToggleTripleScience={() => setIsTripleScience((prev) => !prev)}
           onSignOut={handleSignOut}

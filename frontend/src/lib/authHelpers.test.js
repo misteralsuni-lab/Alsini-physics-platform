@@ -11,6 +11,8 @@ import {
   buildAuthCallbackUrl,
   parseOAuthCallbackState,
   mapSupabaseAuthError,
+  canUseTeacherDevMode,
+  resolveTeacherDevMode,
 } from './authHelpers.js';
 
 describe('authHelpers', () => {
@@ -99,5 +101,78 @@ describe('authHelpers', () => {
       'oauth_google'
     );
     assert.match(googleDisabled, /6-digit email code/i);
+  });
+
+  it('locks Teacher / Dev Mode strictly to app_metadata.role or local DEV override', () => {
+    // Null / missing user is denied in production
+    assert.equal(canUseTeacherDevMode(null, false), false);
+    assert.equal(canUseTeacherDevMode(undefined, false), false);
+
+    // Standard student account is denied in production
+    const standardStudent = {
+      id: 'stu-1',
+      email: 'student@school.edu',
+      app_metadata: { provider: 'email' },
+      user_metadata: { full_name: 'Student One' },
+    };
+    assert.equal(canUseTeacherDevMode(standardStudent, false), false);
+    assert.equal(
+      canUseTeacherDevMode({ app_metadata: { role: 'student' } }, false),
+      false
+    );
+
+    // Student spoofing user_metadata.role = "admin" / "teacher" MUST be denied
+    const spoofingStudent = {
+      id: 'stu-spoof',
+      email: 'spoof@school.edu',
+      app_metadata: { provider: 'google', role: 'student' },
+      user_metadata: { role: 'admin' },
+    };
+    assert.equal(canUseTeacherDevMode(spoofingStudent, false), false);
+    assert.equal(
+      canUseTeacherDevMode({ user_metadata: { role: 'admin' } }, false),
+      false
+    );
+    assert.equal(
+      canUseTeacherDevMode({ user_metadata: { role: 'teacher' } }, false),
+      false
+    );
+    // Non-boolean truthy isDev argument must not bypass production check
+    assert.equal(canUseTeacherDevMode(spoofingStudent, 'true'), false);
+
+    // Legitimate server-managed app_metadata roles (case-insensitive) are allowed
+    assert.equal(
+      canUseTeacherDevMode({ app_metadata: { role: 'teacher' } }, false),
+      true
+    );
+    assert.equal(
+      canUseTeacherDevMode({ app_metadata: { role: 'Teacher' } }, false),
+      true
+    );
+    assert.equal(
+      canUseTeacherDevMode({ app_metadata: { role: 'admin' } }, false),
+      true
+    );
+    assert.equal(
+      canUseTeacherDevMode({ app_metadata: { role: ' ADMIN ' } }, false),
+      true
+    );
+
+    // Local DEV override allows Teacher / Dev Mode regardless of user claim
+    assert.equal(canUseTeacherDevMode(null, true), true);
+    assert.equal(canUseTeacherDevMode(standardStudent, true), true);
+
+    // resolveTeacherDevMode forces Student Mode even if stale localStorage requests teacher mode
+    assert.equal(resolveTeacherDevMode(standardStudent, false, true), false);
+    assert.equal(resolveTeacherDevMode(spoofingStudent, false, true), false);
+    assert.equal(
+      resolveTeacherDevMode({ app_metadata: { role: 'admin' } }, false, true),
+      true
+    );
+    assert.equal(
+      resolveTeacherDevMode({ app_metadata: { role: 'admin' } }, false, false),
+      false
+    );
+    assert.equal(resolveTeacherDevMode(standardStudent, true, true), true);
   });
 });

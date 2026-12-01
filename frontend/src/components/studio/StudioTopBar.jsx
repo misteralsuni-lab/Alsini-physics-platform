@@ -7,6 +7,7 @@ import {
   GraduationCap,
   Code2,
 } from 'lucide-react';
+import { canUseTeacherDevMode, resolveTeacherDevMode } from '../../lib/authHelpers';
 
 export default function StudioTopBar({
   breadcrumbs = [],
@@ -19,9 +20,16 @@ export default function StudioTopBar({
   progressSummary = null,
   isTutorOpen = true,
   onToggleTutor,
+  user = null,
   isTeacherMode = false,
   onToggleTeacherMode,
 }) {
+  const canToggleTeacherMode = canUseTeacherDevMode(user, import.meta.env.DEV);
+  const effectiveTeacherMode = resolveTeacherDevMode(
+    user,
+    import.meta.env.DEV,
+    isTeacherMode
+  );
   return (
     <header className="h-11 shrink-0 bg-[#050505] border-b border-white/[0.08] px-3 flex items-center justify-between gap-2.5 select-none z-20">
       {/* Left: Retractable Sidebar Toggle + Clean Breadcrumbs */}
@@ -64,7 +72,7 @@ export default function StudioTopBar({
         </nav>
 
         {/* Spec badges appear ONLY in Teacher/Dev Mode */}
-        {isTeacherMode && specBadge && (
+        {effectiveTeacherMode && specBadge && (
           <span className="hidden sm:inline-flex items-center font-studio-mono tabular-nums text-[11px] text-[#00D4AA] bg-[#00D4AA]/[0.08] border border-[#00D4AA]/20 px-1.5 py-0.5 rounded shrink-0">
             {specBadge}
           </span>
@@ -109,7 +117,7 @@ export default function StudioTopBar({
               </strong>
               /{progressSummary.totalBlocks} Blocks
             </span>
-            {isTeacherMode && progressSummary.specRange && (
+            {effectiveTeacherMode && progressSummary.specRange && (
               <>
                 <span className="text-white/15">·</span>
                 <span>Spec {progressSummary.specRange}</span>
@@ -120,24 +128,24 @@ export default function StudioTopBar({
           </div>
         )}
 
-        {onToggleTeacherMode && (
+        {canToggleTeacherMode && onToggleTeacherMode && (
           <button
             type="button"
             onClick={onToggleTeacherMode}
-            aria-pressed={isTeacherMode}
+            aria-pressed={effectiveTeacherMode}
             title={
-              isTeacherMode
+              effectiveTeacherMode
                 ? 'Teacher/Dev Mode active — click for clean Student Mode'
                 : 'Student Mode active — click for Teacher/Dev Mode (spec codes & provenance)'
             }
             className={[
               'h-7 px-2 rounded-md border text-[11.5px] font-medium flex items-center gap-1.5 transition-all duration-150 ease-out focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60',
-              isTeacherMode
+              effectiveTeacherMode
                 ? 'bg-[#FF6B35]/10 text-[#FF6B35] border-[#FF6B35]/35 hover:bg-[#FF6B35]/15'
                 : 'bg-[#0A0A0A] text-[#8A8F98] border-white/[0.08] hover:text-[#F5F5F5] hover:bg-[#141414]',
             ].join(' ')}
           >
-            {isTeacherMode ? (
+            {effectiveTeacherMode ? (
               <>
                 <Code2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                 <span className="hidden md:inline">Teacher / Dev</span>

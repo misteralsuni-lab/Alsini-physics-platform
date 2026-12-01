@@ -11,6 +11,7 @@ import {
   parseApiErrorResponse,
 } from '../lib/apiClient';
 import { formatStudentOrTeacherText } from '../lib/studentModeText';
+import { resolveTeacherDevMode } from '../lib/authHelpers';
 import { usePopoverFallback } from '../lib/usePopoverFallback';
 
 // Initial greeting — module-scoped stable constant for mount & chapter reset.
@@ -171,10 +172,16 @@ export function TutorChatPanel({
   interactiveState = null,
   suggestedPrompt = null,
   onClearSuggestedPrompt,
+  user = null,
   isTeacherMode = false,
   onSwitchSection,
   onLoadingChange,
 }) {
+  const effectiveTeacherMode = resolveTeacherDevMode(
+    user,
+    import.meta.env.DEV,
+    isTeacherMode
+  );
   const [messages, setMessages] = useState([INITIAL_MESSAGE]);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -437,14 +444,14 @@ export function TutorChatPanel({
                 <div className="prose prose-invert prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-ol:my-1 prose-strong:text-[#F5F5F5] prose-code:text-[#00D4AA]">
                   <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
                     {msg.role === 'ai'
-                      ? formatStudentOrTeacherText(msg.text, isTeacherMode)
+                      ? formatStudentOrTeacherText(msg.text, effectiveTeacherMode)
                       : msg.text}
                   </ReactMarkdown>
                 </div>
               )}
 
               {/* Provenance citations & model tag appear ONLY in Teacher/Dev Mode */}
-              {isTeacherMode && msg.sources && msg.sources.length > 0 && (
+              {effectiveTeacherMode && msg.sources && msg.sources.length > 0 && (
                 <div className="mt-2.5 pt-2 border-t border-white/[0.06] flex flex-wrap gap-1.5">
                   {msg.sources.map((src, i) => (
                     <CitationChip key={src.chunk_id || i} src={src} index={i} />
@@ -452,7 +459,7 @@ export function TutorChatPanel({
                 </div>
               )}
 
-              {isTeacherMode && msg.modelUsed && (
+              {effectiveTeacherMode && msg.modelUsed && (
                 <div className="mt-2 text-[10px] font-studio-mono text-[#6B7280] flex items-center gap-1">
                   <Bot className="w-2.5 h-2.5" />
                   <span>{msg.modelUsed.replace(/_/g, ' ')}</span>

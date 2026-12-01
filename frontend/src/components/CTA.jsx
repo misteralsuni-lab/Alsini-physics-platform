@@ -11,7 +11,7 @@ const LIVE_FEATURES = [
 
 const UPCOMING_FEATURES = [
   'AS & A2 Mechanics, Waves & Electricity Studios (Planned)',
-  'Interactive 3D Ramp & 50 Hz Ticker-Timer Virtual Lab (Next Milestone)',
+  'Interactive 3D Ramp, Toy Car & Light Gates Virtual Lab (Next Milestone)',
   'Core Practical Uncertainty Analysis & Synoptic Exam Practice (Planned)',
 ];
 
@@ -105,7 +105,7 @@ export default function CTA() {
                   Edexcel A-Level Physics
                 </h3>
                 <p className="text-sm text-[#9CA3AF] leading-relaxed">
-                  A-Level modules are not live yet — currently in development alongside our upcoming 3D Ramp &amp; 50 Hz Ticker-Timer virtual lab. Join Telegram for release alerts and syllabus voting.
+                  A-Level modules are not live yet — currently in development alongside our upcoming 3D Ramp, Toy Car &amp; Light Gates virtual lab. Join Telegram for release alerts and syllabus voting.
                 </p>
               </div>
 

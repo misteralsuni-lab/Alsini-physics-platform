@@ -12,6 +12,36 @@ export const MAX_EMAIL_LENGTH = 254;
 
 const STRICT_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const OTP_CODE_REGEX = /^\d{6}$/;
+const TEACHER_DEV_ALLOWED_ROLES = new Set(['admin', 'teacher']);
+
+/**
+ * Authorize access to Teacher / Dev Mode UI and provenance overlays.
+ *
+ * Security boundary (fail-closed):
+ * - NEVER reads `user.user_metadata` because any signed-in student can mutate
+ *   their own `user_metadata` via `supabase.auth.updateUser()`.
+ * - Grants access ONLY when `user?.app_metadata?.role` (server/service-role
+ *   managed JWT claim) is `"admin"` or `"teacher"` (case-insensitive), OR when
+ *   explicitly running in local development (`isDev === true`).
+ */
+export function canUseTeacherDevMode(user, isDev = false) {
+  if (isDev === true) return true;
+  if (!user || typeof user !== 'object') return false;
+  const appMetadata = user.app_metadata;
+  if (!appMetadata || typeof appMetadata !== 'object') return false;
+  const rawRole = appMetadata.role;
+  if (typeof rawRole !== 'string') return false;
+  return TEACHER_DEV_ALLOWED_ROLES.has(rawRole.trim().toLowerCase());
+}
+
+/**
+ * Resolve effective Teacher / Dev Mode state from authorization + requested preference.
+ * Forces Student Mode (`false`) whenever the account is not authorized, even if a
+ * stale or manually edited localStorage preference requests Teacher / Dev Mode.
+ */
+export function resolveTeacherDevMode(user, isDev = false, requested = false) {
+  return canUseTeacherDevMode(user, isDev) && requested === true;
+}
 
 /**
  * Normalize an email identifier without mutating user intent beyond trim/lowercase.

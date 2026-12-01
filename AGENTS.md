@@ -72,6 +72,11 @@ no exceptions:
    Same-session verification is part of the change — an unverified workflow is an
    incomplete change.
 
+## Curriculum & Content Rules
+
+- **Strict Specification-Boundary Fidelity:** Never include any physics concept, formula, unit, apparatus, or term in a student-facing Learning Block, Practical, Simulation, Self-Check, or extracted Topic Question unless explicitly required by that Edexcel specification point (or an already-taught prerequisite spec point in the SOW) — e.g., never mention `50 Hz` or frequency in Ch. 1 (Spec 1.5), as frequency is taught in Unit 3 (Waves).
+- Keep any optional teacher/bench enrichment strictly inside Teacher / Dev Mode so student surfaces and automated topic-question extraction maintain 100% spec precision and zero extraneous cognitive load (see [ADR-0005](docs/adr/0005-strict-specification-boundary.md)).
+
 ## Production Branch & Deployment Alignment
 
 `main` is the single production branch for this repository:

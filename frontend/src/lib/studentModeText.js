@@ -83,3 +83,73 @@ export function formatStudentOrTeacherText(text, isTeacherMode = false) {
   if (typeof text !== 'string' || !text) return '';
   return isTeacherMode ? text : stripInternalCodesForStudent(text);
 }
+
+/**
+ * Grade 9 Edexcel Spec 1.5 student-safe accuracy tips (zero Hz/frequency concepts,
+ * which are not introduced until Unit 3 Waves).
+ */
+export const STUDENT_SPEC_1_5_ACCURACY_TIPS = [
+  'Release the toy car or trolley from rest at the exact same marked line (no push), and start/stop the stopwatch consistently as the front of the car crosses each mark.',
+  'Measure the distance between the two marks with a metre ruler read at eye level to avoid parallax error.',
+  'Repeat the timing at least 3 times, discard any anomalies, and calculate the mean time (or use light gates to remove human reaction-time error).',
+];
+
+const OUT_OF_SPEC_CH1_PRACTICAL_RE =
+  /\b50\s*hz\b|\bhz\b|\bfrequency\b|ticker[- ]?timer|overlapping start dots|10-space|dot[- ]space/i;
+
+const STUDENT_DEFAULT_PRACTICAL_METHOD = {
+  name: 'Ramp, Toy Car & Motion Timer Investigation',
+  summary:
+    'Investigate the motion of everyday objects such as toy cars, trolleys, or tennis balls using repeatable distance and time measurements.',
+  procedure_steps: [
+    'Set up a gentle ramp on the bench and mark clear start and finish lines a known distance apart.',
+    'Measure the distance $s$ between the two marks using a metre ruler read at eye level.',
+    'Release the toy car or trolley from rest at the start line and measure the time $t$ taken to travel between the marks using a stopwatch or light gates.',
+    'Repeat at least three times, discard any anomalies, find the mean time, and calculate average speed using $v = \\dfrac{s}{t}$.',
+  ],
+  accuracy_notes: STUDENT_SPEC_1_5_ACCURACY_TIPS,
+};
+
+/**
+ * Filter and sanitize practical methods for Student Mode so out-of-spec Unit 3
+ * concepts (such as 50 Hz / frequency / ticker-timer dot intervals) stay strictly
+ * inside Teacher / Dev Mode while Student Mode displays Spec 1.5 ramp, metre ruler,
+ * and stopwatch / light gates guidance.
+ */
+export function buildPracticalMethodsForView(methods, isTeacherMode = false) {
+  const list = Array.isArray(methods) ? methods : [];
+  if (isTeacherMode) {
+    return list;
+  }
+
+  const studentSafeMethods = list
+    .filter((method) => {
+      if (!method || typeof method !== 'object') return false;
+      const name = typeof method.name === 'string' ? method.name : '';
+      return !OUT_OF_SPEC_CH1_PRACTICAL_RE.test(name);
+    })
+    .map((method) => {
+      const rawSteps = Array.isArray(method.procedure_steps) ? method.procedure_steps : [];
+      const cleanSteps = rawSteps.filter(
+        (step) => typeof step === 'string' && !OUT_OF_SPEC_CH1_PRACTICAL_RE.test(step)
+      );
+      const rawSummary = typeof method.summary === 'string' ? method.summary : '';
+      const cleanSummary = OUT_OF_SPEC_CH1_PRACTICAL_RE.test(rawSummary)
+        ? STUDENT_DEFAULT_PRACTICAL_METHOD.summary
+        : rawSummary;
+
+      return {
+        ...method,
+        summary: cleanSummary,
+        procedure_steps:
+          cleanSteps.length > 0 ? cleanSteps : STUDENT_DEFAULT_PRACTICAL_METHOD.procedure_steps,
+        accuracy_notes: STUDENT_SPEC_1_5_ACCURACY_TIPS,
+      };
+    });
+
+  if (studentSafeMethods.length === 0) {
+    return [STUDENT_DEFAULT_PRACTICAL_METHOD];
+  }
+
+  return studentSafeMethods;
+}

@@ -8,6 +8,10 @@
 
 Instructional design minimises extraneous cognitive load while optimising germane load. Concepts are introduced in small, scaffolded steps. Worked examples precede independent practice. Dual coding (text + diagrams) is used wherever possible.
 
+### Strict Specification-Boundary Fidelity
+
+Never include any physics concept, formula, unit, apparatus, or term in a student-facing Learning Block, Practical, Simulation, Self-Check, or extracted Topic Question unless it is explicitly required by that specific Edexcel specification point (or an already-taught prerequisite spec point in the SOW). For example, never mention `50 Hz` or frequency in Ch. 1 (Spec 1.5) because frequency is not taught until Unit 3 (Waves). This delivers 100% spec precision, clean automated extraction of spec-bounded topic questions that never exceed required student knowledge, faster comprehension, and zero extraneous cognitive load (see [ADR-0005](../adr/0005-strict-specification-boundary.md)).
+
 ### Constructivism
 
 Learners build new knowledge on existing mental models. The AI tutor probes prior understanding before introducing new content. Misconceptions are addressed as opportunities for restructuring knowledge, not as errors.

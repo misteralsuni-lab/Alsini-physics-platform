@@ -4,6 +4,8 @@ import {
   stripInternalCodesForStudent,
   cleanStudentHeading,
   formatStudentOrTeacherText,
+  STUDENT_SPEC_1_5_ACCURACY_TIPS,
+  buildPracticalMethodsForView,
 } from './studentModeText.js';
 
 describe('studentModeText', () => {
@@ -47,5 +49,42 @@ describe('studentModeText', () => {
     const raw = 'Formula [EQ-CH1-01] verified against [EXM-1.6].';
     assert.equal(formatStudentOrTeacherText(raw, true), raw);
     assert.equal(formatStudentOrTeacherText(raw, false), 'Formula verified against.');
+  });
+
+  it('removes 50 Hz / ticker-timer cognitive overload in Student Mode practicals while keeping Teacher Mode intact', () => {
+    const dbMethods = [
+      {
+        name: 'Ramp & Trolley Speed Measurement',
+        summary: 'Measure average speed down a shallow ramp.',
+        procedure_steps: ['Release from fixed mark.', 'Measure distance with a metre ruler.'],
+        accuracy_notes: ['Always time from the front of the car.'],
+      },
+      {
+        name: '50 Hz Ticker-Timer Trolley Tape',
+        summary: 'At 50 Hz each dot-space is 0.02 s.',
+        procedure_steps: ['Pass tape through the 50 Hz ticker-timer.'],
+        accuracy_notes: [
+          'At 50 Hz, each single dot interval is 0.02 s and each 10-space strip represents 0.20 s.',
+          'Ignore any overlapping start dots where the trolley had not yet started moving cleanly.',
+        ],
+      },
+    ];
+
+    const studentView = buildPracticalMethodsForView(dbMethods, false);
+    assert.equal(studentView.length, 1);
+    assert.equal(studentView[0].name, 'Ramp & Trolley Speed Measurement');
+    assert.deepEqual(studentView[0].accuracy_notes, STUDENT_SPEC_1_5_ACCURACY_TIPS);
+    assert.equal(/50\s*hz|\bhz\b|frequency|ticker-timer|overlapping start dots/i.test(JSON.stringify(studentView)), false);
+
+    // Fallback when only a ticker-timer method exists still produces clean Spec 1.5 tips
+    const fallbackStudent = buildPracticalMethodsForView([dbMethods[1]], false);
+    assert.equal(fallbackStudent.length, 1);
+    assert.deepEqual(fallbackStudent[0].accuracy_notes, STUDENT_SPEC_1_5_ACCURACY_TIPS);
+    assert.equal(/50\s*hz|\bhz\b|frequency|ticker-timer/i.test(JSON.stringify(fallbackStudent)), false);
+
+    // Teacher/Dev Mode retains full technical methods verbatim
+    const teacherView = buildPracticalMethodsForView(dbMethods, true);
+    assert.equal(teacherView.length, 2);
+    assert.equal(teacherView[1].name, '50 Hz Ticker-Timer Trolley Tape');
   });
 });

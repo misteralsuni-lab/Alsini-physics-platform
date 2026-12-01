@@ -76,9 +76,9 @@ const STUDIO_PILLARS = [
     badge: 'Complete Chapter Workspace',
     title: 'Practical Guide, Worksheets & Calm Self-Checks',
     description:
-      'Move cleanly across Chapter 1 from Learning Blocks to the ramp and 50 Hz ticker-timer Practical Guide, side-by-side original past-paper Worksheets, and untimed Self-Checks with quiet progress tracking.',
+      'Move cleanly across Chapter 1 from Learning Blocks to the ramp, toy car & light gates Practical Guide, side-by-side original past-paper Worksheets, and untimed Self-Checks with quiet progress tracking.',
     highlights: [
-      'Step-by-step ramp, trolley, and 50 Hz ticker-timer investigation method',
+      'Step-by-step ramp, toy car & light gates / motion timer investigation method',
       'Original PDF worksheets paired with instant concept & formula search',
       'Low-stakes Self-Checks with calm review prompts — zero countdown pressure',
     ],
@@ -217,7 +217,7 @@ export default function Features() {
                 Motion Investigation Practical
               </div>
               <p className="text-xs text-[#9CA3AF] leading-relaxed">
-                Ramp, trolley, and 50 Hz ticker-timer (0.20 s 10-space strip) method and accuracy tips.
+                Ramp, toy car, metre ruler, and stopwatch / light gates investigation method and accuracy tips.
               </p>
             </div>
           </div>

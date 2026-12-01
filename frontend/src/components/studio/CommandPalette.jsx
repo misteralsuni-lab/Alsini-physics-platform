@@ -1,17 +1,25 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Search, CornerDownLeft, X } from 'lucide-react';
+import { canUseTeacherDevMode, resolveTeacherDevMode } from '../../lib/authHelpers';
 
 function CommandPaletteDialog({
   onClose,
   items = [],
   onSelect,
   placeholder = 'Jump to a chapter, learning block, worksheet, or quiz…',
+  user = null,
   isTeacherMode = false,
   footerLabel = 'Physics Studio',
 }) {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
+  const canUseTeacher = canUseTeacherDevMode(user, import.meta.env.DEV);
+  const effectiveTeacherMode = resolveTeacherDevMode(
+    user,
+    import.meta.env.DEV,
+    isTeacherMode
+  );
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
@@ -20,16 +28,21 @@ function CommandPaletteDialog({
     return () => window.cancelAnimationFrame(id);
   }, []);
 
+  const visibleItems = useMemo(
+    () => (canUseTeacher ? items : items.filter((item) => !item.teacherOnly)),
+    [items, canUseTeacher]
+  );
+
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((item) => {
+    if (!q) return visibleItems;
+    return visibleItems.filter((item) => {
       const haystack = `${item.title} ${item.group} ${item.subtitle || ''} ${
-        isTeacherMode ? item.specBadge || '' : ''
+        effectiveTeacherMode ? item.specBadge || '' : ''
       } ${item.keywords || ''}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [items, query, isTeacherMode]);
+  }, [visibleItems, query, effectiveTeacherMode]);
 
   const grouped = useMemo(() => {
     const map = new Map();
@@ -158,7 +171,7 @@ function CommandPaletteDialog({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          {isTeacherMode && item.specBadge && (
+                          {effectiveTeacherMode && item.specBadge && (
                             <span className="font-studio-mono tabular-nums text-[10.5px] text-[#00D4AA] bg-[#00D4AA]/[0.08] border border-[#00D4AA]/20 px-1.5 py-0.5 rounded">
                               {item.specBadge}
                             </span>
