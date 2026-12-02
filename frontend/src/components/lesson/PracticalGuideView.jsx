@@ -1,8 +1,6 @@
 import React from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
 import { FlaskConical, Sparkles, Clock } from 'lucide-react';
+import ScannableMarkdown from './ScannableMarkdown';
 import { buildSafeInteractiveState } from '../../lib/kinematicsMath';
 import {
   cleanStudentHeading,
@@ -51,8 +49,8 @@ export default function PracticalGuideView({
       <header className="pb-5 border-b border-white/[0.08] space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="font-studio-mono text-[11px] uppercase tracking-[0.06em] text-[#00D4AA] bg-[#00D4AA]/[0.08] border border-[#00D4AA]/25 px-2 py-0.5 rounded flex items-center gap-1.5">
-              <FlaskConical className="w-3 h-3" />
+            <span className="font-studio-mono text-[0.75rem] uppercase tracking-wider font-semibold text-[#00D4AA] bg-[#00D4AA]/[0.08] border border-[#00D4AA]/25 px-2 py-0.5 rounded flex items-center gap-1.5">
+              <FlaskConical className="w-3 h-3" aria-hidden="true" />
               <span>Practical Guide</span>
             </span>
             {isTeacherMode && (
@@ -65,19 +63,19 @@ export default function PracticalGuideView({
           <button
             type="button"
             onClick={handleDiscussPractical}
-            className="h-7 px-2.5 rounded-md bg-[#00D4AA]/12 border border-[#00D4AA]/35 hover:bg-[#00D4AA]/20 text-[#00D4AA] text-xs font-medium flex items-center gap-1.5 transition-colors"
+            className="min-h-[1.75rem] px-2.5 py-1 rounded-md bg-[#00D4AA]/12 border border-[#00D4AA]/35 hover:bg-[#00D4AA]/20 text-[#00D4AA] text-[0.75rem] font-medium flex items-center gap-1.5 transition-colors"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Ask Tutor about Method</span>
           </button>
         </div>
 
-        <h2 className="font-studio-display text-2xl font-semibold text-[#F5F5F5]">
+        <h2 className="font-studio-display text-[1.375rem] font-bold text-[#FFFFFF]">
           {isTeacherMode
             ? content?.title || `Investigating Motion — ${chapterTitle}`
             : cleanStudentHeading(content?.title || `Investigating Motion — ${chapterTitle}`)}
         </h2>
-        <p className="text-[14px] text-[#9CA3AF] leading-relaxed">
+        <p className="text-[0.96875rem] text-[#C8CDD5] leading-7">
           {formatStudentOrTeacherText(
             content?.spec_statement ||
               'Investigate the motion of everyday objects such as toy cars, trolleys, or tennis balls using repeatable distance and time measurements.',
@@ -87,13 +85,13 @@ export default function PracticalGuideView({
       </header>
 
       {/* Upcoming Simulation Milestone Notice (Issue #15 deferral) */}
-      <div className="p-4 rounded-lg bg-[#0D0D0D] border border-[#6C5CE7]/30 flex items-start gap-3">
+      <div className="p-4 rounded-lg bg-[#0D0D0D] border border-[#6C5CE7]/35 flex items-start gap-3">
         <Clock className="w-4 h-4 text-[#A79BFF] shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
-        <div className="space-y-1 text-[13px] text-[#D1D5DB]">
-          <div className="font-medium text-[#F5F5F5]">
+        <div className="space-y-1 text-[0.875rem] text-[#C8CDD5]">
+          <div className="font-semibold text-[#FFFFFF]">
             Interactive 3D Ramp, Toy Car &amp; Light Gates Lab — Next Milestone
           </div>
-          <p className="text-[#9CA3AF] leading-relaxed">
+          <p className="text-[#C8CDD5] leading-relaxed">
             Use the step-by-step experimental guide below and ask the AI Tutor about controlling variables, avoiding parallax error with a metre ruler, and reducing reaction-time error using light gates. The interactive virtual bench lab arrives in the next release.
           </p>
         </div>
@@ -105,53 +103,57 @@ export default function PracticalGuideView({
           {methods.map((method, idx) => (
             <section
               key={`${method.name}-${idx}`}
-              className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg p-5 space-y-3"
+              className="bg-[#0D0D0D] border border-[#24262B] rounded-lg p-5 sm:p-6 space-y-4"
             >
-              <h3 className="font-studio-display text-[16px] font-medium text-[#F5F5F5]">
+              <h3 className="font-studio-display text-[1.25rem] font-bold tracking-tight text-[#FFFFFF]">
                 {isTeacherMode ? method.name : cleanStudentHeading(method.name)}
               </h3>
               {method.summary && (
-                <div className="text-[14px] text-[#D1D5DB] leading-relaxed prose prose-invert prose-sm max-w-none">
-                  <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                    {formatStudentOrTeacherText(method.summary, isTeacherMode)}
-                  </ReactMarkdown>
-                </div>
+                <ScannableMarkdown variant="lesson" headingOffset={1}>
+                  {formatStudentOrTeacherText(method.summary, isTeacherMode)}
+                </ScannableMarkdown>
               )}
               {Array.isArray(method.procedure_steps) && method.procedure_steps.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="font-studio-mono text-[10.5px] uppercase tracking-[0.07em] text-[#00D4AA]">
+                <div className="space-y-2.5">
+                  <div className="font-studio-mono text-[0.75rem] uppercase tracking-wider font-semibold text-[#00D4AA]">
                     Procedure
                   </div>
-                  <ul className="space-y-1.5 text-[13.5px] text-[#D1D5DB] list-disc pl-5">
+                  <ol role="list" className="space-y-2.5 list-none">
                     {method.procedure_steps.map((step, sIdx) => (
-                      <li key={sIdx}>
-                        <ReactMarkdown
-                          components={{ p: ({ children }) => <span>{children}</span> }}
-                          remarkPlugins={[remarkMath]}
-                          rehypePlugins={[rehypeKatex]}
-                        >
-                          {formatStudentOrTeacherText(step, isTeacherMode)}
-                        </ReactMarkdown>
+                      <li
+                        key={sIdx}
+                        className="flex items-start gap-3 px-3.5 py-2.5 rounded-md bg-[#0A0A0A] border border-white/[0.08]"
+                      >
+                        <span className="font-studio-mono tabular-nums text-[0.75rem] font-semibold text-[#00D4AA] bg-[#141414] border border-[#00D4AA]/30 min-w-[1.5rem] min-h-[1.5rem] rounded flex items-center justify-center shrink-0 mt-0.5">
+                          {sIdx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <ScannableMarkdown variant="lesson">
+                            {formatStudentOrTeacherText(step, isTeacherMode)}
+                          </ScannableMarkdown>
+                        </div>
                       </li>
                     ))}
-                  </ul>
+                  </ol>
                 </div>
               )}
               {Array.isArray(method.accuracy_notes) && method.accuracy_notes.length > 0 && (
-                <div className="p-3 rounded-md bg-[#050505] border border-[#FF6B35]/25 space-y-1">
-                  <div className="font-studio-mono text-[10.5px] uppercase tracking-[0.07em] text-[#FF6B35]">
+                <div className="p-4 rounded-md bg-[#FF6B35]/[0.05] border border-[#FF6B35]/25 border-l-2 border-l-[#FF6B35] space-y-2.5">
+                  <div className="font-studio-mono text-[0.75rem] uppercase tracking-wider font-semibold text-[#FF6B35]">
                     Accuracy &amp; Control Tips
                   </div>
-                  <ul className="space-y-1 text-[13px] text-[#D1D5DB] list-disc pl-4">
+                  <ul role="list" className="space-y-2.5 list-none">
                     {method.accuracy_notes.map((note, nIdx) => (
-                      <li key={nIdx}>
-                        <ReactMarkdown
-                          components={{ p: ({ children }) => <span>{children}</span> }}
-                          remarkPlugins={[remarkMath]}
-                          rehypePlugins={[rehypeKatex]}
-                        >
-                          {formatStudentOrTeacherText(note, isTeacherMode)}
-                        </ReactMarkdown>
+                      <li key={nIdx} className="flex items-start gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className="w-1.5 h-1.5 rounded-full bg-[#FF6B35] shrink-0 mt-2.5"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <ScannableMarkdown variant="lesson">
+                            {formatStudentOrTeacherText(note, isTeacherMode)}
+                          </ScannableMarkdown>
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -161,21 +163,33 @@ export default function PracticalGuideView({
           ))}
         </div>
       ) : isTeacherMode && practicalResource?.content_markdown ? (
-        <div className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg p-5 prose prose-invert prose-sm max-w-none">
-          <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+        <div className="bg-[#0D0D0D] border border-[#24262B] rounded-lg p-5 sm:p-6">
+          <ScannableMarkdown variant="lesson" headingOffset={1}>
             {formatStudentOrTeacherText(practicalResource.content_markdown, isTeacherMode)}
-          </ReactMarkdown>
+          </ScannableMarkdown>
         </div>
       ) : (
-        <div className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg p-5 space-y-3 text-[14px] text-[#D1D5DB]">
-          <h3 className="font-studio-display text-[16px] font-medium text-[#F5F5F5]">
+        <div className="bg-[#0D0D0D] border border-[#24262B] rounded-lg p-5 sm:p-6 space-y-3 text-[0.96875rem] text-[#C8CDD5]">
+          <h3 className="font-studio-display text-[1.25rem] font-bold text-[#FFFFFF]">
             Core Experimental Method
           </h3>
-          <ul className="list-disc pl-5 space-y-1.5">
-            <li>Release the toy car or trolley from rest at the exact same marked line (no push), and start/stop the stopwatch consistently as the front of the car crosses each mark.</li>
-            <li>Measure the distance between the two marks with a metre ruler read at eye level to avoid parallax error.</li>
-            <li>Repeat the timing at least 3 times, discard any anomalies, and calculate the mean time (or use light gates to remove human reaction-time error).</li>
-          </ul>
+          <ol role="list" className="space-y-2.5 list-none">
+            {[
+              'Release the toy car or trolley from rest at the exact same marked line (no push), and start/stop the stopwatch consistently as the front of the car crosses each mark.',
+              'Measure the distance between the two marks with a metre ruler read at eye level to avoid parallax error.',
+              'Repeat the timing at least 3 times, discard any anomalies, and calculate the mean time (or use light gates to remove human reaction-time error).',
+            ].map((stepText, idx) => (
+              <li
+                key={idx}
+                className="flex items-start gap-3 px-3.5 py-2.5 rounded-md bg-[#0A0A0A] border border-white/[0.08]"
+              >
+                <span className="font-studio-mono tabular-nums text-[0.75rem] font-semibold text-[#00D4AA] bg-[#141414] border border-[#00D4AA]/30 min-w-[1.5rem] min-h-[1.5rem] rounded flex items-center justify-center shrink-0 mt-0.5">
+                  {idx + 1}
+                </span>
+                <span className="leading-7">{stepText}</span>
+              </li>
+            ))}
+          </ol>
         </div>
       )}
     </div>

@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
 import { Triangle } from 'lucide-react';
+import ScannableMarkdown from './ScannableMarkdown';
 
 const TRIANGLE_CONFIGS = {
   speed: {
@@ -213,20 +211,18 @@ export default function FormulaTriangleScaffold({
               </text>
             </g>
           </svg>
-          <p className="text-[11.5px] text-[#6B7280] mt-1">{config.subtitle}</p>
+          <p className="text-[0.8125rem] text-[#9CA3AF] mt-1.5 text-center">{config.subtitle}</p>
         </div>
 
         {/* Rearranged stacked KaTeX equation */}
-        <div className="p-4 rounded-md bg-[#050505] border border-white/[0.08] space-y-2">
-          <div className="font-studio-mono text-[10.5px] uppercase tracking-[0.07em] text-[#00D4AA]">
+        <div className="p-4 rounded-md bg-[#050505] border border-white/[0.09] space-y-2">
+          <div className="font-studio-mono text-[0.75rem] uppercase tracking-wider font-semibold text-[#00D4AA]">
             {activeRearrangement.label}
           </div>
-          <div className="text-[#F5F5F5] text-lg py-1">
-            <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-              {activeRearrangement.latex}
-            </ReactMarkdown>
+          <div className="text-[#FFFFFF] text-lg py-1">
+            <ScannableMarkdown variant="lesson">{activeRearrangement.latex}</ScannableMarkdown>
           </div>
-          <p className="text-[13px] text-[#9CA3AF] leading-relaxed">
+          <p className="text-[0.875rem] text-[#C8CDD5] leading-relaxed">
             {activeRearrangement.tip}
           </p>
         </div>

@@ -1,7 +1,4 @@
 import React, { useState, useEffect, useRef, useId, useMemo } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -15,6 +12,7 @@ import {
   Info,
   X,
 } from 'lucide-react';
+import ScannableMarkdown from './ScannableMarkdown';
 import FoundationDemos from './FoundationDemos';
 import InteractiveKinematicsGraph from './InteractiveKinematicsGraph';
 import FormulaTriangleScaffold from './FormulaTriangleScaffold';
@@ -211,21 +209,15 @@ function ActiveFormulaBar({ formula, isTeacherMode, showTriangle, onToggleTriang
     <div className="space-y-3">
       <div className="px-3.5 py-2.5 rounded-lg bg-[#0A0A0A] border border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <span className="font-studio-mono text-[10px] uppercase tracking-[0.08em] text-[#00D4AA] bg-[#00D4AA]/[0.08] border border-[#00D4AA]/25 px-2 py-0.5 rounded shrink-0">
+          <span className="font-studio-mono text-[0.75rem] uppercase tracking-wider font-semibold text-[#00D4AA] bg-[#00D4AA]/[0.08] border border-[#00D4AA]/25 px-2 py-0.5 rounded shrink-0">
             Active Formula
           </span>
-          <span className="text-[13px] font-medium text-[#D1D5DB]">{formula.name}:</span>
-          <span className="text-[14px] text-[#F5F5F5]">
-            <ReactMarkdown
-              components={{ p: ({ children }) => <span>{children}</span> }}
-              remarkPlugins={[remarkMath]}
-              rehypePlugins={[rehypeKatex]}
-            >
-              {formula.inlineLatex}
-            </ReactMarkdown>
+          <span className="text-[0.875rem] font-medium text-[#C8CDD5]">{formula.name}:</span>
+          <span className="text-[0.9375rem] text-[#FFFFFF]">
+            <ScannableMarkdown variant="lesson" inline>{formula.inlineLatex}</ScannableMarkdown>
           </span>
           {isTeacherMode && formula.code && (
-            <span className="font-studio-mono text-[10.5px] text-[#FF6B35] bg-[#FF6B35]/10 border border-[#FF6B35]/30 px-1.5 py-0.5 rounded">
+            <span className="font-studio-mono text-[0.6875rem] text-[#FF6B35] bg-[#FF6B35]/10 border border-[#FF6B35]/30 px-1.5 py-0.5 rounded">
               [{formula.code}]
             </span>
           )}
@@ -239,7 +231,7 @@ function ActiveFormulaBar({ formula, isTeacherMode, showTriangle, onToggleTriang
             popoverTarget={popoverId}
             onClick={isNative ? undefined : toggleFallback}
             aria-expanded={isNative ? undefined : fallbackOpen}
-            className="h-7 px-2.5 rounded-md bg-[#141414] border border-white/[0.1] hover:border-[#00D4AA]/40 text-[11.5px] font-medium text-[#D1D5DB] hover:text-[#F5F5F5] flex items-center gap-1.5 transition-colors duration-150"
+            className="min-h-[1.75rem] px-2.5 py-1 rounded-md bg-[#141414] border border-white/[0.12] hover:border-[#00D4AA]/40 text-[0.75rem] font-medium text-[#D1D5DB] hover:text-[#F8FAFC] flex items-center gap-1.5 transition-colors duration-150"
           >
             <Info className="w-3.5 h-3.5 text-[#00D4AA]" strokeWidth={1.5} aria-hidden="true" />
             <span>Units &amp; Tip</span>
@@ -251,13 +243,13 @@ function ActiveFormulaBar({ formula, isTeacherMode, showTriangle, onToggleTriang
               onClick={onToggleTriangle}
               aria-expanded={showTriangle}
               className={[
-                'h-7 px-2.5 rounded-md border text-[11.5px] font-medium flex items-center gap-1.5 transition-colors duration-150',
+                'min-h-[1.75rem] px-2.5 py-1 rounded-md border text-[0.75rem] font-medium flex items-center gap-1.5 transition-colors duration-150',
                 showTriangle
                   ? 'bg-[#6C5CE7]/15 border-[#6C5CE7]/45 text-[#C4B5FD]'
-                  : 'bg-[#141414] border-white/[0.1] text-[#D1D5DB] hover:text-[#F5F5F5] hover:border-[#6C5CE7]/40',
+                  : 'bg-[#141414] border-white/[0.12] text-[#D1D5DB] hover:text-[#F8FAFC] hover:border-[#6C5CE7]/40',
               ].join(' ')}
             >
-              <Triangle className="w-3.5 h-3.5 text-[#6C5CE7]" strokeWidth={1.5} aria-hidden="true" />
+              <Triangle className="w-3.5 h-3.5 text-[#A79BFF]" strokeWidth={1.5} aria-hidden="true" />
               <span>Formula Triangle</span>
             </button>
           )}
@@ -274,11 +266,11 @@ function ActiveFormulaBar({ formula, isTeacherMode, showTriangle, onToggleTriang
         <div className="p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="font-studio-display text-[13.5px] font-medium text-[#F5F5F5] truncate">
+              <span className="font-studio-display text-[0.875rem] font-medium text-[#F8FAFC] truncate">
                 {formula.name}
               </span>
               {isTeacherMode && formula.code && (
-                <span className="font-studio-mono text-[10px] text-[#00D4AA] bg-[#00D4AA]/[0.08] px-1.5 py-0.5 rounded">
+                <span className="font-studio-mono text-[0.625rem] text-[#00D4AA] bg-[#00D4AA]/[0.08] px-1.5 py-0.5 rounded">
                   [{formula.code}]
                 </span>
               )}
@@ -287,20 +279,18 @@ function ActiveFormulaBar({ formula, isTeacherMode, showTriangle, onToggleTriang
               type="button"
               onClick={closeFallback}
               aria-label="Close formula reference"
-              className="w-6 h-6 rounded flex items-center justify-center text-[#8A8F98] hover:text-[#F5F5F5] hover:bg-[#161616] transition-colors"
+              className="w-6 h-6 rounded flex items-center justify-center text-[#9CA3AF] hover:text-[#F8FAFC] hover:bg-[#161616] transition-colors"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
-          <div className="py-1 text-center text-[#F5F5F5]">
-            <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-              {formula.displayLatex}
-            </ReactMarkdown>
+          <div className="py-1 text-center text-[#FFFFFF]">
+            <ScannableMarkdown variant="lesson">{formula.displayLatex}</ScannableMarkdown>
           </div>
-          <p className="font-studio-mono text-[11px] text-[#00D4AA] bg-[#050505] border border-white/[0.06] rounded px-2.5 py-1.5">
+          <p className="font-studio-mono text-[0.6875rem] text-[#00D4AA] bg-[#050505] border border-white/[0.08] rounded px-2.5 py-1.5">
             {formula.units}
           </p>
-          <p className="text-[12.5px] text-[#9CA3AF] leading-relaxed">{formula.note}</p>
+          <p className="text-[0.8125rem] text-[#C8CDD5] leading-relaxed">{formula.note}</p>
         </div>
       </div>
 
@@ -497,75 +487,63 @@ export default function LearningBlockPlayer({
     <section aria-label="Foundation concepts" className="space-y-4">
       <div className="flex items-center gap-2">
         <BookOpen className="w-4 h-4 text-[#00D4AA]" strokeWidth={1.5} aria-hidden="true" />
-        <h3 className="font-studio-display text-[15px] font-medium text-[#F5F5F5]">
+        <h3 className="font-studio-display text-[1.25rem] font-bold tracking-tight text-[#FFFFFF]">
           Core Ideas First
         </h3>
       </div>
 
       {foundationMd ? (
-        <div className="p-4 sm:p-5 rounded-lg bg-[#0D0D0D] border border-[#1F1F1F] prose prose-invert prose-sm max-w-none prose-headings:font-studio-display prose-headings:text-[#F5F5F5] prose-p:text-[#D1D5DB] prose-li:text-[#D1D5DB] prose-strong:text-[#F5F5F5]">
-          <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+        <div className="p-5 sm:p-6 rounded-lg bg-[#0D0D0D] border border-[#24262B]">
+          <ScannableMarkdown variant="lesson" headingOffset={1}>
             {foundationMd}
-          </ReactMarkdown>
+          </ScannableMarkdown>
         </div>
       ) : (
-        <div className="p-4 sm:p-5 rounded-lg bg-[#0D0D0D] border border-[#1F1F1F] space-y-3">
+        <div className="p-5 sm:p-6 rounded-lg bg-[#0D0D0D] border border-[#24262B] divide-y divide-white/[0.08]">
           {Array.isArray(activeBlock.sections) && activeBlock.sections.length > 0 ? (
             activeBlock.sections.slice(0, 2).map((sec, idx) => (
-              <div key={idx} className="space-y-1.5">
+              <div key={idx} className="space-y-2.5 pt-4 first:pt-0 pb-4 last:pb-0">
                 {sec.heading && (
-                  <h4 className="font-studio-display text-[14.5px] font-medium text-[#F5F5F5]">
+                  <h4 className="font-studio-display text-[1.125rem] font-bold tracking-tight text-[#FFFFFF]">
                     {isTeacherMode ? sec.heading : cleanStudentHeading(sec.heading)}
                   </h4>
                 )}
-                <div className="text-[14px] text-[#D1D5DB] leading-relaxed prose prose-invert prose-sm max-w-none prose-p:my-1 prose-li:my-0.5">
-                  <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                    {formatStudentOrTeacherText(sec.body, isTeacherMode)}
-                  </ReactMarkdown>
-                </div>
+                <ScannableMarkdown variant="lesson" headingOffset={1}>
+                  {formatStudentOrTeacherText(sec.body, isTeacherMode)}
+                </ScannableMarkdown>
               </div>
             ))
           ) : (
-            <div className="text-[14px] text-[#D1D5DB] leading-relaxed prose prose-invert prose-sm max-w-none">
-              <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                {formatStudentOrTeacherText(activeBlock.content_markdown, isTeacherMode)}
-              </ReactMarkdown>
-            </div>
+            <ScannableMarkdown variant="lesson" headingOffset={1}>
+              {formatStudentOrTeacherText(activeBlock.content_markdown, isTeacherMode)}
+            </ScannableMarkdown>
           )}
         </div>
       )}
 
       {/* Key Vocabulary behind native <details>/<summary> to reduce initial wall-of-text */}
       {vocabList.length > 0 && (
-        <details className="studio-disclosure bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg overflow-hidden">
-          <summary className="px-4 py-2.5 bg-[#0A0A0A] hover:bg-[#141414] text-[#F5F5F5] transition-colors duration-150 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60">
-            <span className="font-studio-display text-[13px] font-medium text-[#F5F5F5]">
+        <details className="studio-disclosure bg-[#0D0D0D] border border-[#24262B] rounded-lg overflow-hidden">
+          <summary className="px-4 py-3 bg-[#0A0A0A] hover:bg-[#141414] text-[#FFFFFF] transition-colors duration-150 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60">
+            <span className="font-studio-display text-[0.875rem] font-semibold text-[#FFFFFF]">
               Key Vocabulary ({vocabList.length} terms)
             </span>
           </summary>
-          <div className="p-4 border-t border-white/[0.06] grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="p-4 border-t border-white/[0.08] grid grid-cols-1 sm:grid-cols-2 gap-3">
             {vocabList.map((item, idx) => (
               <div
                 key={`${item.term}-${idx}`}
-                className="p-3 rounded-md bg-[#050505] border border-white/[0.08] space-y-1"
+                className="p-3.5 rounded-md bg-[#050505] border border-white/[0.09] space-y-1.5"
               >
-                <div className="font-studio-display text-[13.5px] font-medium text-[#00D4AA]">
-                  <ReactMarkdown
-                    components={{ p: ({ children }) => <span>{children}</span> }}
-                    remarkPlugins={[remarkMath]}
-                    rehypePlugins={[rehypeKatex]}
-                  >
+                <div className="font-studio-display text-[0.9375rem] font-bold text-[#FFFFFF]">
+                  <ScannableMarkdown variant="lesson" inline>
                     {formatStudentOrTeacherText(item.term, isTeacherMode)}
-                  </ReactMarkdown>
+                  </ScannableMarkdown>
                 </div>
-                <div className="text-[13px] text-[#9CA3AF] leading-relaxed">
-                  <ReactMarkdown
-                    components={{ p: ({ children }) => <span>{children}</span> }}
-                    remarkPlugins={[remarkMath]}
-                    rehypePlugins={[rehypeKatex]}
-                  >
+                <div className="text-[0.875rem] text-[#C8CDD5] leading-relaxed">
+                  <ScannableMarkdown variant="lesson" inline>
                     {formatStudentOrTeacherText(item.definition, isTeacherMode)}
-                  </ReactMarkdown>
+                  </ScannableMarkdown>
                 </div>
               </div>
             ))}
@@ -578,10 +556,10 @@ export default function LearningBlockPlayer({
   const renderModellingContent = (includeActiveFormulaBar) => (
     <section aria-label="Guided modelling worked examples" className="space-y-4">
       <div>
-        <p className="font-studio-mono text-[10.5px] uppercase tracking-[0.08em] text-[#00D4AA]">
+        <p className="font-studio-mono text-[0.75rem] uppercase tracking-wider font-semibold text-[#00D4AA]">
           Stage 3 · Guided Modelling
         </p>
-        <h3 className="font-studio-display text-[16px] font-medium text-[#F5F5F5] mt-0.5">
+        <h3 className="font-studio-display text-[1.25rem] font-bold tracking-tight text-[#FFFFFF] mt-0.5">
           Step-by-Step Worked Examples
         </h3>
       </div>
@@ -595,22 +573,22 @@ export default function LearningBlockPlayer({
         />
       )}
 
-      <div className="space-y-3">
+      <div className="space-y-3.5">
         {guidedModels.map((ex, idx) => (
           <div
             key={`${ex.title}-${idx}`}
-            className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg overflow-hidden"
+            className="bg-[#0D0D0D] border border-[#24262B] rounded-lg overflow-hidden"
           >
             <div className="px-4 py-2.5 bg-[#0A0A0A] border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-studio-mono text-[10.5px] uppercase tracking-[0.07em] text-[#00D4AA] bg-[#00D4AA]/[0.08] border border-[#00D4AA]/20 px-1.5 py-0.5 rounded">
+                <span className="font-studio-mono text-[0.75rem] uppercase tracking-wider font-semibold text-[#00D4AA] bg-[#00D4AA]/[0.08] border border-[#00D4AA]/25 px-1.5 py-0.5 rounded">
                   {ex.stage}
                 </span>
-                <h4 className="font-studio-display text-[14px] font-medium text-[#F5F5F5]">
+                <h4 className="font-studio-display text-[1rem] font-bold text-[#FFFFFF]">
                   {ex.title}
                 </h4>
                 {isTeacherMode && ex.code && (
-                  <span className="font-studio-mono text-[10px] text-[#9CA3AF] bg-[#141414] border border-white/[0.08] px-1.5 py-0.5 rounded">
+                  <span className="font-studio-mono text-[0.6875rem] text-[#A1A9B7] bg-[#141414] border border-white/[0.08] px-1.5 py-0.5 rounded">
                     [{ex.code}]
                   </span>
                 )}
@@ -618,39 +596,37 @@ export default function LearningBlockPlayer({
               <button
                 type="button"
                 onClick={() => askTutorAboutModel(ex)}
-                className="h-7 px-2 rounded-md bg-[#141414] border border-white/[0.08] hover:border-[#00D4AA]/40 text-[11.5px] text-[#9CA3AF] hover:text-[#00D4AA] flex items-center gap-1 transition-colors"
+                className="min-h-[1.75rem] px-2.5 py-1 rounded-md bg-[#141414] border border-white/[0.1] hover:border-[#00D4AA]/40 text-[0.75rem] text-[#C8CDD5] hover:text-[#00D4AA] flex items-center gap-1 transition-colors"
               >
                 <Sparkles className="w-3 h-3" aria-hidden="true" />
                 <span>Ask Tutor</span>
               </button>
             </div>
-            <div className="p-4 space-y-3">
-              <div className="text-[14px] text-[#F5F5F5] leading-relaxed">
-                <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                  {formatStudentOrTeacherText(ex.prompt, isTeacherMode)}
-                </ReactMarkdown>
-              </div>
+            <div className="p-4 sm:p-5 space-y-3.5">
+              <ScannableMarkdown variant="lesson" className="text-[#FFFFFF]">
+                {formatStudentOrTeacherText(ex.prompt, isTeacherMode)}
+              </ScannableMarkdown>
               {/* First example ("I Do") starts open; "We Do" walkthrough uses native disclosure so students can think first */}
               <details
                 open={idx === 0 || undefined}
-                className="studio-disclosure rounded-md bg-[#050505] border border-white/[0.08] overflow-hidden"
+                className="studio-disclosure rounded-md bg-[#050505] border border-white/[0.09] overflow-hidden"
               >
-                <summary className="px-3 py-2 text-[12px] font-studio-mono text-[#00D4AA] hover:bg-[#0D0D0D] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60">
+                <summary className="px-3.5 py-2.5 text-[0.75rem] uppercase tracking-wider font-semibold font-studio-mono text-[#00D4AA] hover:bg-[#0D0D0D] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60">
                   <span>{idx === 0 ? 'Worked Steps' : 'Reveal Guided Steps'}</span>
                 </summary>
-                <ol className="p-3 pt-1 space-y-2 pl-3 list-none border-t border-white/[0.06]">
+                <ol role="list" className="p-3.5 space-y-3 list-none border-t border-white/[0.06]">
                   {ex.steps.map((step, sIdx) => (
                     <li
                       key={sIdx}
-                      className="flex items-start gap-2.5 px-3 py-2 rounded-md bg-[#0A0A0A] border border-white/[0.06] text-[13.5px] text-[#D1D5DB]"
+                      className="flex items-start gap-3 px-3.5 py-2.5 rounded-md bg-[#0A0A0A] border border-white/[0.08]"
                     >
-                      <span className="font-studio-mono text-[11px] text-[#00D4AA] shrink-0 mt-1">
-                        {sIdx + 1}.
+                      <span className="font-studio-mono tabular-nums text-[0.75rem] font-semibold text-[#00D4AA] bg-[#141414] border border-[#00D4AA]/30 min-w-[1.5rem] min-h-[1.5rem] rounded flex items-center justify-center shrink-0 mt-0.5">
+                        {sIdx + 1}
                       </span>
-                      <div className="min-w-0 leading-relaxed">
-                        <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+                      <div className="min-w-0 flex-1">
+                        <ScannableMarkdown variant="lesson">
                           {formatStudentOrTeacherText(step, isTeacherMode)}
-                        </ReactMarkdown>
+                        </ScannableMarkdown>
                       </div>
                     </li>
                   ))}
@@ -675,28 +651,28 @@ export default function LearningBlockPlayer({
           {examinerAlerts.map((alert, aIdx) => (
             <details
               key={alert.alert_id || aIdx}
-              className="studio-disclosure rounded-lg bg-[#0D0D0D] border border-[#FF6B35]/25 border-l-2 border-l-[#FF6B35] overflow-hidden"
+              className="studio-disclosure rounded-lg bg-[#FF6B35]/[0.05] border border-[#FF6B35]/25 border-l-2 border-l-[#FF6B35] overflow-hidden"
             >
-              <summary className="px-4 py-2.5 bg-[#0A0A0A] hover:bg-[#141414] text-[#F5F5F5] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60">
+              <summary className="px-4 py-2.5 bg-[#0A0A0A]/80 hover:bg-[#141414] text-[#FFFFFF] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60">
                 <AlertTriangle className="w-4 h-4 text-[#FF6B35] shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                <span className="font-studio-display text-[13.5px] font-medium text-[#F5F5F5]">
+                <span className="font-studio-display text-[0.875rem] font-bold text-[#FFFFFF]">
                   Examiner Tip
                 </span>
                 {isTeacherMode && (
-                  <span className="ml-auto font-studio-mono text-[10.5px] text-[#FF6B35] bg-[#FF6B35]/10 px-1.5 py-0.5 rounded">
+                  <span className="ml-auto font-studio-mono text-[0.6875rem] text-[#FF6B35] bg-[#FF6B35]/10 px-1.5 py-0.5 rounded">
                     [{alert.alert_id}] · {alert.source_citation}
                   </span>
                 )}
               </summary>
-              <div className="px-4 py-3 border-t border-white/[0.06] space-y-2.5">
-                <blockquote className="text-[13.5px] text-[#D1D5DB] leading-relaxed italic">
+              <div className="px-4 py-3.5 border-t border-[#FF6B35]/20 space-y-2.5">
+                <blockquote className="text-[0.9375rem] text-[#C8CDD5] leading-relaxed italic">
                   “{formatStudentOrTeacherText(alert.verbatim_text, isTeacherMode)}”
                 </blockquote>
                 <div className="flex justify-end">
                   <button
                     type="button"
                     onClick={() => askTutorAboutExaminerAlert(alert)}
-                    className="text-[11.5px] font-studio-mono text-[#9CA3AF] hover:text-[#00D4AA] transition-colors"
+                    className="text-[0.75rem] font-studio-mono text-[#A1A9B7] hover:text-[#00D4AA] transition-colors"
                   >
                     Discuss with Tutor →
                   </button>
@@ -738,10 +714,10 @@ export default function LearningBlockPlayer({
             <div className="flex items-center gap-2">
               <span
                 className={[
-                  'font-studio-mono tabular-nums text-[11px] px-2 py-0.5 rounded border flex items-center gap-1.5',
+                  'font-studio-mono tabular-nums text-[0.6875rem] px-2 py-0.5 rounded border flex items-center gap-1.5',
                   isCompleted
                     ? 'text-[#22C55E] bg-[#22C55E]/[0.08] border-[#22C55E]/25'
-                    : 'text-[#8A8F98] bg-[#0D0D0D] border-white/[0.08]',
+                    : 'text-[#8F97A5] bg-[#0D0D0D] border-white/[0.1]',
                 ].join(' ')}
               >
                 {isCompleted && <CheckCircle2 className="w-3 h-3" aria-hidden="true" />}
@@ -756,11 +732,11 @@ export default function LearningBlockPlayer({
                 type="button"
                 onClick={toggleViewMode}
                 aria-pressed={viewMode === 'page'}
-                className="h-7 px-2.5 rounded-md bg-[#0D0D0D] border border-white/[0.08] hover:border-white/[0.18] text-[11.5px] font-medium text-[#9CA3AF] hover:text-[#F5F5F5] flex items-center gap-1.5 transition-colors duration-150 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60"
+                className="min-h-[1.75rem] px-2.5 py-1 rounded-md bg-[#0D0D0D] border border-white/[0.1] hover:border-white/[0.2] text-[0.75rem] font-medium text-[#A1A9B7] hover:text-[#F8FAFC] flex items-center gap-1.5 transition-colors duration-150 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60"
               >
                 {viewMode === 'slide' ? (
                   <>
-                    <FileText className="w-3.5 h-3.5 text-[#8A8F98]" strokeWidth={1.5} aria-hidden="true" />
+                    <FileText className="w-3.5 h-3.5 text-[#8F97A5]" strokeWidth={1.5} aria-hidden="true" />
                     <span>View as Page</span>
                   </>
                 ) : (
@@ -801,10 +777,10 @@ export default function LearningBlockPlayer({
         {viewMode === 'slide' && currentSlide ? (
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="font-studio-mono text-[10.5px] uppercase tracking-[0.08em] text-[#00D4AA]">
+              <p className="font-studio-mono text-[0.6875rem] uppercase tracking-[0.08em] text-[#00D4AA]">
                 {currentSlide.stageTag}
               </p>
-              <span className="font-studio-mono tabular-nums text-[11px] text-[#6B7280]">
+              <span className="font-studio-mono tabular-nums text-[0.6875rem] text-[#8F97A5]">
                 {currentSlide.label}
               </span>
             </div>
@@ -946,88 +922,88 @@ export default function LearningBlockPlayer({
         <footer className="sticky bottom-0 z-20 bg-[#0A0A0A]/95 backdrop-blur-sm border-t border-white/[0.08] px-4 sm:px-6 py-3">
           <div className="max-w-[840px] mx-auto flex items-center justify-between gap-3">
             {/* Left: Back button */}
-            <button
-              type="button"
-              onClick={() => goToSlide(safeSlideIndex - 1)}
-              disabled={safeSlideIndex === 0}
-              className="h-9 px-3.5 rounded-md bg-[#0D0D0D] border border-white/[0.1] hover:border-white/[0.22] disabled:opacity-35 disabled:pointer-events-none text-[12.5px] font-medium text-[#D1D5DB] hover:text-[#F5F5F5] flex items-center gap-1.5 transition-colors shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-[#00D4AA]" aria-hidden="true" />
-              <span>Back</span>
-            </button>
-
-            {/* Center: Clickable progress segments + Slide X of Y */}
-            <div className="flex-1 min-w-0 flex flex-col items-center gap-1.5 max-w-[360px]">
-              <nav
-                aria-label="Slide progress"
-                className="w-full flex items-center gap-1.5"
+              <button
+                type="button"
+                onClick={() => goToSlide(safeSlideIndex - 1)}
+                disabled={safeSlideIndex === 0}
+                className="min-h-[2.25rem] px-3.5 py-1.5 rounded-md bg-[#0D0D0D] border border-white/[0.12] hover:border-white/[0.24] disabled:opacity-35 disabled:pointer-events-none text-[0.78125rem] font-medium text-[#D1D5DB] hover:text-[#F8FAFC] flex items-center gap-1.5 transition-colors shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60"
               >
-                {slides.map((slide, idx) => {
-                  const isCurrent = idx === safeSlideIndex;
-                  const isVisited = idx < safeSlideIndex;
-                  return (
-                    <button
-                      key={slide.id}
-                      type="button"
-                      onClick={() => goToSlide(idx)}
-                      aria-label={`Slide ${idx + 1} of ${slides.length}: ${slide.label}`}
-                      aria-current={isCurrent ? 'step' : undefined}
-                      className="group flex-1 py-1.5 flex items-center focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60 rounded"
-                    >
-                      <span
-                        className={[
-                          'block w-full h-[3px] rounded-full transition-colors duration-150',
-                          isCurrent
-                            ? 'bg-[#00D4AA]'
-                            : isVisited
-                              ? 'bg-[#00D4AA]/45 group-hover:bg-[#00D4AA]/75'
-                              : 'bg-white/[0.14] group-hover:bg-white/[0.32]',
-                        ].join(' ')}
-                      />
-                    </button>
-                  );
-                })}
-              </nav>
-              <div className="flex items-center gap-2 font-studio-mono tabular-nums text-[11px] text-[#9CA3AF]">
-                <span>
-                  Slide <strong className="font-medium text-[#F5F5F5]">{safeSlideIndex + 1}</strong> of {slides.length}
-                </span>
-                <span className="hidden sm:inline text-white/15" aria-hidden="true">·</span>
-                <span className="hidden sm:inline text-[#6B7280]">← / → keys</span>
+                <ArrowLeft className="w-3.5 h-3.5 text-[#00D4AA]" aria-hidden="true" />
+                <span>Back</span>
+              </button>
+
+              {/* Center: Clickable progress segments + Slide X of Y */}
+              <div className="flex-1 min-w-0 flex flex-col items-center gap-1.5 max-w-[360px]">
+                <nav
+                  aria-label="Slide progress"
+                  className="w-full flex items-center gap-1.5"
+                >
+                  {slides.map((slide, idx) => {
+                    const isCurrent = idx === safeSlideIndex;
+                    const isVisited = idx < safeSlideIndex;
+                    return (
+                      <button
+                        key={slide.id}
+                        type="button"
+                        onClick={() => goToSlide(idx)}
+                        aria-label={`Slide ${idx + 1} of ${slides.length}: ${slide.label}`}
+                        aria-current={isCurrent ? 'step' : undefined}
+                        className="group flex-1 py-1.5 flex items-center focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60 rounded"
+                      >
+                        <span
+                          className={[
+                            'block w-full h-[3px] rounded-full transition-colors duration-150',
+                            isCurrent
+                              ? 'bg-[#00D4AA]'
+                              : isVisited
+                                ? 'bg-[#00D4AA]/45 group-hover:bg-[#00D4AA]/75'
+                                : 'bg-white/[0.14] group-hover:bg-white/[0.32]',
+                          ].join(' ')}
+                        />
+                      </button>
+                    );
+                  })}
+                </nav>
+                <div className="flex items-center gap-2 font-studio-mono tabular-nums text-[0.6875rem] text-[#A1A9B7]">
+                  <span>
+                    Slide <strong className="font-medium text-[#F8FAFC]">{safeSlideIndex + 1}</strong> of {slides.length}
+                  </span>
+                  <span className="hidden sm:inline text-white/15" aria-hidden="true">·</span>
+                  <span className="hidden sm:inline text-[#8F97A5]">← / → keys</span>
+                </div>
               </div>
-            </div>
 
-            {/* Right: Continue -> (or Next Part on last slide) */}
-            {!isLastSlide ? (
-              <button
-                type="button"
-                onClick={() => goToSlide(safeSlideIndex + 1)}
-                className="h-9 px-4 rounded-md bg-[#00D4AA] hover:bg-[#00B894] text-[#050505] text-[12.5px] font-semibold flex items-center gap-1.5 transition-colors shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-white/70"
-              >
-                <span>Continue</span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            ) : nextBlock ? (
-              <button
-                type="button"
-                onClick={() => onSelectBlock?.(nextBlock)}
-                className="h-9 px-4 rounded-md bg-[#00D4AA] hover:bg-[#00B894] text-[#050505] text-[12.5px] font-semibold flex items-center gap-1.5 transition-colors shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-white/70"
-              >
-                <span className="truncate max-w-[140px] sm:max-w-[200px]">
-                  Next Part
-                </span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled
-                className="h-9 px-3.5 rounded-md bg-[#141414] border border-white/[0.08] text-[12.5px] font-medium text-[#6B7280] flex items-center gap-1.5 shrink-0"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#22C55E]" aria-hidden="true" />
-                <span>End of Part</span>
-              </button>
-            )}
+              {/* Right: Continue -> (or Next Part on last slide) */}
+              {!isLastSlide ? (
+                <button
+                  type="button"
+                  onClick={() => goToSlide(safeSlideIndex + 1)}
+                  className="min-h-[2.25rem] px-4 py-1.5 rounded-md bg-[#00D4AA] hover:bg-[#00B894] text-[#050505] text-[0.78125rem] font-semibold flex items-center gap-1.5 transition-colors shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-white/70"
+                >
+                  <span>Continue</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              ) : nextBlock ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectBlock?.(nextBlock)}
+                  className="min-h-[2.25rem] px-4 py-1.5 rounded-md bg-[#00D4AA] hover:bg-[#00B894] text-[#050505] text-[0.78125rem] font-semibold flex items-center gap-1.5 transition-colors shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-white/70"
+                >
+                  <span className="truncate max-w-[140px] sm:max-w-[200px]">
+                    Next Part
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="min-h-[2.25rem] px-3.5 py-1.5 rounded-md bg-[#141414] border border-white/[0.1] text-[0.78125rem] font-medium text-[#8F97A5] flex items-center gap-1.5 shrink-0"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#22C55E]" aria-hidden="true" />
+                  <span>End of Part</span>
+                </button>
+              )}
           </div>
         </footer>
       )}

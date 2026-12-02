@@ -186,10 +186,10 @@ export function ClassroomLoopDemo({ block, onSyncTutor }) {
             strokeWidth="1.2"
           />
           {/* Wall length labels */}
-          <text x={280} y={26} textAnchor="middle" fill="#6B7280" fontSize="11" fontFamily="JetBrains Mono, monospace">
+          <text x={280} y={26} textAnchor="middle" fill="#9CA3AF" fontSize="11" fontFamily="JetBrains Mono, monospace">
             8 m
           </text>
-          <text x={484} y={102} textAnchor="start" fill="#6B7280" fontSize="11" fontFamily="JetBrains Mono, monospace">
+          <text x={484} y={102} textAnchor="start" fill="#9CA3AF" fontSize="11" fontFamily="JetBrains Mono, monospace">
             4 m
           </text>
 
@@ -284,24 +284,24 @@ export function ClassroomLoopDemo({ block, onSyncTutor }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="px-3.5 py-2.5 rounded-md bg-[#050505] border border-[#00D4AA]/25">
-              <div className="font-studio-mono text-[10px] uppercase text-[#6B7280]">
+              <div className="font-studio-mono text-[0.6875rem] uppercase text-[#9CA3AF]">
                 Distance (Scalar)
               </div>
-              <div className="font-studio-mono tabular-nums text-[16px] font-medium text-[#00D4AA]">
+              <div className="font-studio-mono tabular-nums text-[1rem] font-medium text-[#00D4AA]">
                 {distText} m
               </div>
             </div>
             <div className="px-3.5 py-2.5 rounded-md bg-[#050505] border border-[#FF6B35]/25">
-              <div className="font-studio-mono text-[10px] uppercase text-[#6B7280]">
+              <div className="font-studio-mono text-[0.6875rem] uppercase text-[#9CA3AF]">
                 Displacement (Vector)
               </div>
-              <div className="font-studio-mono tabular-nums text-[16px] font-medium text-[#FF6B35]">
+              <div className="font-studio-mono tabular-nums text-[1rem] font-medium text-[#FF6B35]">
                 {dispText} m
               </div>
             </div>
           </div>
 
-          <p className="text-[13px] text-[#9CA3AF] leading-relaxed">
+          <p className="text-[0.875rem] text-[#D1D5DB] leading-relaxed">
             {isBackAtStart ? (
               <>
                 Back at the starting mark! You walked <strong className="text-[#F5F5F5]">24.0 m</strong> of total path, yet your straight-line displacement from start to finish is <strong className="text-[#FF6B35]">0.0 m</strong>.
@@ -357,10 +357,10 @@ export function BlindfoldDirectionDemo({ block, onSyncTutor }) {
     >
       <div className="px-4 py-3 border-b border-white/[0.08] bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-2.5">
         <div>
-          <p className="font-studio-mono text-[10px] uppercase tracking-[0.08em] text-[#6C5CE7]">
+          <p className="font-studio-mono text-[0.6875rem] uppercase tracking-[0.08em] text-[#A79BFF]">
             Interactive Visual Demo 2
           </p>
-          <h3 className="font-studio-display text-[15px] font-medium text-[#F5F5F5]">
+          <h3 className="font-studio-display text-[0.9375rem] font-medium text-[#F8FAFC]">
             Scalar vs. Vector &amp; Speed vs. Velocity (1D Line)
           </h3>
         </div>
@@ -449,13 +449,13 @@ export function BlindfoldDirectionDemo({ block, onSyncTutor }) {
             </text>
 
             {/* Position ticks */}
-            <text x="112" y="114" textAnchor="middle" fill="#6B7280" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
+            <text x="112" y="114" textAnchor="middle" fill="#9CA3AF" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
               -5 m
             </text>
-            <text x="280" y="114" textAnchor="middle" fill="#D1D5DB" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
+            <text x="280" y="114" textAnchor="middle" fill="#E2E6EC" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
               0 (START)
             </text>
-            <text x="448" y="114" textAnchor="middle" fill="#6B7280" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
+            <text x="448" y="114" textAnchor="middle" fill="#9CA3AF" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
               +5 m
             </text>
 
@@ -557,11 +557,11 @@ export function BlindfoldDirectionDemo({ block, onSyncTutor }) {
         {/* Distance vs. Displacement + Speed vs. Velocity Readouts */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-studio-mono tabular-nums">
           <div className="px-3.5 py-2.5 rounded-md bg-[#050505] border border-white/[0.08] space-y-1">
-            <span className="text-[#6B7280] block text-[10px] uppercase">
+            <span className="text-[#9CA3AF] block text-[0.6875rem] uppercase">
               Distance (Scalar)
             </span>
-            <span className="text-[16px] font-medium text-[#F5F5F5] block">5 m</span>
-            <span className="text-[11px] font-studio-sans text-[#8A8F98] block">
+            <span className="text-[1rem] font-medium text-[#F8FAFC] block">5 m</span>
+            <span className="text-[0.75rem] font-studio-sans text-[#A1A9B7] block">
               Always plain magnitude — never signed.
             </span>
           </div>
@@ -572,18 +572,18 @@ export function BlindfoldDirectionDemo({ block, onSyncTutor }) {
               isEast ? 'border-[#00D4AA]/30' : 'border-[#FF6B35]/30',
             ].join(' ')}
           >
-            <span className="text-[#6B7280] block text-[10px] uppercase">
+            <span className="text-[#9CA3AF] block text-[0.6875rem] uppercase">
               Displacement (Vector)
             </span>
             <span
               className={[
-                'text-[16px] font-medium block',
+                'text-[1rem] font-medium block',
                 isEast ? 'text-[#00D4AA]' : 'text-[#FF6B35]',
               ].join(' ')}
             >
               {signedDisplacement}
             </span>
-            <span className="text-[11px] font-studio-sans text-[#8A8F98] block">
+            <span className="text-[0.75rem] font-studio-sans text-[#A1A9B7] block">
               Sign + direction flip when motion reverses.
             </span>
           </div>

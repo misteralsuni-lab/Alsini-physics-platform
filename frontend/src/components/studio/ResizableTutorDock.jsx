@@ -6,6 +6,7 @@ import {
   Crosshair,
   RotateCcw,
 } from 'lucide-react';
+import ScannableMarkdown from '../lesson/ScannableMarkdown';
 import { formatStudentOrTeacherText } from '../../lib/studentModeText';
 
 function clampWidth(val, min, max) {
@@ -239,19 +240,19 @@ export default function ResizableTutorDock({
       </div>
 
       {/* Dock Header */}
-      <div className="h-10 px-3 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0 select-none bg-[#0A0A0A]">
+      <div className="min-h-[2.5rem] px-3 py-1.5 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0 select-none bg-[#0A0A0A]">
         <div className="flex items-center gap-2 min-w-0">
-          <Sparkles className="w-3.5 h-3.5 text-[#00D4AA] shrink-0" strokeWidth={1.5} />
-          <span className="font-studio-display text-[13px] font-medium text-[#F5F5F5] truncate">
+          <Sparkles className="w-3.5 h-3.5 text-[#00D4AA] shrink-0" strokeWidth={1.5} aria-hidden="true" />
+          <h2 className="font-studio-display text-[0.875rem] font-medium text-[#F8FAFC] truncate">
             AI Physics Tutor
-          </span>
+          </h2>
           {statusLabel && (
-            <span className="font-studio-mono text-[10px] text-[#00D4AA] truncate">
+            <span className="font-studio-mono text-[0.625rem] text-[#00D4AA] truncate">
               {statusLabel}
             </span>
           )}
           {isTeacherMode && (
-            <span className="font-studio-mono tabular-nums text-[10.5px] text-[#6B7280]">
+            <span className="font-studio-mono tabular-nums text-[0.6875rem] text-[#8F97A5]">
               {activeWidth}px
             </span>
           )}
@@ -264,9 +265,9 @@ export default function ResizableTutorDock({
               onClick={() => commitWidth(defaultWidth)}
               title={`Reset width to ${defaultWidth}px`}
               aria-label={`Reset tutor width to ${defaultWidth}px`}
-              className="w-6 h-6 rounded-md flex items-center justify-center text-[#8A8F98] hover:text-[#F5F5F5] hover:bg-[#161616] border border-transparent hover:border-white/[0.08] transition-colors duration-150"
+              className="w-6 h-6 rounded-md flex items-center justify-center text-[#9CA3AF] hover:text-[#F8FAFC] hover:bg-[#161616] border border-transparent hover:border-white/[0.08] transition-colors duration-150"
             >
-              <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
+              <RotateCcw className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
             </button>
           )}
           {onToggle && (
@@ -275,9 +276,9 @@ export default function ResizableTutorDock({
               onClick={onToggle}
               title="Close AI Tutor (Ctrl+.)"
               aria-label="Close Tutor Drawer"
-              className="w-6 h-6 rounded-md flex items-center justify-center text-[#8A8F98] hover:text-[#F5F5F5] hover:bg-[#161616] border border-transparent hover:border-white/[0.08] transition-colors duration-150"
+              className="w-6 h-6 rounded-md flex items-center justify-center text-[#9CA3AF] hover:text-[#F8FAFC] hover:bg-[#161616] border border-transparent hover:border-white/[0.08] transition-colors duration-150"
             >
-              <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <X className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
             </button>
           )}
         </div>
@@ -287,8 +288,8 @@ export default function ResizableTutorDock({
       {focusedContext && (
         <div className="px-3 py-2 border-b border-white/[0.08] bg-[#0D0D0D] shrink-0 select-none">
           <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1.5 min-w-0 px-2 py-1 rounded-md bg-[#050505] border border-[#00D4AA]/25 text-[11.5px] text-[#F5F5F5]">
-              <Crosshair className="w-3 h-3 text-[#00D4AA] shrink-0" strokeWidth={1.5} />
+            <div className="inline-flex items-center gap-1.5 min-w-0 px-2 py-1 rounded-md bg-[#050505] border border-[#00D4AA]/30 text-[0.75rem] text-[#F8FAFC]">
+              <Crosshair className="w-3 h-3 text-[#00D4AA] shrink-0" strokeWidth={1.5} aria-hidden="true" />
               <span className="truncate font-medium">Viewing: {focusLabel}</span>
             </div>
 
@@ -297,7 +298,7 @@ export default function ResizableTutorDock({
                 type="button"
                 onClick={onClearFocus}
                 aria-label="Clear context"
-                className="text-[11px] font-studio-mono text-[#6B7280] hover:text-[#F5F5F5] px-1.5 py-0.5 rounded hover:bg-[#161616] transition-colors duration-150 shrink-0"
+                className="text-[0.6875rem] font-studio-mono text-[#8F97A5] hover:text-[#F8FAFC] px-1.5 py-0.5 rounded hover:bg-[#161616] transition-colors duration-150 shrink-0"
               >
                 Clear
               </button>
@@ -305,13 +306,13 @@ export default function ResizableTutorDock({
           </div>
 
           {focusedContext.detail && (
-            <p className="mt-1.5 text-[11.5px] text-[#9CA3AF] leading-snug">
+            <p className="mt-1.5 text-[0.75rem] text-[#A1A9B7] leading-snug">
               {formatStudentOrTeacherText(focusedContext.detail, isTeacherMode)}
             </p>
           )}
 
           {isTeacherMode && focusedContext.formulaRef && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-studio-mono text-[10px] text-[#6B7280]">
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-studio-mono text-[0.625rem] text-[#8F97A5]">
               <span className="px-1.5 py-0.5 rounded bg-[#050505] border border-white/[0.08] text-[#00D4AA]">
                 formula_ref: {focusedContext.formulaRef}
               </span>
@@ -330,10 +331,10 @@ export default function ResizableTutorDock({
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{children}</div>
       ) : (
         <>
-          <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin p-3 space-y-3">
+          <div className="tutor-dock-messages flex-1 min-h-0 overflow-y-auto scrollbar-thin p-3.5 space-y-3">
             {focusedContext?.suggestedPrompts?.length > 0 && (
               <div className="p-2.5 rounded-md bg-[#0D0D0D] border border-white/[0.08] space-y-2">
-                <p className="font-studio-mono text-[10px] uppercase tracking-[0.08em] text-[#6B7280]">
+                <p className="font-studio-mono text-[0.625rem] uppercase tracking-[0.08em] text-[#8F97A5]">
                   Contextual Prompts
                 </p>
                 <div className="flex flex-col gap-1.5">
@@ -342,7 +343,7 @@ export default function ResizableTutorDock({
                       key={prompt}
                       type="button"
                       onClick={() => sendPrompt(prompt)}
-                      className="text-left text-[12px] text-[#9CA3AF] hover:text-[#F5F5F5] px-2 py-1.5 rounded-md bg-[#0A0A0A] hover:bg-[#161616] border border-white/[0.06] hover:border-white/[0.12] transition-all duration-150"
+                      className="text-left text-[0.78125rem] text-[#A1A9B7] hover:text-[#F8FAFC] px-2.5 py-1.5 rounded-md bg-[#0A0A0A] hover:bg-[#161616] border border-white/[0.08] hover:border-white/[0.16] transition-all duration-150"
                     >
                       {prompt}
                     </button>
@@ -355,14 +356,14 @@ export default function ResizableTutorDock({
               <div
                 key={msg.id}
                 className={[
-                  'p-3 rounded-md border text-[13px] leading-relaxed',
+                  'tutor-msg-bubble p-3.5 rounded-lg border',
                   msg.role === 'user'
-                    ? 'bg-[#141414] border-white/[0.1] text-[#F5F5F5] ml-4'
-                    : 'bg-[#0D0D0D] border-white/[0.08] text-[#D1D5DB]',
+                    ? 'bg-[#141414] border-white/[0.12] text-[#FFFFFF] ml-4'
+                    : 'bg-[#0D0D0D] border-[#24262B] text-[#C8CDD5]',
                 ].join(' ')}
               >
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="font-studio-mono text-[10px] uppercase tracking-wider text-[#6B7280]">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="font-studio-mono text-[0.625rem] uppercase tracking-wider text-[#8F97A5]">
                     {msg.role === 'user' ? 'Student' : 'Tutor'}
                   </span>
                   {isTeacherMode && msg.citations?.length > 0 && (
@@ -370,7 +371,7 @@ export default function ResizableTutorDock({
                       {msg.citations.map((cit) => (
                         <span
                           key={cit}
-                          className="font-studio-mono text-[10px] text-[#00D4AA] bg-[#00D4AA]/[0.08] border border-[#00D4AA]/20 px-1 py-0.5 rounded"
+                          className="font-studio-mono text-[0.625rem] text-[#00D4AA] bg-[#00D4AA]/[0.08] border border-[#00D4AA]/20 px-1 py-0.5 rounded"
                         >
                           {cit}
                         </span>
@@ -378,7 +379,9 @@ export default function ResizableTutorDock({
                     </div>
                   )}
                 </div>
-                <p>{msg.text}</p>
+                <ScannableMarkdown variant="tutor" headingOffset={2}>
+                  {msg.text}
+                </ScannableMarkdown>
               </div>
             ))}
             <div ref={messagesEndRef} />
@@ -388,14 +391,14 @@ export default function ResizableTutorDock({
             onSubmit={handleFormSubmit}
             className="p-2.5 border-t border-white/[0.08] bg-[#080808] shrink-0"
           >
-            <div className="flex items-center gap-1.5 bg-[#0D0D0D] border border-white/[0.08] focus-within:border-[#00D4AA]/40 rounded-md px-2.5 py-1.5 transition-colors duration-150">
+            <div className="flex items-center gap-1.5 bg-[#0D0D0D] border border-white/[0.1] focus-within:border-[#00D4AA]/45 rounded-md px-2.5 py-1.5 transition-colors duration-150">
               <input
                 type="text"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="Ask your tutor a question..."
                 aria-label="Ask the AI Physics Tutor"
-                className="flex-1 min-w-0 bg-transparent text-[12.5px] text-[#F5F5F5] placeholder:text-[#6B7280] focus:outline-none"
+                className="flex-1 min-w-0 bg-transparent text-[0.8125rem] text-[#F8FAFC] placeholder:text-[#8F97A5] focus:outline-none"
               />
               <button
                 type="submit"
@@ -403,7 +406,7 @@ export default function ResizableTutorDock({
                 aria-label="Send message"
                 className="w-6 h-6 rounded flex items-center justify-center bg-[#00D4AA]/15 text-[#00D4AA] hover:bg-[#00D4AA]/25 disabled:opacity-35 disabled:pointer-events-none transition-colors duration-150"
               >
-                <Send className="w-3 h-3" strokeWidth={1.5} />
+                <Send className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
               </button>
             </div>
           </form>

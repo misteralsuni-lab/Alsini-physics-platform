@@ -1,8 +1,6 @@
 import React, { useState, useRef, useEffect, useId } from 'react';
 import { Bot, Send, User, ChevronDown, Sparkles, X } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
+import ScannableMarkdown from './lesson/ScannableMarkdown';
 import { supabase } from '../lib/supabaseClient';
 import {
   API_BASE,
@@ -104,41 +102,41 @@ const CitationChip = ({ src, index }) => {
           <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-1.5">
             <span className="text-[#00D4AA] font-medium">[{label}]</span>
             <div className="flex items-center gap-1.5">
-              <span className="text-[#6B7280] uppercase text-[9.5px]">
+              <span className="text-[#8F97A5] uppercase text-[0.625rem]">
                 {src.source_type || src.chunk_type || 'chunk'}
               </span>
               <button
                 type="button"
                 onClick={closeFallback}
                 aria-label={`Close citation ${label}`}
-                className="w-5 h-5 rounded flex items-center justify-center text-[#8A8F98] hover:text-[#F5F5F5] hover:bg-[#161616]"
+                className="w-5 h-5 rounded flex items-center justify-center text-[#9CA3AF] hover:text-[#F8FAFC] hover:bg-[#161616]"
               >
                 <X className="w-3 h-3" aria-hidden="true" />
               </button>
             </div>
           </div>
-          <div className="space-y-1 text-[#9CA3AF]">
+          <div className="space-y-1 text-[#A1A9B7]">
             {src.resource_title && (
               <div>
-                <span className="text-[#6B7280]">Resource:</span>{' '}
-                <span className="text-[#F5F5F5]">{src.resource_title}</span>
+                <span className="text-[#8F97A5]">Resource:</span>{' '}
+                <span className="text-[#F8FAFC]">{src.resource_title}</span>
               </div>
             )}
             {src.page != null && (
               <div>
-                <span className="text-[#6B7280]">Page:</span>{' '}
-                <span className="text-[#F5F5F5]">{src.page}</span>
+                <span className="text-[#8F97A5]">Page:</span>{' '}
+                <span className="text-[#F8FAFC]">{src.page}</span>
               </div>
             )}
             {(src.specification_point_ref || src.spec_refs?.length > 0) && (
               <div>
-                <span className="text-[#6B7280]">Spec:</span>{' '}
-                <span className="text-[#F5F5F5]">
+                <span className="text-[#8F97A5]">Spec:</span>{' '}
+                <span className="text-[#F8FAFC]">
                   {src.specification_point_ref || src.spec_refs.join(', ')}
                 </span>
               </div>
             )}
-            <div className="pt-1 border-t border-white/[0.06] text-[9.5px] text-[#6B7280] space-y-0.5">
+            <div className="pt-1 border-t border-white/[0.06] text-[0.625rem] text-[#8F97A5] space-y-0.5">
               <div>chunk_id: {src.chunk_id || '—'}</div>
               <div>
                 similarity: {src.similarity != null ? src.similarity.toFixed(4) : '—'}
@@ -392,43 +390,48 @@ export function TutorChatPanel({
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-[#0A0A0A]">
       {/* Message History */}
-      <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin p-3.5 space-y-4">
+      <div
+        role="log"
+        aria-label="AI Physics Tutor messages"
+        aria-live="off"
+        className="tutor-dock-messages flex-1 min-h-0 overflow-y-auto scrollbar-thin p-3.5 space-y-4"
+      >
         {messages.map((msg) => (
           <div
             key={msg.id}
-            className={`flex gap-2.5 ${
-              msg.role === 'user' ? 'flex-row-reverse ml-6' : 'mr-2'
+            className={`tutor-msg-row flex gap-2.5 ${
+              msg.role === 'user' ? 'flex-row-reverse ml-6' : 'mr-1.5'
             }`}
           >
             <div
               className={[
-                'w-7 h-7 rounded-md flex items-center justify-center shrink-0 border',
+                'w-7 h-7 rounded-md flex items-center justify-center shrink-0 border mt-0.5',
                 msg.role === 'user'
-                  ? 'bg-[#141414] border-white/[0.12] text-[#F5F5F5]'
+                  ? 'bg-[#141414] border-white/[0.14] text-[#F8FAFC]'
                   : msg.isError
-                    ? 'bg-[#EF4444]/10 border-[#EF4444]/30 text-[#EF4444]'
-                    : 'bg-[#0D0D0D] border-[#00D4AA]/30 text-[#00D4AA]',
+                    ? 'bg-[#EF4444]/10 border-[#EF4444]/35 text-[#EF4444]'
+                    : 'bg-[#0D0D0D] border-[#00D4AA]/35 text-[#00D4AA]',
               ].join(' ')}
             >
               {msg.role === 'user' ? (
-                <User className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <User className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
               ) : (
-                <Bot className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <Bot className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
               )}
             </div>
 
             <div
               className={[
-                'flex-1 min-w-0 p-3 rounded-lg border text-[13px] leading-relaxed',
+                'tutor-msg-bubble flex-1 min-w-0 rounded-lg border',
                 msg.role === 'user'
-                  ? 'bg-[#141414] border-white/[0.1] text-[#F5F5F5]'
+                  ? 'p-3 bg-[#141414] border-white/[0.12] text-[#FFFFFF]'
                   : msg.isError
-                    ? 'bg-[#EF4444]/5 border-[#EF4444]/25 text-[#FECACA]'
-                    : 'bg-[#0D0D0D] border-[#1F1F1F] text-[#D1D5DB]',
+                    ? 'p-3.5 bg-[#EF4444]/5 border-[#EF4444]/30 text-[#FECACA]'
+                    : 'p-3.5 bg-[#0D0D0D] border-[#24262B] text-[#C8CDD5]',
               ].join(' ')}
             >
               {msg.isError ? (
-                <div role="alert" className="space-y-2">
+                <div role="alert" className="space-y-2 text-[0.875rem] leading-relaxed">
                   <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                   {msg.isAuthError && (
                     <button
@@ -441,18 +444,16 @@ export function TutorChatPanel({
                   )}
                 </div>
               ) : (
-                <div className="prose prose-invert prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-ol:my-1 prose-strong:text-[#F5F5F5] prose-code:text-[#00D4AA]">
-                  <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                    {msg.role === 'ai'
-                      ? formatStudentOrTeacherText(msg.text, effectiveTeacherMode)
-                      : msg.text}
-                  </ReactMarkdown>
-                </div>
+                <ScannableMarkdown variant="tutor" headingOffset={2}>
+                  {msg.role === 'ai'
+                    ? formatStudentOrTeacherText(msg.text, effectiveTeacherMode)
+                    : msg.text}
+                </ScannableMarkdown>
               )}
 
               {/* Provenance citations & model tag appear ONLY in Teacher/Dev Mode */}
               {effectiveTeacherMode && msg.sources && msg.sources.length > 0 && (
-                <div className="mt-2.5 pt-2 border-t border-white/[0.06] flex flex-wrap gap-1.5">
+                <div className="mt-2.5 pt-2 border-t border-white/[0.08] flex flex-wrap gap-1.5">
                   {msg.sources.map((src, i) => (
                     <CitationChip key={src.chunk_id || i} src={src} index={i} />
                   ))}
@@ -460,8 +461,8 @@ export function TutorChatPanel({
               )}
 
               {effectiveTeacherMode && msg.modelUsed && (
-                <div className="mt-2 text-[10px] font-studio-mono text-[#6B7280] flex items-center gap-1">
-                  <Bot className="w-2.5 h-2.5" />
+                <div className="mt-2 text-[0.6875rem] font-studio-mono text-[#8F97A5] flex items-center gap-1">
+                  <Bot className="w-2.5 h-2.5" aria-hidden="true" />
                   <span>{msg.modelUsed.replace(/_/g, ' ')}</span>
                 </div>
               )}
@@ -471,15 +472,19 @@ export function TutorChatPanel({
 
         {/* Calm progress indicator while Tutor responds */}
         {isLoading && (
-          <div className="flex gap-2.5 mr-2">
-            <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 bg-[#0D0D0D] border border-[#00D4AA]/30 text-[#00D4AA]">
-              <Bot className="w-3.5 h-3.5" strokeWidth={1.5} />
+          <div className="tutor-msg-row flex gap-2.5 mr-1.5">
+            <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 bg-[#0D0D0D] border border-[#00D4AA]/35 text-[#00D4AA] mt-0.5">
+              <Bot className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
             </div>
-            <div className="flex-1 p-3 rounded-lg bg-[#0D0D0D] border border-[#1F1F1F] space-y-2">
-              <div className="h-[2px] w-full bg-[#1A1A1A] rounded-full overflow-hidden">
+            <div className="tutor-msg-bubble flex-1 p-3.5 rounded-lg bg-[#0D0D0D] border border-[#24262B] space-y-2">
+              <div
+                role="progressbar"
+                aria-label="Generating tutor response"
+                className="h-[2px] w-full bg-[#1A1A1A] rounded-full overflow-hidden"
+              >
                 <div className="h-full w-2/3 bg-[#00D4AA] animate-pulse" />
               </div>
-              <p role="status" aria-live="polite" className="text-[12px] text-[#9CA3AF]">
+              <p role="status" aria-live="polite" className="text-[0.8125rem] text-[#A1A9B7]">
                 {loadingPhase === 'retrying'
                   ? 'Server is waking up — retrying connection…'
                   : loadingPhase === 'waking'
@@ -495,13 +500,13 @@ export function TutorChatPanel({
 
       {/* Contextual One-Click Prompt Pill (from Graph / Self-Check / Worked Example) */}
       {suggestedPrompt && !isLoading && (
-        <div className="px-3 py-2 border-t border-white/[0.06] bg-[#0D0D0D] shrink-0">
+        <div className="px-3 py-2 border-t border-white/[0.08] bg-[#0D0D0D] shrink-0">
           <button
             type="button"
             onClick={() => sendPromptText(suggestedPrompt)}
-            className="w-full text-left px-2.5 py-1.5 rounded-md bg-[#050505] border border-[#00D4AA]/30 hover:bg-[#141414] text-[12px] text-[#D1D5DB] hover:text-[#F5F5F5] flex items-start gap-2 transition-colors"
+            className="w-full text-left px-3 py-2 rounded-md bg-[#050505] border border-[#00D4AA]/35 hover:bg-[#141414] text-[0.8125rem] text-[#E2E6EC] hover:text-[#F8FAFC] flex items-start gap-2 transition-colors leading-snug"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#00D4AA] shrink-0 mt-0.5" />
+            <Sparkles className="w-3.5 h-3.5 text-[#00D4AA] shrink-0 mt-0.5" aria-hidden="true" />
             <span className="line-clamp-2">{suggestedPrompt}</span>
           </button>
         </div>
@@ -512,7 +517,7 @@ export function TutorChatPanel({
         onSubmit={handleSubmit}
         className="p-3 border-t border-white/[0.08] bg-[#080808] shrink-0"
       >
-        <div className="flex items-center gap-2 bg-[#0D0D0D] border border-white/[0.1] focus-within:border-[#00D4AA]/50 rounded-md px-3 py-2 transition-colors duration-150">
+        <div className="flex items-center gap-2 bg-[#0D0D0D] border border-white/[0.12] focus-within:border-[#00D4AA]/55 rounded-md px-3 py-2 transition-colors duration-150">
           <input
             type="text"
             value={inputValue}
@@ -528,7 +533,7 @@ export function TutorChatPanel({
                     : 'Ask your tutor a question...'
             }
             aria-label="Ask your tutor a question"
-            className="flex-1 min-w-0 bg-transparent text-[13px] text-[#F5F5F5] placeholder:text-[#6B7280] focus:outline-none disabled:opacity-50"
+            className="flex-1 min-w-0 bg-transparent text-[0.875rem] text-[#F8FAFC] placeholder:text-[#8F97A5] focus:outline-none disabled:opacity-50"
           />
           <button
             type="submit"
@@ -536,7 +541,7 @@ export function TutorChatPanel({
             aria-label="Send question to tutor"
             className="w-7 h-7 rounded-md flex items-center justify-center bg-[#00D4AA]/15 text-[#00D4AA] hover:bg-[#00D4AA]/25 disabled:opacity-35 disabled:pointer-events-none transition-colors duration-150 shrink-0"
           >
-            <Send className="w-3.5 h-3.5" strokeWidth={1.5} />
+            <Send className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
       </form>

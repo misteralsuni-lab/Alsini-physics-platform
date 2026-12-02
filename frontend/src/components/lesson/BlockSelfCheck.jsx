@@ -1,15 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
 import {
   CheckCircle2,
+  XCircle,
   HelpCircle,
   RotateCcw,
   Sparkles,
   BookOpen,
   Save,
 } from 'lucide-react';
+import ScannableMarkdown from './ScannableMarkdown';
 import { buildSafeInteractiveState } from '../../lib/kinematicsMath';
 import { formatStudentOrTeacherText } from '../../lib/studentModeText';
 
@@ -301,25 +300,25 @@ export default function BlockSelfCheck({
   return (
     <section
       aria-label="Untimed self-check"
-      className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg overflow-hidden"
+      className="bg-[#0D0D0D] border border-[#24262B] rounded-lg overflow-hidden"
     >
       <div className="px-4 py-3 border-b border-white/[0.08] bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="font-studio-mono text-[10px] uppercase tracking-[0.08em] text-[#00D4AA]">
+          <p className="font-studio-mono text-[0.75rem] uppercase tracking-wider font-semibold text-[#00D4AA]">
             Stage 4 · Untimed Self-Check
           </p>
-          <h3 className="font-studio-display text-[15px] font-medium text-[#F5F5F5]">
+          <h3 className="font-studio-display text-[1.25rem] font-bold text-[#FFFFFF]">
             Check Your Understanding
           </h3>
         </div>
-        <span className="font-studio-mono text-[11px] text-[#8A8F98]">
+        <span className="font-studio-mono text-[0.75rem] text-[#A1A9B7]">
           {progressRow?.is_completed
             ? `Completed · +${progressRow.xp_awarded || block?.xp_value || 25} XP`
             : `Untimed · +${block?.xp_value || 25} XP on completion`}
         </span>
       </div>
 
-      <div className="p-4 space-y-5">
+      <div className="p-4 sm:p-5 space-y-5">
         {config.questions.map((q, qIdx) => {
           const pickedId = answers[q.id];
           const pickedOpt = q.options.find((o) => o.id === pickedId);
@@ -328,18 +327,16 @@ export default function BlockSelfCheck({
           return (
             <div
               key={q.id}
-              className="p-4 rounded-md bg-[#050505] border border-white/[0.08] space-y-3"
+              className="p-4 rounded-md bg-[#050505] border border-white/[0.09] space-y-3.5"
             >
               <div className="flex items-start justify-between gap-3">
-                <div className="text-[14px] text-[#F5F5F5] leading-relaxed">
-                  <span className="font-studio-mono text-xs text-[#00D4AA] mr-2">
+                <div className="flex items-baseline gap-2.5 flex-1 min-w-0">
+                  <span className="font-studio-mono text-[0.75rem] font-semibold text-[#00D4AA] shrink-0">
                     Q{qIdx + 1}.
                   </span>
-                  <span className="inline-block align-top">
-                    <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                      {q.prompt}
-                    </ReactMarkdown>
-                  </span>
+                  <ScannableMarkdown variant="lesson" className="text-[#FFFFFF] flex-1 min-w-0">
+                    {q.prompt}
+                  </ScannableMarkdown>
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -352,17 +349,17 @@ export default function BlockSelfCheck({
                       }))
                     }
                     disabled={currentNudge >= q.nudges.length}
-                    className="h-7 px-2 rounded-md bg-[#141414] border border-white/[0.08] hover:border-[#6C5CE7]/40 text-[11.5px] text-[#9CA3AF] hover:text-[#F5F5F5] disabled:opacity-40 flex items-center gap-1 transition-colors"
+                    className="min-h-[1.75rem] px-2.5 py-1 rounded-md bg-[#141414] border border-white/[0.1] hover:border-[#6C5CE7]/45 text-[0.75rem] text-[#D1D5DB] hover:text-[#F8FAFC] disabled:opacity-40 flex items-center gap-1 transition-colors"
                   >
-                    <HelpCircle className="w-3.5 h-3.5 text-[#6C5CE7]" />
+                    <HelpCircle className="w-3.5 h-3.5 text-[#A79BFF]" aria-hidden="true" />
                     <span>{currentNudge === 0 ? 'Hint' : 'Next Hint'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => askTutorForQuestion(q, qIdx)}
-                    className="h-7 px-2 rounded-md bg-[#141414] border border-white/[0.08] hover:border-[#00D4AA]/40 text-[11.5px] text-[#9CA3AF] hover:text-[#00D4AA] flex items-center gap-1 transition-colors"
+                    className="min-h-[1.75rem] px-2.5 py-1 rounded-md bg-[#141414] border border-white/[0.1] hover:border-[#00D4AA]/40 text-[0.75rem] text-[#D1D5DB] hover:text-[#00D4AA] flex items-center gap-1 transition-colors"
                   >
-                    <Sparkles className="w-3 h-3" />
+                    <Sparkles className="w-3 h-3" aria-hidden="true" />
                     <span>Tutor</span>
                   </button>
                 </div>
@@ -370,16 +367,14 @@ export default function BlockSelfCheck({
 
               {/* Progressive ZPD Socratic Nudges */}
               {currentNudge > 0 && (
-                <div className="p-3 rounded-md bg-[#0D0D0D] border-l-2 border-[#6C5CE7] space-y-1.5 text-[12.5px] text-[#D1D5DB]">
+                <div className="p-3.5 rounded-md bg-[#0D0D0D] border-l-2 border-[#6C5CE7] space-y-2 text-[#C8CDD5]">
                   {q.nudges.slice(0, currentNudge).map((nudge, nIdx) => (
-                    <div key={nIdx} className="flex gap-2">
-                      <span className="font-studio-mono text-[10.5px] text-[#A79BFF] shrink-0 mt-0.5">
+                    <div key={nIdx} className="flex items-baseline gap-2.5">
+                      <span className="font-studio-mono text-[0.6875rem] text-[#A79BFF] shrink-0">
                         Hint {nIdx + 1}:
                       </span>
-                      <div>
-                        <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                          {nudge}
-                        </ReactMarkdown>
+                      <div className="flex-1 min-w-0">
+                        <ScannableMarkdown variant="lesson">{nudge}</ScannableMarkdown>
                       </div>
                     </div>
                   ))}
@@ -387,7 +382,7 @@ export default function BlockSelfCheck({
               )}
 
               {/* Answer Options */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {q.options.map((opt) => {
                   const isPicked = pickedId === opt.id;
                   const showCorrect = submitted && opt.isCorrect;
@@ -402,31 +397,35 @@ export default function BlockSelfCheck({
                         setAnswers((prev) => ({ ...prev, [q.id]: opt.id }));
                       }}
                       className={[
-                        'px-3 py-2.5 rounded-md border text-left text-[13px] transition-colors duration-150 flex items-center gap-2.5',
+                        'px-3.5 py-2.5 rounded-md border text-left text-[0.875rem] transition-colors duration-150 flex items-center gap-2.5',
                         showCorrect
-                          ? 'bg-[#22C55E]/10 border-[#22C55E]/40 text-[#F5F5F5]'
+                          ? 'bg-[#22C55E]/10 border-[#22C55E]/45 text-[#FFFFFF]'
                           : showWrong
-                            ? 'bg-[#FF6B35]/10 border-[#FF6B35]/40 text-[#F5F5F5]'
+                            ? 'bg-[#FF6B35]/10 border-[#FF6B35]/45 text-[#FFFFFF]'
                             : isPicked
-                              ? 'bg-[#141414] border-[#00D4AA]/50 text-[#F5F5F5]'
-                              : 'bg-[#0D0D0D] border-white/[0.08] text-[#D1D5DB] hover:bg-[#141414] hover:border-white/[0.16]',
+                              ? 'bg-[#141414] border-[#00D4AA]/55 text-[#FFFFFF]'
+                              : 'bg-[#0D0D0D] border-white/[0.1] text-[#C8CDD5] hover:bg-[#141414] hover:border-white/[0.2]',
                       ].join(' ')}
                     >
                       <span
                         className={[
-                          'w-5 h-5 rounded font-studio-mono text-[11px] uppercase flex items-center justify-center shrink-0 border',
+                          'w-5 h-5 rounded font-studio-mono text-[0.6875rem] uppercase flex items-center justify-center shrink-0 border',
                           isPicked
-                            ? 'bg-[#00D4AA]/15 border-[#00D4AA]/50 text-[#00D4AA]'
-                            : 'bg-[#050505] border-white/[0.1] text-[#6B7280]',
+                            ? 'bg-[#00D4AA]/15 border-[#00D4AA]/55 text-[#00D4AA]'
+                            : 'bg-[#050505] border-white/[0.14] text-[#9CA3AF]',
                         ].join(' ')}
                       >
                         {opt.id}
                       </span>
-                      <div className="min-w-0">
-                        <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                          {opt.label}
-                        </ReactMarkdown>
+                      <div className="min-w-0 flex-1">
+                        <ScannableMarkdown variant="lesson" inline>{opt.label}</ScannableMarkdown>
                       </div>
+                      {showCorrect && (
+                        <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0" aria-hidden="true" />
+                      )}
+                      {showWrong && (
+                        <XCircle className="w-4 h-4 text-[#FF6B35] shrink-0" aria-hidden="true" />
+                      )}
                     </button>
                   );
                 })}
@@ -436,15 +435,22 @@ export default function BlockSelfCheck({
               {submitted && pickedOpt && (
                 <div
                   className={[
-                    'px-3 py-2 rounded-md text-[12.5px] border',
+                    'px-3.5 py-2.5 rounded-md border flex items-start gap-2.5',
                     pickedOpt.isCorrect
-                      ? 'bg-[#22C55E]/[0.07] border-[#22C55E]/25 text-[#A7F3D0]'
-                      : 'bg-[#FF6B35]/[0.07] border-[#FF6B35]/25 text-[#FED7AA]',
+                      ? 'bg-[#22C55E]/[0.08] border-[#22C55E]/30 text-[#A7F3D0]'
+                      : 'bg-[#FF6B35]/[0.08] border-[#FF6B35]/30 text-[#FED7AA]',
                   ].join(' ')}
                 >
-                  <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                    {pickedOpt.feedback}
-                  </ReactMarkdown>
+                  {pickedOpt.isCorrect ? (
+                    <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0 mt-1" aria-hidden="true" />
+                  ) : (
+                    <XCircle className="w-4 h-4 text-[#FF6B35] shrink-0 mt-1" aria-hidden="true" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <ScannableMarkdown variant="lesson" className="text-inherit">
+                      {pickedOpt.feedback}
+                    </ScannableMarkdown>
+                  </div>
                 </div>
               )}
             </div>
@@ -458,7 +464,7 @@ export default function BlockSelfCheck({
               type="button"
               onClick={handleSubmitCheck}
               disabled={answeredCount < totalQuestions || isSaving}
-              className="h-9 px-4 rounded-md bg-[#00D4AA] hover:bg-[#00B894] disabled:opacity-40 text-[#050505] text-xs font-semibold tracking-wide transition-colors duration-150"
+              className="min-h-[2.25rem] px-4 py-1.5 rounded-md bg-[#00D4AA] hover:bg-[#00B894] disabled:opacity-40 text-[#050505] text-xs font-semibold tracking-wide transition-colors duration-150"
             >
               {isSaving ? 'Saving…' : 'Check Answers'}
             </button>
@@ -469,17 +475,17 @@ export default function BlockSelfCheck({
                   setAnswers({});
                   setSubmitted(false);
                 }}
-                className="h-9 px-3 rounded-md bg-[#141414] border border-white/[0.1] hover:border-white/[0.2] text-xs font-medium text-[#D1D5DB] flex items-center gap-1.5 transition-colors"
+                className="min-h-[2.25rem] px-3 py-1.5 rounded-md bg-[#141414] border border-white/[0.12] hover:border-white/[0.24] text-xs font-medium text-[#E2E6EC] flex items-center gap-1.5 transition-colors"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Try Again</span>
               </button>
             )}
           </div>
 
           {submitted && (
-            <span className="font-studio-mono tabular-nums text-xs text-[#9CA3AF]">
-              Score: <strong className="text-[#F5F5F5]">{correctCount}/{totalQuestions}</strong> ({percent}%)
+            <span className="font-studio-mono tabular-nums text-xs text-[#A1A9B7]">
+              Score: <strong className="text-[#F8FAFC]">{correctCount}/{totalQuestions}</strong> ({percent}%)
             </span>
           )}
         </div>
@@ -488,23 +494,19 @@ export default function BlockSelfCheck({
         {needsRemediation && (
           <div
             role="status"
-            className="p-4 rounded-md bg-[#0A0A0A] border border-[#FF6B35]/35 border-l-2 border-l-[#FF6B35] space-y-2.5"
+            className="p-4 rounded-md bg-[#FF6B35]/[0.05] border border-[#FF6B35]/30 border-l-2 border-l-[#FF6B35] space-y-2.5"
           >
-            <div className="flex items-center gap-2 text-[#FF6B35] text-[13px] font-medium">
-              <BookOpen className="w-4 h-4 shrink-0" />
+            <div className="flex items-center gap-2 text-[#FF6B35] text-[0.875rem] font-semibold">
+              <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Quick Solo Review (Optional — you can retry or keep exploring freely)</span>
             </div>
-            <div className="text-[13px] text-[#D1D5DB] leading-relaxed">
-              <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                {parsedRemediation}
-              </ReactMarkdown>
-            </div>
+            <ScannableMarkdown variant="lesson">{parsedRemediation}</ScannableMarkdown>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {onReviewGraph && (
                 <button
                   type="button"
                   onClick={onReviewGraph}
-                  className="px-3 py-1.5 rounded-md bg-[#141414] border border-white/[0.1] hover:border-[#00D4AA]/40 text-xs text-[#F5F5F5] transition-colors"
+                  className="px-3 py-1.5 rounded-md bg-[#141414] border border-white/[0.12] hover:border-[#00D4AA]/40 text-xs text-[#F8FAFC] transition-colors"
                 >
                   Revisit Interactive Graph
                 </button>
@@ -524,10 +526,10 @@ export default function BlockSelfCheck({
         {passed && (
           <div
             role="status"
-            className="p-3.5 rounded-md bg-[#22C55E]/[0.08] border border-[#22C55E]/30 flex items-center justify-between gap-3 text-[13px] text-[#D1FAE5]"
+            className="p-3.5 rounded-md bg-[#22C55E]/[0.08] border border-[#22C55E]/30 flex items-center justify-between gap-3 text-[0.875rem] text-[#D1FAE5]"
           >
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0" aria-hidden="true" />
               <span>Block complete — progress saved quietly (+{block?.xp_value || 25} XP).</span>
             </div>
           </div>
@@ -540,17 +542,11 @@ export default function BlockSelfCheck({
         >
           <label
             htmlFor={`reflection-${block?.id || blockIndex}`}
-            className="block text-[12.5px] font-medium text-[#D1D5DB]"
+            className="block text-[0.8125rem] font-medium text-[#FFFFFF]"
           >
             Optional 1-Line Reflection:{' '}
-            <span className="text-[#9CA3AF] font-normal">
-              <ReactMarkdown
-                components={{ p: ({ children }) => <span>{children}</span> }}
-                remarkPlugins={[remarkMath]}
-                rehypePlugins={[rehypeKatex]}
-              >
-                {reflectionLabel}
-              </ReactMarkdown>
+            <span className="text-[#C8CDD5] font-normal">
+              <ScannableMarkdown variant="lesson" inline>{reflectionLabel}</ScannableMarkdown>
             </span>
           </label>
           <div className="flex items-center gap-2">
@@ -564,14 +560,14 @@ export default function BlockSelfCheck({
                 setReflectionText(e.target.value);
               }}
               placeholder="Write one concise sentence in your own words…"
-              className="flex-1 min-w-0 h-9 px-3 rounded-md bg-[#050505] border border-white/[0.1] focus:border-[#00D4AA]/50 text-[13px] text-[#F5F5F5] placeholder:text-[#6B7280] focus:outline-none"
+              className="flex-1 min-w-0 min-h-[2.25rem] px-3 py-1.5 rounded-md bg-[#050505] border border-white/[0.12] focus:border-[#00D4AA]/55 text-[0.875rem] text-[#F8FAFC] placeholder:text-[#8F97A5] focus:outline-none"
             />
             <button
               type="submit"
               disabled={!reflectionText.trim() || isSaving}
-              className="h-9 px-3 rounded-md bg-[#141414] border border-white/[0.1] hover:border-[#00D4AA]/40 disabled:opacity-40 text-xs font-medium text-[#F5F5F5] flex items-center gap-1.5 transition-colors shrink-0"
+              className="min-h-[2.25rem] px-3 py-1.5 rounded-md bg-[#141414] border border-white/[0.12] hover:border-[#00D4AA]/40 disabled:opacity-40 text-xs font-medium text-[#F8FAFC] flex items-center gap-1.5 transition-colors shrink-0"
             >
-              <Save className="w-3.5 h-3.5 text-[#00D4AA]" />
+              <Save className="w-3.5 h-3.5 text-[#00D4AA]" aria-hidden="true" />
               <span>{reflectionSaved ? 'Saved' : 'Save'}</span>
             </button>
           </div>
