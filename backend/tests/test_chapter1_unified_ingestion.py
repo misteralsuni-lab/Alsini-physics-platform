@@ -253,8 +253,8 @@ def make_canonical_chapter1_lesson() -> ParsedLesson:
         stage="i_do",
         title="Average speed calculation for a 100 m runner",
         prompt="A runner covers 100 m in 12.5 s. Calculate the average speed.",
-        solution="v = s / t = 100 / 12.5 = 8.0 m/s",
-        steps=["Identify distance s = 100 m and time t = 12.5 s", "Substitute into v = s / t"],
+        solution=r"$v = \dfrac{s}{t} = \dfrac{100}{12.5} = 8.0$ m/s",
+        steps=["Identify distance $s = 100$ m and time $t = 12.5$ s.", r"Substitute into $v = \dfrac{s}{t} = \dfrac{100}{12.5} = 8.0$ m/s."],
         spec_refs=["1.3", "1.4"],
         block_index=1,
         slide_number=10,
@@ -264,8 +264,8 @@ def make_canonical_chapter1_lesson() -> ParsedLesson:
         stage="we_do",
         title="Distance-time graph gradient",
         prompt="Read two points off a distance-time graph and compute the gradient with units.",
-        solution="gradient = delta_s / delta_t (m/s)",
-        steps=["List givens before substituting", "Carry units through every line"],
+        solution=r"$\text{speed} = \text{gradient} = \dfrac{\Delta d}{\Delta t}$ (m/s)",
+        steps=["List givens before substituting.", "Carry units through every line."],
         spec_refs=["1.3", "1.4"],
         block_index=1,
         slide_number=11,
@@ -274,9 +274,9 @@ def make_canonical_chapter1_lesson() -> ParsedLesson:
         example_id="WE-3",
         stage="you_do",
         title="Rearranging acceleration for time",
-        prompt="Calculate acceleration and rearrange a = (v - u) / t for time t.",
-        solution="t = (v - u) / a",
-        steps=["List u, v, a, t", "Rearrange before substituting"],
+        prompt=r"Calculate acceleration and rearrange $a = \dfrac{v - u}{t}$ for time $t$.",
+        solution=r"$t = \dfrac{v - u}{a}$",
+        steps=["List $u, v, a, t$.", "Rearrange before substituting."],
         spec_refs=["1.6"],
         block_index=2,
         slide_number=13,
@@ -289,8 +289,11 @@ def make_canonical_chapter1_lesson() -> ParsedLesson:
             "A cyclist accelerates uniformly from 4.0 m/s to 12.0 m/s over a distance of 80 m. "
             "Calculate her acceleration."
         ),
-        solution="v^2 = u^2 + (2 * a * s) -> 144 = 16 + 160a, so a = 0.80 m/s^2",
-        steps=["List u = 4.0 m/s, v = 12.0 m/s, s = 80 m, a = ?", "Substitute into v^2 = u^2 + 2as"],
+        solution=r"$v^2 = u^2 + (2 \times a \times s) \Rightarrow 144 = 16 + 160a$, so $a = \dfrac{128}{160} = 0.80\text{ m/s}^2$",
+        steps=[
+            "List $u = 4.0$ m/s, $v = 12.0$ m/s, $s = 80$ m, $a = ?$.",
+            r"Substitute into $v^2 = u^2 + (2 \times a \times s)$.",
+        ],
         spec_refs=["1.10"],
         block_index=4,
         slide_number=19,
@@ -305,7 +308,7 @@ def make_canonical_chapter1_lesson() -> ParsedLesson:
     )
     rem_2 = SoloRemediation(
         threshold_percent=80,
-        remediation_guidance="Revisit the formula triangle for a = (v - u) / t before moving on.",
+        remediation_guidance=r"Revisit the formula triangle for $a = \dfrac{v - u}{t}$ before moving on.",
         next_step_guidance="Proceed to Block 3.",
         soft_gated=True,
         raw_gate_line="**Gate:** <80% -> pair-reteach using the formula triangle; >=80% -> Chunk 3.",
@@ -328,14 +331,18 @@ def make_canonical_chapter1_lesson() -> ParsedLesson:
             textbook_refs=["ch. 1, pp. 5–8"],
             learning_objectives=[
                 LearningObjective("1.3", "plot and explain distance-time graphs"),
-                LearningObjective("1.4", "know and use the relationship between average speed, distance moved and time taken: v = s/t"),
+                LearningObjective("1.4", r"know and use the relationship between average speed, distance moved and time taken: $v = \dfrac{s}{t}$"),
             ],
             vocabulary=[
-                VocabularyItem("Average speed, v", "Distance moved divided by time taken: v = s/t; unit m/s. A scalar.", ["1.4"]),
-                VocabularyItem("Gradient", "Steepness of a graph: distance-time gradient = speed.", ["1.3"]),
+                VocabularyItem("Average speed, v", r"Distance moved divided by time taken: $v = \dfrac{s}{t}$; unit m/s. A scalar.", ["1.4"]),
+                VocabularyItem("Gradient", "Steepness of a graph: distance-time gradient equals speed.", ["1.3"]),
             ],
-            student_markdown="Sketch four d-t story shapes (rest, constant speed, speeding up, returning) and interpret gradient.",
-            sections=[BlockSection("Distance-time graphs", "Gradient equals speed.", 5, "theory")],
+            student_markdown=(
+                "- **Horizontal line:** Stationary (at rest).\n"
+                "- **Straight upward line:** Constant speed.\n"
+                "- **Gradient:** Speed equals $\\dfrac{\\Delta d}{\\Delta t}$."
+            ),
+            sections=[BlockSection("Distance-time graphs", "- **Gradient:** Speed equals $\\dfrac{\\Delta d}{\\Delta t}$.", 5, "theory")],
             guided_practice=[we_1, we_2],
             self_check=[
                 SelfCheckItem(
@@ -362,13 +369,16 @@ def make_canonical_chapter1_lesson() -> ParsedLesson:
             textbook_refs=["ch. 1, pp. 9–12"],
             learning_objectives=[
                 LearningObjective("1.5", "practical: investigate the motion of everyday objects such as toy cars or tennis balls"),
-                LearningObjective("1.6", "know and use the relationship between acceleration, change in velocity and time taken: a = (v - u)/t"),
+                LearningObjective("1.6", r"know and use the relationship between acceleration, change in velocity and time taken: $a = \dfrac{v - u}{t}$"),
             ],
             vocabulary=[
-                VocabularyItem("Acceleration, a", "Change in velocity divided by time taken: a = (v - u)/t; unit m/s^2.", ["1.6"]),
+                VocabularyItem("Acceleration, a", r"Change in velocity divided by time taken: $a = \dfrac{v - u}{t}$; unit $\text{m/s}^2$.", ["1.6"]),
             ],
-            student_markdown="Investigate trolley motion down a ramp timing from the front of the car, and compute acceleration a = (v - u)/t.",
-            sections=[BlockSection("Acceleration", "Rate of change of velocity.", 7, "theory")],
+            student_markdown=(
+                "- **Ramp timing:** Release the toy car from rest and time from the front of the car.\n"
+                "- **Acceleration:** Compute $a = \\dfrac{v - u}{t}$ in $\\text{m/s}^2$."
+            ),
+            sections=[BlockSection("Acceleration", "- **Rate of change:** $a = \\dfrac{v - u}{t}$.", 7, "theory")],
             guided_practice=[we_3],
             self_check=[
                 SelfCheckItem(
@@ -401,8 +411,11 @@ def make_canonical_chapter1_lesson() -> ParsedLesson:
             vocabulary=[
                 VocabularyItem("Area under a v-t graph", "The distance travelled between the curve and the time axis.", ["1.9"]),
             ],
-            student_markdown="On a velocity-time graph, the gradient gives acceleration and the area under the graph gives distance travelled.",
-            sections=[BlockSection("Velocity-time graphs", "Gradient = acceleration, Area = distance.", 14, "theory")],
+            student_markdown=(
+                "- **Gradient:** Gives acceleration $a = \\dfrac{\\Delta v}{\\Delta t}$.\n"
+                "- **Area under graph:** Gives distance travelled."
+            ),
+            sections=[BlockSection("Velocity-time graphs", "- **Gradient:** Acceleration.\n- **Area:** Distance travelled.", 14, "theory")],
             guided_practice=[],
             self_check=[
                 SelfCheckItem(
@@ -428,18 +441,21 @@ def make_canonical_chapter1_lesson() -> ParsedLesson:
             citation_id="BLK-4",
             textbook_refs=["ch. 1, pp. 13–17"],
             learning_objectives=[
-                LearningObjective("1.10", "use the relationship between final speed, initial speed, acceleration and distance moved: v^2 = u^2 + (2 * a * s)"),
+                LearningObjective("1.10", "use the relationship between final speed, initial speed, acceleration and distance moved: $v^2 = u^2 + (2 \\times a \\times s)$"),
             ],
             vocabulary=[
-                VocabularyItem("Uniform acceleration", "Constant acceleration — the condition in which v^2 = u^2 + (2 * a * s) applies.", ["1.10"]),
+                VocabularyItem("Uniform acceleration", "Constant acceleration — the condition in which $v^2 = u^2 + (2 \\times a \\times s)$ applies.", ["1.10"]),
             ],
-            student_markdown="Apply v^2 = u^2 + (2 * a * s) when acceleration is uniform and time is not given. Always list u, v, a, s first.",
-            sections=[BlockSection("Uniform acceleration", "List u, v, a, s before substituting.", 19, "theory")],
+            student_markdown=(
+                "- **Equation:** Apply $v^2 = u^2 + (2 \\times a \\times s)$ when acceleration is uniform.\n"
+                "- **Method:** Always list $u, v, a, s$ before substituting."
+            ),
+            sections=[BlockSection("Uniform acceleration", "- **Method:** List $u, v, a, s$ before substituting.", 19, "theory")],
             guided_practice=[we_4],
             self_check=[],
             solo_remediation=[],
             analogies=[],
-            reflections=["When should you choose v^2 = u^2 + 2as instead of a = (v - u)/t?"],
+            reflections=[r"When should you choose $v^2 = u^2 + 2as$ instead of $a = \dfrac{v - u}{t}$?"],
             widgets=[],
             examiner_alerts=[alerts[2]],
             source_slides=[19, 20],
@@ -455,35 +471,40 @@ def make_canonical_chapter1_lesson() -> ParsedLesson:
         methods=[
             PracticalMethod(
                 name="Ramp & Toy Car / Trolley Measurement",
-                summary="Release a trolley or toy car from a fixed height on a bench ramp and measure time between two marked points twice.",
+                summary="- **Core setup:** Release a trolley or toy car from rest down a ramp and time between two marks.",
                 procedure_steps=[
-                    "Release trolley from a fixed height on the bench ramp.",
-                    "Measure time between two marked points at least twice.",
-                    "Compute average speed v = s/t for each run.",
+                    "Measure distance $s$ between two marks using a metre ruler read at eye level.",
+                    "Release the toy car from rest at the marked start line without pushing.",
+                    "Time the front of the car crossing each mark at least 3 times and calculate the mean time $t$.",
+                    r"Calculate average speed using $v = \dfrac{s}{t}$.",
                 ],
                 accuracy_notes=[
                     "Always time from the front of the car crossing each mark.",
-                    "Repeat runs and discard anomalies to reduce reaction-time error.",
+                    "Repeat runs at least 3 times, discard anomalies, and calculate the mean time.",
                 ],
                 measurements=["distance s (m)", "time t (s)", "average speed v (m/s)"],
                 slide_number=7,
             ),
             PracticalMethod(
-                name="50 Hz Ticker-Timer Trolley Tape",
-                summary="Attach paper tape through a 50 Hz ticker-timer to a trolley running down a shallow ramp.",
+                name="Light Gates & Stopwatch Accuracy Investigation",
+                summary="- **Reaction-time control:** Compare handheld stopwatch runs against automated light gates.",
                 procedure_steps=[
-                    "Thread tape through the 50 Hz ticker-timer and attach to trolley.",
-                    "Cut tape into 10-space strips (0.02 s per dot space; 0.20 s per 10-space strip).",
-                    "Build a distance-time chart and convert to a velocity-time bar chart.",
+                    "Set two light gates a measured distance $s$ apart along the ramp.",
+                    "Release the toy car or tennis ball from rest with no push.",
+                    "Record the automated time $t$ and compare with stopwatch mean time.",
                 ],
-                accuracy_notes=["Verify 50 Hz mains frequency so each dot interval equals 0.02 s."],
-                measurements=["10-space strip length (cm or m)", "time interval 0.20 s per strip"],
+                accuracy_notes=[
+                    "Read the metre ruler at eye level to avoid parallax error.",
+                    "Use light gates to remove human reaction-time error.",
+                ],
+                measurements=["distance s (m)", "light gate time t (s)", r"average speed $v = \dfrac{s}{t}$ (m/s)"],
                 slide_number=9,
             ),
         ],
         student_markdown=(
-            "Investigate motion using a bench ramp with a toy car or trolley (timing from the front of the car) "
-            "and a 50 Hz ticker-timer producing 10-space strips (0.02 s per space)."
+            "1. Measure distance $s$ with a metre ruler read at eye level to avoid parallax error.\n"
+            "2. Release the toy car from rest and time from the front of the car.\n"
+            "3. Use light gates to remove human reaction-time error and repeat 3 times for mean time."
         ),
         source_slides=[7, 9],
     )
@@ -502,9 +523,9 @@ def make_canonical_chapter1_lesson() -> ParsedLesson:
         learning_objectives=[obj for b in blocks for obj in b.learning_objectives],
         vocabulary=[v for b in blocks for v in b.vocabulary],
         formulas=[
-            FormulaSummary("1.4", "average speed", "v = s/t"),
-            FormulaSummary("1.6", "acceleration", "a = (v - u)/t"),
-            FormulaSummary("1.10", "uniform acceleration", "v^2 = u^2 + (2 * a * s)"),
+            FormulaSummary("1.4", "average speed", r"$v = \dfrac{s}{t}$"),
+            FormulaSummary("1.6", "acceleration", r"$a = \dfrac{v - u}{t}$"),
+            FormulaSummary("1.10", "uniform acceleration", r"$v^2 = u^2 + (2 \times a \times s)$"),
         ],
         blocks=blocks,
         practical=practical,
@@ -694,13 +715,16 @@ def test_bundle_builds_resources_lesson_4_blocks_and_all_chunk_types():
         assert "1.1" not in chunk["spec_refs"]
         assert chunk["resource_id"] != ing.LEGACY_WORKSHEET_RESOURCE_ID
 
-    # Spec 1.5 Practical Guide content included
-    assert len(prc_chunks) >= 3  # overview + 2 methods (ramp + 50 Hz ticker-timer)
+    # Spec 1.5 Practical Guide content included (strictly zero 50 Hz / ticker-timer)
+    assert len(prc_chunks) >= 3  # overview + 2 methods (ramp + light gates)
     combined_prc_text = "\n".join(c["chunk_text"] for c in prc_chunks)
     assert "PRC-1.5" in combined_prc_text
     assert "front of the car" in combined_prc_text.lower()
-    assert "50 hz" in combined_prc_text.lower()
-    assert "10-space" in combined_prc_text.lower()
+    assert "metre ruler" in combined_prc_text.lower()
+    assert "light gates" in combined_prc_text.lower()
+    assert "50 hz" not in combined_prc_text.lower()
+    assert "ticker-timer" not in combined_prc_text.lower()
+    assert "10-space" not in combined_prc_text.lower()
     assert all(c["spec_refs"] == ["1.5"] for c in prc_chunks)
 
     # All 3 Verbatim Examiner Alerts included untouched
@@ -970,4 +994,7 @@ def test_real_marp_deck_bundle_includes_foundation_dfrac_and_strict_spec_boundar
     assert r"\dfrac{s}{t}" in combined_chunks
     assert r"\dfrac{v - u}{t}" in combined_chunks
     assert r"\dfrac{100}{12.5}" in combined_chunks
-    assert "0.20" in combined_chunks
+    assert "light gates" in combined_chunks.lower()
+    assert "50 hz" not in combined_chunks.lower()
+    assert "ticker-timer" not in combined_chunks.lower()
+    assert "10-space" not in combined_chunks.lower()

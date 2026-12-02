@@ -282,14 +282,26 @@ def test_ch1_spec_1_5_practical_guide(ch1_lesson: ParsedLesson) -> None:
 
     method_names = [m.name.lower() for m in practical.methods]
     assert any("ramp" in name for name in method_names)
-    assert any("ticker-timer" in name for name in method_names)
+    assert any("light gates" in name or "stopwatch" in name for name in method_names)
 
     md_lower = practical.student_markdown.lower()
     assert "front" in md_lower and "car" in md_lower
-    assert "50 hz" in md_lower
-    assert "10-space" in md_lower
-    assert "0.20" in md_lower
-    assert "0.02" in md_lower
+    assert "metre ruler" in md_lower
+    assert "parallax" in md_lower
+    assert "light gates" in md_lower
+    assert "reaction-time" in md_lower
+    assert "mean time" in md_lower
+
+    # Strict Spec-Boundary Fidelity (ADR-0005): zero 50 Hz / ticker-timer / frequency in Ch. 1 student text
+    all_student_text = _collect_all_student_facing_text(ch1_lesson)
+    forbidden_unit3 = re.compile(
+        r"\b50\s*hz\b|\bhz\b|\bfrequency\b|ticker[- ]?timer|ticker\s+tape|10-space|dot[- ]space|tape-analysis",
+        re.IGNORECASE,
+    )
+    assert not forbidden_unit3.search(all_student_text), (
+        f"Out-of-spec Unit 3 / ticker-timer text found in Ch. 1 student copy: "
+        f"{forbidden_unit3.search(all_student_text).group(0)!r}"
+    )
 
 
 def test_ch1_json_serializable_dict(ch1_lesson: ParsedLesson) -> None:
@@ -566,12 +578,12 @@ def test_ch1_stacked_dfrac_fractions_and_no_inline_slash_equations(ch1_lesson: P
     assert not re.search(r"\(v\s*-\s*u\)\s*/\s*t\b", combined)
     assert "100 / 12.5" not in combined
 
-    # Edexcel SI unit notation & Slide 9 0.20 s ticker-timer fix preserved
+    # Edexcel SI unit notation & Spec 1.5 ramp/light-gate accuracy points preserved
     assert "m/s" in combined
     assert "m/s^2" in combined
-    assert "0.20" in ch1_lesson.blocks[1].student_markdown
+    assert "light gates" in ch1_lesson.blocks[1].student_markdown.lower()
     assert ch1_lesson.practical is not None
-    assert "0.20" in ch1_lesson.practical.student_markdown
+    assert "metre ruler" in ch1_lesson.practical.student_markdown.lower()
 
 
 def test_synthetic_student_foundation_directive_and_choreography_stripping() -> None:

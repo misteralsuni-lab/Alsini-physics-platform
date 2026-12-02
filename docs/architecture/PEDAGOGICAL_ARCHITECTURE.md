@@ -12,6 +12,10 @@ Instructional design minimises extraneous cognitive load while optimising german
 
 Never include any physics concept, formula, unit, apparatus, or term in a student-facing Learning Block, Practical, Simulation, Self-Check, or extracted Topic Question unless it is explicitly required by that specific Edexcel specification point (or an already-taught prerequisite spec point in the SOW). For example, never mention `50 Hz` or frequency in Ch. 1 (Spec 1.5) because frequency is not taught until Unit 3 (Waves). This delivers 100% spec precision, clean automated extraction of spec-bounded topic questions that never exceed required student knowledge, faster comprehension, and zero extraneous cognitive load (see [ADR-0005](../adr/0005-strict-specification-boundary.md)).
 
+### Student Scannability Standard
+
+All student-facing Learning Blocks, Practical Guides, Worked Examples, Self-Checks, and AI Tutor replies follow crisp mark-scheme scannability rules: standalone paragraphs $\le 35$ words ($\le 2$ sentences), atomic bold-anchor bullets ($\le 28$ prose words, max 6 per list), numbered ordered steps for procedures and calculations, and stacked LaTeX `\dfrac` fractions only (no inline slash equations). Enforced fail-closed by `backend/pipeline/content_gate.py` against [ADR-0006](../adr/0006-student-scannability-standard.md) and [chapter1_markscheme_phrases.md](../research/chapter1_markscheme_phrases.md).
+
 ### Constructivism
 
 Learners build new knowledge on existing mental models. The AI tutor probes prior understanding before introducing new content. Misconceptions are addressed as opportunities for restructuring knowledge, not as errors.

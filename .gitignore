@@ -27,3 +27,6 @@ onboarding-video/**/*.log
 !onboarding-video/package.json
 # Local Vercel CLI link/deploy artifacts (repo root, frontend/, and any other subdir)
 .vercel/
+
+# Raw copyrighted past papers & Edexcel inputs (never commit)
+inputs/edexcel/

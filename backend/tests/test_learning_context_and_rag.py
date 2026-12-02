@@ -1017,6 +1017,50 @@ class TestTutorPedagogyAndDfracRules:
         # Allowlisted formula preamble also carries \dfrac LaTeX
         assert r"\dfrac{v - u}{t}" in prompt
 
+    def test_tutor_system_prompt_enforces_scannable_bullets_ordered_steps_and_spec_boundary(self, authed_client):
+        captured_prompts: list[str] = []
+
+        def _fake_llm(history, user_prompt, system_prompt, **kwargs):
+            captured_prompts.append(system_prompt)
+            return (
+                "Let's check the ramp practical steps.\n\n"
+                "1. Measure distance $s$ with a metre ruler at eye level.\n"
+                "2. Time the front of the car between the marks.\n\n"
+                "How could light gates improve timing accuracy?",
+                "MOCK_MODEL",
+            )
+
+        with (
+            patch.object(main_mod, "_retrieve_relevant_chunks", return_value=[]),
+            patch.object(main_mod, "_enrich_chunks_with_resource_meta"),
+            patch.object(main_mod, "_call_llm_with_fallback", side_effect=_fake_llm),
+        ):
+            resp = authed_client.post(
+                "/api/tutor",
+                json={
+                    "student_prompt": "How do I measure the speed of a toy car down a ramp?",
+                    "learning_context": {
+                        "chapter_id": CHAPTER_1_ID,
+                        "interactive_state": {
+                            "mode": "lesson",
+                            "block_slug": "motion-practical-and-acceleration",
+                            "spec_refs": ["1.5"],
+                            "formula_ref": "ch1.average_speed",
+                        },
+                    },
+                },
+            )
+
+        assert resp.status_code == 200
+        assert len(captured_prompts) == 1
+        prompt = captured_prompts[0]
+
+        assert "Student Scannability Standard" in prompt
+        assert "bullets" in prompt.lower()
+        assert "ordered steps" in prompt.lower()
+        assert "Strict Specification-Boundary" in prompt
+        assert "50 hz" in prompt.lower() or "future-unit" in prompt.lower()
+
     def test_chapter1_formula_allowlist_uses_dfrac_for_all_fraction_formulas(self):
         fraction_keys = (
             "ch1.average_speed",

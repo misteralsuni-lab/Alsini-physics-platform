@@ -50,6 +50,10 @@ if _BACKEND_DIR not in sys.path:
     sys.path.insert(0, _BACKEND_DIR)
 
 try:
+    from pipeline.content_gate import (
+        validate_ingestion_bundle_content,
+        validate_parsed_lesson,
+    )
     from pipeline.embedding_pipeline import (
         DEFAULT_EMBED_MODEL,
         EMBED_DIM,
@@ -59,6 +63,10 @@ try:
         _vector_to_pg_string,
     )
 except ImportError:
+    from backend.pipeline.content_gate import (  # type: ignore[no-redef]
+        validate_ingestion_bundle_content,
+        validate_parsed_lesson,
+    )
     from backend.pipeline.embedding_pipeline import (
         DEFAULT_EMBED_MODEL,
         EMBED_DIM,
@@ -451,14 +459,15 @@ def _build_block_chunk_text(block: Any, spec_refs: list[str]) -> str:
             q = str(_get_attr(item, "question") or "").strip()
             a = str(_get_attr(item, "answer") or "").strip()
             rem = _get_attr(item, "solo_remediation")
-            line = f"- Self-Check: {q}"
+            sc_lines.append(f"- **Self-Check:** {q}")
             if a:
-                line += f" Answer: {a}"
+                sc_lines.append(f"  - **Answer:** {a}")
             if rem:
                 guidance = str(_get_attr(rem, "remediation_guidance") or "").strip()
                 if guidance:
-                    line += f" (Solo remediation if <{_get_attr(rem, 'threshold_percent', 80)}%: {guidance})"
-            sc_lines.append(line)
+                    sc_lines.append(
+                        f"  - **Solo remediation (<{_get_attr(rem, 'threshold_percent', 80)}%):** {guidance}"
+                    )
         if sc_lines:
             parts.append("Self-Check:\n" + "\n".join(sc_lines))
 
@@ -579,6 +588,7 @@ def build_chapter1_ingestion_bundle(
     chapter_id: str = CHAPTER_1_ID,
     embedding_model: Optional[str] = None,
     enforce_chapter1_boundary: bool = True,
+    enforce_content_gate: bool = True,
 ) -> Chapter1IngestionBundle:
     """
     Build all deterministic Supabase payloads for Chapter 1 Unified RAG ingestion
@@ -594,6 +604,9 @@ def build_chapter1_ingestion_bundle(
     """
     validated_chapter_id = str(uuid.UUID(str(chapter_id).strip()))
     active_model = validate_embedding_model(_resolve_embed_model(embedding_model))
+
+    if enforce_content_gate:
+        validate_parsed_lesson(parsed_lesson, chapter_number=1, fail_closed=True)
 
     lesson_slug = str(_get_attr(parsed_lesson, "slug") or "movement-and-position").strip()
     lesson_title = str(_get_attr(parsed_lesson, "title") or "Movement and Position").strip()
@@ -1121,6 +1134,8 @@ def build_chapter1_ingestion_bundle(
         chunks=chunks,
     )
     validate_ingestion_bundle(bundle, enforce_chapter1_boundary=enforce_chapter1_boundary)
+    if enforce_content_gate:
+        validate_ingestion_bundle_content(bundle, chapter_number=1, fail_closed=True)
     return bundle
 
 
@@ -1385,6 +1400,7 @@ def ingest_chapter1(
     parser_fn: Optional[Callable[..., Any]] = None,
     embed_fn: Optional[Callable[..., list[list[float]]]] = None,
     http_session: Any = requests,
+    enforce_content_gate: bool = True,
 ) -> dict[str, Any]:
     """
     Run the complete Chapter 1 Unified RAG Ingestion pipeline.
@@ -1406,6 +1422,7 @@ def ingest_chapter1(
         chapter_id=CHAPTER_1_ID,
         embedding_model=embedding_model,
         enforce_chapter1_boundary=True,
+        enforce_content_gate=enforce_content_gate,
     )
 
     summary = bundle.summary()

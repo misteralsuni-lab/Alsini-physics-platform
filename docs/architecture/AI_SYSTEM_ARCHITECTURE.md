@@ -20,6 +20,8 @@ The platform contains multiple specialised AI personas. Each has a defined respo
 - Detects and addresses misconceptions
 - Receives structured live context (tapped graph points/calipers, Guided Practice items, and Simulation trials) via `LearningContext.interactive_state` ([ADR-0002](../adr/0002-direct-context-and-model-tagged-rag.md))
 - Coaches practical debriefs using the Edexcel AO3 **VMR (Vary, Measure, Repeat)** framework ([ADR-0004](../adr/0004-client-side-physics-sim-and-vmr-debrief.md))
+- Enforces **Strict Specification-Boundary Fidelity** ([ADR-0005](../adr/0005-strict-specification-boundary.md)) and Edexcel 4XPH1 mark-scheme phrasing ([chapter1_markscheme_phrases.md](../research/chapter1_markscheme_phrases.md)) — never introducing out-of-spec future-unit concepts (e.g., never `50 Hz`, frequency, or ticker-timer strips in Ch. 1)
+- Replies strictly under the **Student Scannability Standard** ([ADR-0006](../adr/0006-student-scannability-standard.md)): 1-sentence opener ($\le 20$ words), scannable bold-anchor bullets or numbered ordered steps with stacked `\dfrac` fractions, and one Socratic check question — zero walls of prose
 
 ---
 

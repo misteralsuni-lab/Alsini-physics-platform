@@ -656,9 +656,6 @@ _INLINE_REPLACEMENTS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bstudents\s+correct\s+it\s+on\s+boards,\s*", re.IGNORECASE), "correct the statement, "),
     (re.compile(r"\bon\s+mini[-\s]?whiteboards?\b", re.IGNORECASE), ""),
     (re.compile(r"\bon\s+boards?\b", re.IGNORECASE), ""),
-    (re.compile(r"\bDemonstrate\s+the\s+ticker-timer\s+bench\s+setup\s*(?:\([^)]*\))?\s*:", re.IGNORECASE), "Ticker-timer bench setup:"),
-    (re.compile(r"\bGroups\s+collect\s+their\s+own\s+tape\s+today\s*;", re.IGNORECASE), "Collect a motion tape using the timer;"),
-    (re.compile(r"\bis\s+next\s+lesson'?s\s+measured\s+write-up\b", re.IGNORECASE), "completes the measured analysis"),
     (
         re.compile(
             r"\bRequire\s+the\s+([^.\n]+?)\s+list\s+before\s+substitution\s+on\s+every\s+ticket\.?",
@@ -666,7 +663,6 @@ _INLINE_REPLACEMENTS: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         r"List \1 before substituting values.",
     ),
-    (re.compile(r"\bbring\s+the\s+tape-analysis\s+graph\s+for\s+peer\s+marking\b", re.IGNORECASE), "complete the tape-analysis graph"),
     (re.compile(r"\bfor\s+peer\s+marking\b", re.IGNORECASE), "for self-checking"),
     # MWB Check headers -> Self-Check
     (
@@ -1050,7 +1046,7 @@ def _assign_block_index(
     if "chunk 1" in h_lower or "distance-time" in h_lower or "d-t graph" in b_lower:
         if "v-t graph" not in b_lower and "velocity-time" not in b_lower:
             return 1
-    if "chunk 2" in h_lower or "practical" in h_lower or "ticker-timer" in h_lower:
+    if "chunk 2" in h_lower or "practical" in h_lower:
         return 2
     if "after modelling" in h_lower or ("v-t graph" in b_lower and "area" in b_lower):
         return 3
@@ -1435,7 +1431,11 @@ def parse_marp_markdown(
                     block_sections[4].append(
                         BlockSection(
                             heading="Uniform Acceleration Worked Model & Self-Check",
-                            body=f"{left_clean}\n\n**Self-Check (1.10):** {exit_prompt}",
+                            body=(
+                                f"- **Worked model:** {prompt_text.strip()}\n"
+                                f"- **Solution:** {solution_text}\n"
+                                f"- **Self-Check:** {exit_prompt}"
+                            ),
                             slide_number=slide_number,
                             kind="practice",
                         )
@@ -1543,13 +1543,13 @@ def parse_marp_markdown(
                 )
             continue
 
-        # --- Spec 1.5 Practical extraction (Ramp measurement bullet on Slide 7 + Ticker-timer on Slide 9) ---
+        # --- Spec 1.5 Practical extraction (Ramp measurement bullet on Slide 7 + Light Gates/Stopwatch on Slide 9) ---
         if "ramp measurement" in slide_without_gates.lower():
             for line in slide_without_gates.split("\n"):
                 if "ramp measurement" in line.lower():
                     clean_ramp = strip_teacher_choreography(re.sub(r"^\s*[-*]\s*", "", line))
                     clean_ramp_body = re.sub(
-                        r"^\*\*Ramp\s+measurement\*\*\s*:?\s*",
+                        r"^\*\*Ramp\s+measurement\*\*(?:\s*\([^)]*\))?\s*:?\s*",
                         "",
                         clean_ramp,
                         flags=re.IGNORECASE,
@@ -1559,14 +1559,15 @@ def parse_marp_markdown(
                             name="Ramp & Trolley Speed Measurement",
                             summary=clean_ramp_body,
                             procedure_steps=[
-                                "Release the trolley or toy car from a fixed height on the bench ramp.",
-                                "Measure the distance s between two marked points along the ramp/bench.",
-                                "Time the trolley between the two marked points twice and calculate the mean time t.",
+                                "Hold a metre ruler perpendicular to the bench, use a fiducial mark, and read at eye level.",
+                                "Release the toy car or trolley from rest at the exact same mark and keep ramp angle constant.",
+                                "Time from the front of the car crossing each mark at least three times, discard anomalies, and find the mean.",
                                 r"Calculate average speed for each run using $v = \dfrac{s}{t}$.",
                             ],
                             accuracy_notes=[
                                 "Always time from the front of the car crossing each marked line.",
-                                "Keep the release height constant for repeated runs and take repeat readings.",
+                                "Hold the metre ruler perpendicular to the bench with a fiducial mark and read at eye level to avoid parallax error.",
+                                "Repeat at least three times, discard anomalous results, and calculate the mean time.",
                             ],
                             measurements=["distance s (m)", "time t (s)", r"average speed $v = \dfrac{s}{t}$ (m/s)"],
                             slide_number=slide_number,
@@ -1579,24 +1580,37 @@ def parse_marp_markdown(
 
         if heading_lower.startswith("practical:"):
             clean_practical = strip_teacher_choreography(_strip_heading_and_textbook_lines(slide_without_gates))
+            parsed_steps: list[str] = []
+            parsed_notes: list[str] = []
+            for p_line in clean_practical.splitlines():
+                step_m = re.match(r"^\s*\d+\.\s+(.+)$", p_line)
+                bullet_m = re.match(r"^\s*[-*]\s+(.+)$", p_line)
+                if step_m:
+                    parsed_steps.append(step_m.group(1).strip())
+                elif bullet_m:
+                    parsed_notes.append(bullet_m.group(1).strip())
+
+            default_steps = [
+                "Measure distance $s$ between start and finish marks with a metre ruler read at eye level.",
+                "Release the toy car or tennis ball from rest at the start mark with no push.",
+                "Time the front of the car crossing each mark using a stopwatch or light gates.",
+                r"Repeat at least 3 times, discard anomalies, find mean time $t$, and compute $v = \dfrac{s}{t}$.",
+            ]
+            default_notes = [
+                "Hold the metre ruler perpendicular to the bench, use a fiducial mark, and read at eye level.",
+                "Use light gates to time a measured card strip passing through the gate and remove reaction-time error.",
+                "Release from rest at the same mark and keep the ramp angle constant.",
+            ]
             practical_methods.append(
                 PracticalMethod(
-                    name="50 Hz Ticker-Timer Trolley Tape",
-                    summary=clean_practical,
-                    procedure_steps=[
-                        "Pass ticker tape through the 50 Hz ticker-timer and attach it to the trolley on a shallow ramp.",
-                        "Release the trolley so the timer marks dots every 0.02 s (50 Hz).",
-                        "Cut the tape into consecutive 10-space strips (0.20 s per strip).",
-                        "Arrange the strips side by side to build a distance-time chart and convert it into a velocity-time graph.",
-                    ],
-                    accuracy_notes=[
-                        "At 50 Hz, each single dot interval is 0.02 s and each 10-space strip represents 0.20 s.",
-                        "Ignore any overlapping start dots where the trolley had not yet started moving cleanly.",
-                    ],
+                    name="Light Gates & Stopwatch Accuracy Investigation",
+                    summary="- **Accuracy control:** Compare handheld stopwatch timing against light gates to remove human reaction-time error.",
+                    procedure_steps=parsed_steps or default_steps,
+                    accuracy_notes=(parsed_notes + [n for n in default_notes if n not in parsed_notes]) if parsed_notes else default_notes,
                     measurements=[
-                        "tick frequency f = 50 Hz (0.02 s per tick)",
-                        "strip length (distance per 0.20 s)",
-                        "average velocity per strip",
+                        "distance s (m) via metre ruler",
+                        "mean time t (s) from 3+ trials",
+                        r"average speed $v = \dfrac{s}{t}$ (m/s)",
                     ],
                     slide_number=slide_number,
                 )
@@ -1607,7 +1621,7 @@ def parse_marp_markdown(
                     practical_textbooks.append(ref)
             block_sections[target_block].append(
                 BlockSection(
-                    heading="Practical: Ticker-Timer Trolley Tape (Spec 1.5)",
+                    heading="Practical: Ramp, Metre Ruler & Light Gates (Spec 1.5)",
                     body=clean_practical,
                     slide_number=slide_number,
                     kind="practical",
@@ -1627,14 +1641,22 @@ def parse_marp_markdown(
                 stage = "you_do"
 
             body_lines = [ln.strip() for ln in cleaned_body.split("\n") if ln.strip()]
-            steps = [
-                re.sub(r"^\*\*Steps\s+to\s+follow:\*\*\s*", "", ln, flags=re.IGNORECASE)
-                for ln in body_lines
-                if "steps to follow" in ln.lower()
-            ]
-            prompt_lines = [ln for ln in body_lines if "steps to follow" not in ln.lower()]
-            prompt_text = " ".join(prompt_lines)
+            steps: list[str] = []
+            prompt_lines: list[str] = []
+            for ln in body_lines:
+                if "steps to follow" in ln.lower():
+                    steps.append(re.sub(r"^\*\*Steps\s+to\s+follow:\*\*\s*", "", ln, flags=re.IGNORECASE))
+                else:
+                    step_m = re.match(r"^\d+\.\s+(.+)$", ln)
+                    if step_m:
+                        steps.append(step_m.group(1).strip())
+                    else:
+                        prompt_lines.append(re.sub(r"^\s*[-*]\s+", "", ln))
+
+            prompt_text = " ".join(prompt_lines).strip()
             prompt_text = re.sub(r"^\*\*Worked\s+example\*\*\s*:?\s*", "", prompt_text, flags=re.IGNORECASE).strip()
+            if not prompt_text:
+                prompt_text = cleaned_heading
 
             solution_text = ""
             if "=" in prompt_text and ":" in prompt_text:
@@ -1642,6 +1664,11 @@ def parse_marp_markdown(
                 if "=" in tail:
                     prompt_text = lead.strip()
                     solution_text = tail.strip()
+            elif steps:
+                for st in reversed(steps):
+                    if "=" in st:
+                        solution_text = st
+                        break
 
             _add_worked_example(
                 block_index=target_block,
