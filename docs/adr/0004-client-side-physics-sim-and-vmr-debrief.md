@@ -12,3 +12,8 @@ Build zero-dependency client-side React/SVG/Canvas kinematics components (Toucha
 - **Third-party charting or physics libraries:** Rejected because they add bundle bloat, conflict with `DESIGN.md` visual rules, and limit custom caliper and tape-cutter interactions.
 - **Embedded external simulations or iframes:** Rejected because cross-origin sandboxes block live trial telemetry sync into `InteractiveTutor.jsx`.
 - **Free-form post-lab chat without VMR AO3 scaffolding:** Rejected because students need structured coaching on Edexcel Vary, Measure, and Repeat marking points.
+
+## Amendment (2026-12-04)
+
+- **Lazy-loaded procedural 3D practical labs:** Code-split procedural `three` is permitted strictly for opt-in 3D practical lab renderers behind `React.lazy` with automatic WebGL2 fallback to the zero-dependency 2D SVG bench and a strict `<20MB` mobile runtime memory budget.
+- **ADR-0005 Spec 1.5 alignment:** Chapter 1 student-facing practical simulations drop `50 Hz` ticker-timer content in favour of the Spec 1.5 ramp, toy car/trolley, metre ruler, and stopwatch/light-gates lab.

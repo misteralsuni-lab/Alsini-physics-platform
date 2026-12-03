@@ -982,4 +982,39 @@ details.studio-disclosure:not([open])::details-content {
   .eduvle-table-wrapper {
     border: 1px solid CanvasText;
   }
+
+  .ramp-lab-tab[aria-selected="true"]::after {
+    border-block-end-color: Highlight;
+  }
+}
+
+/* ==========================================================================
+   Modern Web Guidance: Spec 1.5 Ramp Lab Accessible Tabs & Responsive Table
+   ========================================================================== */
+
+/* Accessible tab non-color indicator (WCAG 1.4.1 & forced-colors safe) */
+.ramp-lab-tab {
+  position: relative;
+}
+
+.ramp-lab-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0.5rem;
+  inset-block-end: 0;
+  border-block-end: 3px solid #00D4AA;
+}
+
+/* Keyboard-scrollable responsive trials table container */
+.ramp-trials-table-wrap {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: 22rem;
+  container-type: inline-size;
+}
+
+.ramp-trials-table-wrap thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
 }

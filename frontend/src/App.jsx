@@ -14,6 +14,7 @@ import Footer from './components/Footer';
 const Auth = lazy(() => import('./components/Auth'));
 const UpdatePassword = lazy(() => import('./components/UpdatePassword'));
 const VLEDashboard = lazy(() => import('./components/VLEDashboard'));
+const RampLabPrototype = lazy(() => import('./components/practical/RampLabPrototype'));
 const StudioShellPreview = import.meta.env.DEV
   ? lazy(() => import('./pages/dev/StudioShellPreview'))
   : null;
@@ -90,14 +91,19 @@ const AppContent = ({ session }) => {
   const location = useLocation();
   const isAuthPage = location.pathname === '/auth' || location.pathname === '/update-password';
   const isDashboard = location.pathname.startsWith('/dashboard');
-  const isDevStudioRoute = import.meta.env.DEV && location.pathname.startsWith('/dev/');
+  const isRampLabRoute = location.pathname === '/dev/ramp-lab';
+  const isDevStudioRoute = import.meta.env.DEV && location.pathname === '/dev/studio-shell';
   const isStudioViewport = isDashboard || isDevStudioRoute;
-  const hideGlobalNavAndFooter = isAuthPage || isStudioViewport;
+  const hideGlobalNavAndFooter = isAuthPage || isStudioViewport || isRampLabRoute;
+  const canAccessRampLab =
+    session?.user?.app_metadata?.role === 'admin' || import.meta.env.DEV;
 
   // Keep document title synchronized on SPA route changes (WCAG 2.4.2)
   useEffect(() => {
     if (location.pathname.startsWith('/dashboard')) {
       document.title = 'Physics Studio | EDUVLE';
+    } else if (location.pathname === '/dev/ramp-lab') {
+      document.title = 'Spec 1.5 Ramp Lab (QA) | EDUVLE';
     } else if (location.pathname === '/auth') {
       document.title = 'Sign In | EDUVLE';
     } else if (location.pathname === '/update-password') {
@@ -143,6 +149,22 @@ const AppContent = ({ session }) => {
             <Route index element={null} />
             <Route path="unit/:unitId/chapter/:chapterId" element={null} />
           </Route>
+          <Route
+            path="/dev/ramp-lab"
+            element={
+              canAccessRampLab ? (
+                <RampLabPrototype session={session} />
+              ) : session ? (
+                <Navigate to="/dashboard" replace />
+              ) : (
+                <Navigate
+                  to="/auth"
+                  state={{ from: `${location.pathname}${location.search}` }}
+                  replace
+                />
+              )
+            }
+          />
           {import.meta.env.DEV && StudioShellPreview && (
             <Route
               path="/dev/studio-shell"
