@@ -542,10 +542,23 @@ export function buildVmrTutorContext(state = {}) {
 
   const rampAngleDeg = computeRampAngleDeg(rampHeightM, rampLengthM);
 
+  const ALLOWED_FORMULA_REFS = new Set([
+    'ch1.average_speed',
+    'ch1.acceleration',
+    'ch1.uniform_acceleration',
+    'ch1.dt_gradient',
+    'ch1.vt_gradient',
+    'ch1.vt_area',
+  ]);
+  const defaultFormulaRef = activeGraph === 'v-t' ? 'ch1.acceleration' : 'ch1.average_speed';
+  const resolvedFormulaRef = ALLOWED_FORMULA_REFS.has(state.formulaRef)
+    ? state.formulaRef
+    : defaultFormulaRef;
+
   const interactiveState = {
     mode: 'practical_sim',
     spec_refs: ['1.5', '1.4', '1.6'],
-    formula_ref: activeGraph === 'v-t' ? 'ch1.acceleration' : 'ch1.average_speed',
+    formula_ref: resolvedFormulaRef,
     graph: {
       graph_type: activeGraph,
     },
@@ -587,5 +600,265 @@ export function buildVmrTutorContext(state = {}) {
     flaggedAnomalies,
     interactiveState,
     suggestedPrompt,
+  };
+}
+
+/**
+ * Build grouped, ZPD-calibrated contextual "Ask AI Tutor" triggers for specific
+ * parts of the Spec 1.5 Ramp & Motion practical.
+ *
+ * Strictly ADR-0005 & ADR-0006 compliant:
+ * - References only Edexcel 4XPH1 Specs 1.3-1.10 (distance, time, average speed
+ *   v = s/t, acceleration a = (v - u)/t, uniform acceleration v^2 = u^2 + 2as,
+ *   d-t gradient, v-t gradient & triangle area, metre ruler, 90 degree set square,
+ *   eye-level reading, stopwatch vs light gates + 0.10 m card strip, repeats,
+ *   and circling anomalies).
+ * - Zero em dashes and zero off-spec physics vocabulary.
+ * - Instructs concise Grade 9 replies: 2-3 short plain-English bullets + 1 tiny
+ *   check-in question so students stay inside their Zone of Proximal Development.
+ */
+export function buildContextualTutorTriggers(state = {}) {
+  const ivMode = state.ivMode === 'distance' ? 'distance' : 'height';
+  const timingMode = state.timingMode === 'light_gates' ? 'light_gates' : 'stopwatch';
+  const activeGraph = state.activeGraph === 'v-t' ? 'v-t' : 'd-t';
+  const rampHeightM = clamp(Number(state.rampHeightM) || 0.2, 0.1, 0.3);
+  const trackDistanceM = clamp(Number(state.trackDistanceM) || 0.8, 0.4, 1.2);
+  const cardLengthM = clamp(Number(state.cardLengthM) || DEFAULT_CARD_LENGTH_M, 0.02, 0.3);
+  const rawRows = Array.isArray(state.rows) ? state.rows : [];
+  const decimals = timingMode === 'light_gates' ? 3 : 2;
+  const isLightGates = timingMode === 'light_gates';
+  const isVT = activeGraph === 'v-t';
+  const ivSymbol = ivMode === 'distance' ? 's' : 'h';
+  const ivName = ivMode === 'distance' ? 'track distance s' : 'ramp height h';
+
+  const recordedRows = [];
+  const uncircledAnomalies = [];
+  const circledAnomalies = [];
+
+  for (const row of rawRows) {
+    if (!row || !Array.isArray(row.trials) || row.trials.length === 0) continue;
+    const rowDist = ivMode === 'distance' ? row.ivValue : trackDistanceM;
+    const excludedArr = Array.isArray(row.excludedIndices) ? row.excludedIndices : [];
+    const stats = computeTrialRowStats(
+      row.trials,
+      excludedArr,
+      rowDist,
+      timingMode,
+      cardLengthM
+    );
+    recordedRows.push({ row, rowDist, stats });
+
+    row.trials.forEach((tr, idx) => {
+      const isExcluded = excludedArr.includes(idx);
+      const isFlagged =
+        stats.suggestedAnomalyIndices.includes(idx) ||
+        Boolean(tr?.isInjectedAnomaly) ||
+        Boolean(tr?.causeTag);
+      if (!isExcluded && !isFlagged) return;
+      const entry = {
+        ivValue: row.ivValue,
+        trialLabel: `t${idx + 1}`,
+        timeS: roundTo(Number(tr?.timeS) || 0, decimals),
+        meanTimeS: stats.meanTimeS,
+        causeTag: tr?.causeTag || 'Reading differs from the repeat cluster',
+      };
+      if (isExcluded) {
+        circledAnomalies.push(entry);
+      } else {
+        uncircledAnomalies.push(entry);
+      }
+    });
+  }
+
+  const ratioRows = recordedRows.filter((item) => item.stats.sOverT2 !== null);
+  const firstUncircled = uncircledAnomalies[0] || null;
+  const firstCircled = circledAnomalies[0] || null;
+
+  let zpdStage = 'setup';
+  let zpdBadgeLabel = 'Stage: Setup & Fair Test';
+  if (firstUncircled) {
+    zpdStage = 'spot_anomaly';
+    zpdBadgeLabel = 'Stage: Spot & Circle Anomaly';
+  } else if (firstCircled) {
+    zpdStage = 'explain_anomaly';
+    zpdBadgeLabel = 'Stage: Mean & Specific Cause';
+  } else if (recordedRows.length >= 2) {
+    zpdStage = 'analyse_trend';
+    zpdBadgeLabel = 'Stage: Trend & Graph Analysis';
+  } else if (recordedRows.length === 1) {
+    zpdStage = 'collect_repeats';
+    zpdBadgeLabel = 'Stage: Repeats & Precision';
+  }
+
+  const zpdStyleGuard =
+    'Reply in Grade 9 plain English using 2 to 3 short bullets strictly within Chapter 1 motion, then end with 1 tiny check-in question.';
+
+  // Category 1: Variables & Setup
+  const variablesTriggers = [
+    {
+      id: 'vars-height-vs-distance',
+      groupId: 'variables',
+      label: 'Vary Height vs. Vary Distance: what is the difference?',
+      hint: `Currently varying ${ivName} (h = ${rampHeightM.toFixed(2)} m, s = ${trackDistanceM.toFixed(2)} m)`,
+      badge: ivMode === 'height' ? 'Height h' : 'Distance s',
+      focusChunk: 'Spec 1.5 Ramp Practical: Independent Variables (h vs s)',
+      formulaRef: 'ch1.average_speed',
+      prompt: `In my Spec 1.5 ramp practical, I am currently set to vary ${ivName} (h = ${rampHeightM.toFixed(2)} m, s = ${trackDistanceM.toFixed(2)} m, ${recordedRows.length} row(s) recorded). Explain the difference between varying ramp height h and varying track distance s. ${zpdStyleGuard}`,
+    },
+    {
+      id: 'vars-control-variables',
+      groupId: 'variables',
+      label: 'Which control variables must stay constant here?',
+      hint: 'Keep the ramp comparison fair across all 5 presets',
+      badge: 'Fair Test',
+      focusChunk: 'Spec 1.5 Ramp Practical: Control Variables & Ruler Alignment',
+      formulaRef: 'ch1.average_speed',
+      prompt: `I am varying ${ivName} at h = ${rampHeightM.toFixed(2)} m and s = ${trackDistanceM.toFixed(2)} m. Which control variables must stay constant here, and how do the 90 degree set square and eye-level reading keep measurements accurate? ${zpdStyleGuard}`,
+    },
+  ];
+
+  // Category 2: Timing & Accuracy
+  const timingTriggers = [
+    {
+      id: 'timing-stopwatch-vs-gates',
+      groupId: 'timing',
+      label: 'Why switch from a stopwatch to light gates?',
+      hint: isLightGates
+        ? `Active: Light gates with ${cardLengthM.toFixed(2)} m card strip (3 d.p.)`
+        : 'Active: Handheld stopwatch (2 d.p.)',
+      badge: isLightGates ? 'Light Gates' : 'Stopwatch',
+      focusChunk: 'Spec 1.5 Ramp Practical: Stopwatch vs Light Gates',
+      formulaRef: 'ch1.acceleration',
+      prompt: `My ramp bench is currently in ${isLightGates ? `light gates mode with a ${cardLengthM.toFixed(2)} m card strip (3 d.p.)` : 'handheld stopwatch mode (2 d.p.)'}. Why switch from a stopwatch to light gates in this Spec 1.5 practical? ${zpdStyleGuard}`,
+    },
+    {
+      id: 'timing-simulate-anomaly',
+      groupId: 'timing',
+      label: "What does 'Simulate Reaction-Time Anomaly' show?",
+      hint: isLightGates
+        ? 'Disabled in Light Gates mode because reaction delay is removed'
+        : 'Shows how a late or early stop creates an off-line outlier',
+      badge: 'AO3 Accuracy',
+      focusChunk: 'Spec 1.5 Ramp Practical: Reaction-Time Anomalies',
+      formulaRef: 'ch1.average_speed',
+      prompt: `In this Spec 1.5 ramp practical (${isLightGates ? 'currently in light gates mode where the button is disabled' : 'currently in stopwatch mode'}), what does 'Simulate Reaction-Time Anomaly' show, and why should we name a specific cause instead of vague errors? ${zpdStyleGuard}`,
+    },
+  ];
+
+  // Category 3: Data & Graphs
+  const dataTriggers = [
+    {
+      id: 'data-spot-circle-anomaly',
+      groupId: 'data',
+      label: 'How do I spot and circle an anomaly on the graph?',
+      hint: firstUncircled
+        ? `Uncircled off-line reading: ${firstUncircled.trialLabel} = ${firstUncircled.timeS.toFixed(decimals)} s at ${ivSymbol} = ${firstUncircled.ivValue.toFixed(2)} m`
+        : firstCircled
+          ? `Circled ${firstCircled.trialLabel} = ${firstCircled.timeS.toFixed(decimals)} s; mean updated`
+          : 'Compare repeat timings and ignore off-line crosses in the mean',
+      badge: firstUncircled ? 'Off-Line x' : firstCircled ? 'Circled' : 'Anomalies',
+      focusChunk: 'Spec 1.5 Results Table & Graph: Spotting and Circling Anomalies',
+      formulaRef: isVT ? 'ch1.vt_gradient' : 'ch1.dt_gradient',
+      prompt: firstUncircled
+        ? `On my ${activeGraph} graph and Results Table at ${ivSymbol} = ${firstUncircled.ivValue.toFixed(2)} m, reading ${firstUncircled.trialLabel} = ${firstUncircled.timeS.toFixed(decimals)} s sits off the best-fit curve. How do I spot and circle this anomaly and recalculate the mean? ${zpdStyleGuard}`
+        : firstCircled
+          ? `I circled and omitted ${firstCircled.trialLabel} = ${firstCircled.timeS.toFixed(decimals)} s at ${ivSymbol} = ${firstCircled.ivValue.toFixed(2)} m${firstCircled.meanTimeS !== null ? ` (mean now ${firstCircled.meanTimeS.toFixed(decimals)} s)` : ''}. Check how circling an anomaly affects the mean and best-fit curve. ${zpdStyleGuard}`
+          : `In my Spec 1.5 practical (${recordedRows.length} row(s) recorded at ${decimals} d.p.), how do I spot and circle an anomaly on the graph and omit it from the mean time? ${zpdStyleGuard}`,
+    },
+    {
+      id: 'data-gradient-and-area',
+      groupId: 'data',
+      label: 'What do the gradient and area of this graph tell me?',
+      hint: isVT
+        ? 'v-t gradient gives acceleration a; triangle area gives distance s'
+        : 'd-t gradient gives speed v; upward curve shows acceleration',
+      badge: isVT ? 'v-t Graph' : 'd-t Graph',
+      focusChunk: isVT
+        ? 'Spec 1.8 & 1.9 Velocity-Time Graph: Gradient and Area'
+        : 'Spec 1.3 Distance-Time Graph: Curved Gradient',
+      formulaRef: isVT ? 'ch1.vt_area' : 'ch1.dt_gradient',
+      prompt: isVT
+        ? `I am viewing the live velocity-time (v-t) graph for s = ${trackDistanceM.toFixed(2)} m (${recordedRows.length} row(s) logged). What do the gradient and shaded triangle area of this v-t graph tell me? ${zpdStyleGuard}`
+        : `I am viewing the live distance-time (d-t) graph for s = ${trackDistanceM.toFixed(2)} m (${recordedRows.length} row(s) logged). What does the changing gradient of this d-t curve tell me, and how does that differ from a v-t graph area? ${zpdStyleGuard}`,
+    },
+  ];
+
+  // Contextual table/mean trigger used by the Table Header micro ? button & VMR uniform accel check
+  const tableUniformTrigger = {
+    id: 'data-trials-mean-ratio',
+    groupId: 'data',
+    label: 'How do repeat trials, mean time, and s / t^2 work?',
+    hint:
+      ratioRows.length >= 2
+        ? `Check your ${ratioRows.length} live s / t^2 values using v^2 = u^2 + 2as`
+        : `Why take 3 repeat timings at ${decimals} d.p. before averaging`,
+    badge: ratioRows.length >= 2 ? 's / t^2' : 'Mean & Repeats',
+    focusChunk: 'Spec 1.5 & 1.10 Results Table: Repeats, Mean & Uniform Acceleration',
+    formulaRef: ratioRows.length >= 2 ? 'ch1.uniform_acceleration' : 'ch1.average_speed',
+    prompt:
+      ratioRows.length >= 2
+        ? `In my Results Table (${ratioRows.length} rows, ${decimals} d.p.), my s / t^2 values are ${ratioRows
+            .slice(0, 3)
+            .map((r) => `${ivSymbol}=${r.row.ivValue.toFixed(2)}m: ${r.stats.sOverT2.toFixed(2)}`)
+            .join(', ')}. How do repeat means and s / t^2 (from v^2 = u^2 + 2as) check uniform acceleration? ${zpdStyleGuard}`
+        : `In my Edexcel Results Table (${decimals} d.p., ${recordedRows.length} row(s) logged), why do we record 3 repeat timings, omit anomalies, and calculate mean time and average speed v = s / t? ${zpdStyleGuard}`,
+  };
+
+  const vmrDebriefTrigger = {
+    id: 'vmr-full-debrief',
+    groupId: 'variables',
+    label: 'Vary, Measure, Repeat exam debrief',
+    hint: `Debrief your ${recordedRows.length} recorded row(s) in Edexcel AO3 style`,
+    badge: 'VMR Debrief',
+    focusChunk: 'Spec 1.5 Ramp Practical VMR Debrief',
+    formulaRef: isVT ? 'ch1.acceleration' : 'ch1.average_speed',
+    prompt: firstUncircled
+      ? `Guide me through a Vary, Measure, Repeat debrief on my Spec 1.5 ramp practical (${ivName} with ${isLightGates ? 'light gates' : 'a stopwatch'}), starting with my uncircled anomaly ${firstUncircled.trialLabel} = ${firstUncircled.timeS.toFixed(decimals)} s. ${zpdStyleGuard}`
+      : `Guide me through a Vary, Measure, Repeat (VMR) debrief on my Spec 1.5 ramp practical (${ivName}, ${isLightGates ? `light gates and ${cardLengthM.toFixed(2)} m card strip` : 'metre ruler, set square, and stopwatch'}, ${recordedRows.length} row(s) recorded). ${zpdStyleGuard}`,
+  };
+
+  const groups = [
+    {
+      id: 'variables',
+      title: '1. Variables & Setup',
+      shortLabel: 'Variables & Setup',
+      triggers: variablesTriggers,
+    },
+    {
+      id: 'timing',
+      title: '2. Timing & Accuracy',
+      shortLabel: 'Timing & Accuracy',
+      triggers: timingTriggers,
+    },
+    {
+      id: 'data',
+      title: '3. Data & Graphs',
+      shortLabel: 'Data & Graphs',
+      triggers: dataTriggers,
+    },
+  ];
+
+  return {
+    zpdStage,
+    zpdBadgeLabel,
+    groups,
+    topicChips: [
+      { id: 'variables', label: 'Variables & Setup', trigger: variablesTriggers[0] },
+      { id: 'timing', label: 'Timing & Accuracy', trigger: timingTriggers[0] },
+      {
+        id: 'data',
+        label: 'Data & Graphs',
+        trigger: firstUncircled ? dataTriggers[0] : dataTriggers[1],
+      },
+    ],
+    primaryByArea: {
+      controls: isLightGates ? timingTriggers[0] : variablesTriggers[0],
+      setup: variablesTriggers[1],
+      timing: timingTriggers[0],
+      graph: firstUncircled ? dataTriggers[0] : dataTriggers[1],
+      table: firstUncircled || firstCircled ? dataTriggers[0] : tableUniformTrigger,
+      uniformAccel: tableUniformTrigger,
+      vmr: vmrDebriefTrigger,
+    },
   };
 }

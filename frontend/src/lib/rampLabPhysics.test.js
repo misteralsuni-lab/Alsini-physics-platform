@@ -14,7 +14,13 @@ import {
   computeTrialRowStats,
   buildGraphPlotModel,
   buildVmrTutorContext,
+  buildContextualTutorTriggers,
 } from './rampLabPhysics.js';
+import {
+  resolvePerimeterCallouts,
+  computeLeaderEndpoint,
+  buildStageChromeObstacles,
+} from './ramp3dCallouts.js';
 
 describe('rampLabPhysics', () => {
   it('computes smooth-runway acceleration scaling linearly with h / L and realistic classroom timings', () => {
@@ -207,5 +213,212 @@ describe('rampLabPhysics', () => {
     assert.equal(circled.rowMeanMarkers[0].hasUncircledAnomaly, false);
     assert.equal(circled.rowMeanMarkers[0].meanTimeS, 1.34);
     assert.ok(circled.bestFitCurve.length > 0);
+  });
+
+  it('builds 3 grouped, ZPD-calibrated contextual Ask AI Tutor categories with strict ADR-0005 & ADR-0006 fidelity', () => {
+    const allowedFormulaRefs = new Set([
+      'ch1.average_speed',
+      'ch1.acceleration',
+      'ch1.uniform_acceleration',
+      'ch1.dt_gradient',
+      'ch1.vt_gradient',
+      'ch1.vt_area',
+    ]);
+    const forbiddenTerms = [
+      '50 hz',
+      'hertz',
+      'frequency',
+      'ticker',
+      'forces',
+      'resultant force',
+      'friction',
+      'f = ma',
+      'drag',
+      'air resistance',
+      'terminal velocity',
+      'momentum',
+      'kinetic energy',
+      'human error',
+      '\u2014', // zero em dashes in student-facing copy
+    ];
+
+    // 1. Setup stage (0 trials)
+    const setupState = buildContextualTutorTriggers({
+      ivMode: 'height',
+      timingMode: 'stopwatch',
+      activeGraph: 'd-t',
+      rampHeightM: 0.2,
+      trackDistanceM: 0.8,
+      rows: [],
+    });
+    assert.equal(setupState.zpdStage, 'setup');
+    assert.equal(setupState.groups.length, 3);
+    assert.equal(setupState.topicChips.length, 3);
+    assert.equal(setupState.groups.reduce((sum, g) => sum + g.triggers.length, 0), 6);
+    assert.equal(setupState.primaryByArea.graph.formulaRef, 'ch1.dt_gradient');
+
+    // 2. Spot-anomaly stage (uncircled outlier)
+    const anomalyRow = {
+      ivValue: 0.2,
+      trials: [
+        { timeS: 1.32 },
+        { timeS: 1.35 },
+        { timeS: 1.91, isInjectedAnomaly: true, causeTag: 'Stopped stopwatch late' },
+      ],
+      excludedIndices: [],
+    };
+    const spotState = buildContextualTutorTriggers({
+      ivMode: 'height',
+      timingMode: 'stopwatch',
+      activeGraph: 'v-t',
+      rampHeightM: 0.2,
+      trackDistanceM: 0.8,
+      rows: [anomalyRow],
+    });
+    assert.equal(spotState.zpdStage, 'spot_anomaly');
+    assert.equal(spotState.primaryByArea.table.badge, 'Off-Line x');
+    assert.ok(spotState.primaryByArea.table.prompt.includes('t3 = 1.91 s'));
+    assert.equal(spotState.primaryByArea.graph.badge, 'Off-Line x');
+
+    // 3. Explain-anomaly stage (outlier circled & omitted)
+    const explainState = buildContextualTutorTriggers({
+      ivMode: 'height',
+      timingMode: 'stopwatch',
+      activeGraph: 'v-t',
+      rampHeightM: 0.2,
+      trackDistanceM: 0.8,
+      rows: [{ ...anomalyRow, excludedIndices: [2] }],
+    });
+    assert.equal(explainState.zpdStage, 'explain_anomaly');
+    assert.equal(explainState.primaryByArea.table.badge, 'Circled');
+    assert.equal(explainState.primaryByArea.graph.formulaRef, 'ch1.vt_area');
+
+    // 4. Analyse-trend stage (2+ clean rows with light gates)
+    const trendState = buildContextualTutorTriggers({
+      ivMode: 'distance',
+      timingMode: 'light_gates',
+      activeGraph: 'v-t',
+      rampHeightM: 0.2,
+      trackDistanceM: 0.8,
+      rows: [
+        { ivValue: 0.6, trials: [{ timeS: 1.155 }, { timeS: 1.154 }, { timeS: 1.156 }], excludedIndices: [] },
+        { ivValue: 0.8, trials: [{ timeS: 1.333 }, { timeS: 1.332 }, { timeS: 1.334 }], excludedIndices: [] },
+      ],
+    });
+    assert.equal(trendState.zpdStage, 'analyse_trend');
+    assert.equal(trendState.primaryByArea.table.formulaRef, 'ch1.uniform_acceleration');
+
+    // Verify allow-listed formulaRef, concise Grade 9 ZPD framing, and zero forbidden terms
+    for (const bundle of [setupState, spotState, explainState, trendState]) {
+      for (const group of bundle.groups) {
+        for (const tr of group.triggers) {
+          assert.ok(
+            allowedFormulaRefs.has(tr.formulaRef),
+            `Unexpected formulaRef "${tr.formulaRef}" on trigger "${tr.id}"`
+          );
+          assert.ok(
+            tr.prompt.includes('Grade 9'),
+            `Trigger "${tr.id}" should include Grade 9 ZPD calibration`
+          );
+        }
+      }
+      const serialized = JSON.stringify(bundle).toLowerCase();
+      for (const word of forbiddenTerms) {
+        assert.equal(
+          serialized.includes(word),
+          false,
+          `Contextual tutor triggers must never contain "${word}"`
+        );
+      }
+    }
+
+    // Verify buildVmrTutorContext respects allow-listed formulaRef and rejects spoofed ones
+    const customCtx = buildVmrTutorContext({
+      activeGraph: 'd-t',
+      formulaRef: 'ch1.uniform_acceleration',
+    });
+    assert.equal(customCtx.interactiveState.formula_ref, 'ch1.uniform_acceleration');
+
+    const spoofedCtx = buildVmrTutorContext({
+      activeGraph: 'd-t',
+      formulaRef: 'malicious.injection',
+    });
+    assert.equal(spoofedCtx.interactiveState.formula_ref, 'ch1.average_speed');
+  });
+
+  it('displaces 3D projected labels cleanly off the toy car into perimeter slots with non-overlapping rects and border leader lines', () => {
+    const scenarios = [
+      { width: 720, height: 340, carX: 250, carY: 190 },
+      { width: 540, height: 300, carX: 260, carY: 175 },
+      { width: 960, height: 560, carX: 460, carY: 310 },
+    ];
+
+    for (const sc of scenarios) {
+      const carBox = {
+        left: sc.carX - 42,
+        right: sc.carX + 42,
+        top: sc.carY - 26,
+        bottom: sc.carY + 18,
+      };
+      const chrome = buildStageChromeObstacles(sc.width, sc.height);
+
+      const resolved = resolvePerimeterCallouts({
+        viewport: { width: sc.width, height: sc.height },
+        carBox,
+        items: [
+          { id: 'h', zone: 'left', anchorX: sc.width * 0.19, anchorY: sc.height * 0.42, width: 108, height: 20, visible: true },
+          { id: 'setSquare', zone: 'left', anchorX: sc.width * 0.21, anchorY: sc.height * 0.68, width: 92, height: 20, visible: true },
+          { id: 'start', zone: 'top', priority: 1, anchorX: sc.carX - 24, anchorY: sc.carY - 12, preferredOffsetX: -24, width: 100, height: 20, visible: true },
+          { id: 'eye', zone: 'top', priority: 2, anchorX: sc.width * 0.62, anchorY: sc.height * 0.46, preferredOffsetX: -54, preferredOffsetY: -22, width: 132, height: 20, visible: true },
+          { id: 'card', zone: 'top', priority: 3, anchorX: sc.carX, anchorY: sc.carY - 22, preferredOffsetY: -20, width: 72, height: 20, visible: false },
+          { id: 'finish', zone: 'top', priority: 4, anchorX: sc.width * 0.68, anchorY: sc.height * 0.56, preferredOffsetX: 28, width: 92, height: 20, visible: true },
+          { id: 's', zone: 'bottom', anchorX: sc.width * 0.48, anchorY: sc.height * 0.64, width: 118, height: 20, visible: true },
+        ],
+      });
+
+      assert.equal(resolved.card.visible, false);
+
+      const visibleSlots = Object.values(resolved).filter((slot) => slot.visible);
+      assert.equal(visibleSlots.length, 6);
+
+      // Zero visible label may intersect the toy car box, bottom legend, or any sibling label
+      for (let i = 0; i < visibleSlots.length; i += 1) {
+        const slot = visibleSlots[i];
+        const overlapsCar = !(
+          slot.rect.right <= carBox.left ||
+          slot.rect.left >= carBox.right ||
+          slot.rect.bottom <= carBox.top ||
+          slot.rect.top >= carBox.bottom
+        );
+        assert.equal(
+          overlapsCar,
+          false,
+          `Label "${slot.id}" must not overlap toy car in ${sc.width}x${sc.height}`
+        );
+        assert.ok(
+          slot.rect.bottom <= chrome.bottomLegend.top,
+          `Label "${slot.id}" must stay above bottom legend in ${sc.width}x${sc.height}`
+        );
+        for (let j = i + 1; j < visibleSlots.length; j += 1) {
+          const other = visibleSlots[j];
+          const overlapsSibling = !(
+            slot.rect.right <= other.rect.left ||
+            slot.rect.left >= other.rect.right ||
+            slot.rect.bottom <= other.rect.top ||
+            slot.rect.top >= other.rect.bottom
+          );
+          assert.equal(
+            overlapsSibling,
+            false,
+            `Labels "${slot.id}" and "${other.id}" must not overlap in ${sc.width}x${sc.height}`
+          );
+        }
+      }
+
+      // Leader line endpoint must sit on the pill border
+      const end = computeLeaderEndpoint(200, 100, 100, 20, 200, 220);
+      assert.equal(end.x, 200);
+      assert.equal(end.y, 110);
+    }
   });
 });

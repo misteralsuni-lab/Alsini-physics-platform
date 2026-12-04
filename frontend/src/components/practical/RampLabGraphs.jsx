@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { HelpCircle } from 'lucide-react';
 import ScannableMarkdown from '../lesson/ScannableMarkdown';
 import { roundTo } from '../../lib/rampLabPhysics';
 
@@ -36,6 +37,9 @@ export default function RampLabGraphs({
   onToggleExcludeTrial = null,
   graphFeedback = null,
   ivMode = 'height',
+  compact = false,
+  onAskTutor = null,
+  askTutorLabel = 'Ask AI Tutor about this live graph',
 }) {
   const isVT = activeGraph === 'v-t';
 
@@ -134,8 +138,8 @@ export default function RampLabGraphs({
 
   return (
     <section className="h-full bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg overflow-hidden flex flex-col">
-      {/* Compact Header with >= 44px Tablet Tabs */}
-      <div className="px-2.5 py-1 border-b border-[#1F1F1F] bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-2 shrink-0">
+      {/* Compact Header with >= 44px Tablet Tabs + Contextual Ask Tutor Trigger */}
+      <div className="px-2 py-1 border-b border-[#1F1F1F] bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-1.5 shrink-0">
         <div
           role="tablist"
           aria-label="Synchronized kinematics graph view"
@@ -147,11 +151,12 @@ export default function RampLabGraphs({
             aria-selected={!isVT}
             onClick={() => onSelectGraph?.('d-t')}
             className={[
-              'ramp-lab-tab min-h-[44px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+              'ramp-lab-tab min-h-[44px] rounded-md text-xs font-medium transition-colors whitespace-nowrap',
+              compact ? 'px-2 py-1' : 'px-2.5 py-1',
               !isVT ? 'bg-[#141414] text-[#FFFFFF]' : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
             ].join(' ')}
           >
-            Distance-Time (d-t)
+            {compact ? 'd-t' : 'Distance-Time (d-t)'}
           </button>
           <button
             type="button"
@@ -159,25 +164,42 @@ export default function RampLabGraphs({
             aria-selected={isVT}
             onClick={() => onSelectGraph?.('v-t')}
             className={[
-              'ramp-lab-tab min-h-[44px] px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+              'ramp-lab-tab min-h-[44px] rounded-md text-xs font-medium transition-colors whitespace-nowrap',
+              compact ? 'px-2 py-1' : 'px-2.5 py-1',
               isVT ? 'bg-[#141414] text-[#FFFFFF]' : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
             ].join(' ')}
           >
-            Velocity-Time (v-t)
+            {compact ? 'v-t' : 'Velocity-Time (v-t)'}
           </button>
         </div>
 
-        <span className="font-studio-mono text-[10.5px] text-[#00D4AA]">
-          {hasUncircledAnomaly ? (
-            <span className="text-[#FF6B35]">Tap off-line x to circle anomaly</span>
-          ) : circledCount > 0 ? (
-            <span>Circled: {circledCount}</span>
-          ) : isVT ? (
-            <span>Gradient a = {trendAcceleration.toFixed(2)} m/s²</span>
-          ) : (
-            <span>Speed v = {(currentMotion?.v ?? 0).toFixed(2)} m/s</span>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="font-studio-mono text-[10.5px] text-[#00D4AA] truncate">
+            {hasUncircledAnomaly ? (
+              <span className="text-[#FF6B35]">
+                {compact ? 'Tap off-line x' : 'Tap off-line x to circle anomaly'}
+              </span>
+            ) : circledCount > 0 ? (
+              <span>Circled: {circledCount}</span>
+            ) : isVT ? (
+              <span>{compact ? `a = ${trendAcceleration.toFixed(2)}` : `Gradient a = ${trendAcceleration.toFixed(2)} m/s²`}</span>
+            ) : (
+              <span>{compact ? `v = ${(currentMotion?.v ?? 0).toFixed(2)}` : `Speed v = ${(currentMotion?.v ?? 0).toFixed(2)} m/s`}</span>
+            )}
+          </span>
+
+          {onAskTutor && (
+            <button
+              type="button"
+              onClick={onAskTutor}
+              aria-label={askTutorLabel}
+              title={askTutorLabel}
+              className="min-h-[44px] min-w-[44px] rounded-md border border-[#1F1F1F] bg-[#0D0D0D] hover:border-[#00D4AA]/50 hover:text-[#00D4AA] text-[#9CA3AF] inline-flex items-center justify-center transition-colors shrink-0"
+            >
+              <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </button>
           )}
-        </span>
+        </div>
       </div>
 
       {/* Main SVG Plot + Feedback/Formula Footer */}

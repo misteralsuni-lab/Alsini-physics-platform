@@ -170,6 +170,9 @@ export function TutorChatPanel({
   interactiveState = null,
   suggestedPrompt = null,
   onClearSuggestedPrompt,
+  externalPrompt = null,
+  onExternalPromptConsumed,
+  emptyStateHeader = null,
   user = null,
   isTeacherMode = false,
   onSwitchSection,
@@ -189,6 +192,8 @@ export function TutorChatPanel({
   const tutorGenRef = useRef(0);
   const messageSeqRef = useRef(1);
   const messagesEndRef = useRef(null);
+  const lastExternalPromptIdRef = useRef(null);
+  const sendPromptRef = useRef(null);
 
   const nextMessageId = () => {
     messageSeqRef.current += 1;
@@ -387,8 +392,29 @@ export function TutorChatPanel({
     sendPromptText(inputValue);
   };
 
+  sendPromptRef.current = sendPromptText;
+
+  // Optional 1-tap contextual prompt trigger (e.g. from /dev/ramp-lab Ask About menu)
+  useEffect(() => {
+    if (!externalPrompt || !externalPrompt.id || !externalPrompt.text) return;
+    if (lastExternalPromptIdRef.current === externalPrompt.id) return;
+    if (isLoading) return;
+    lastExternalPromptIdRef.current = externalPrompt.id;
+    onExternalPromptConsumed?.();
+    sendPromptRef.current?.(externalPrompt.text);
+  }, [externalPrompt, isLoading, onExternalPromptConsumed]);
+
+  const isEmptyConversation = messages.length <= 1 && !isLoading;
+
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-[#0A0A0A]">
+      {/* Optional quiet topic chips when the Tutor conversation has not started yet */}
+      {isEmptyConversation && emptyStateHeader && (
+        <div className="px-3 py-2 border-b border-white/[0.08] bg-[#080808] shrink-0">
+          {emptyStateHeader}
+        </div>
+      )}
+
       {/* Message History */}
       <div
         role="log"

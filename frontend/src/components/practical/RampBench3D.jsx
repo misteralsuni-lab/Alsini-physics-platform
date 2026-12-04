@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import * as THREE from 'three';
-import { Eye, AlertTriangle } from 'lucide-react';
+import { Eye, AlertTriangle, Tag } from 'lucide-react';
 import {
   RAMP_LENGTH_M,
   DEFAULT_CARD_LENGTH_M,
   computeRampAngleDeg,
 } from '../../lib/rampLabPhysics';
+import { resolvePerimeterCallouts } from '../../lib/ramp3dCallouts';
 
 const RAMP_WIDTH = 0.22;
 const RAMP_THICKNESS = 0.028;
@@ -160,23 +161,39 @@ function disposeSceneResources(root) {
   });
 }
 
-function projectToOverlay(worldPos, camera, width, height, el, bounds, visible = true) {
-  if (!el || width <= 0 || height <= 0) return;
-  if (!visible) {
-    el.style.opacity = '0';
-    return;
-  }
+function projectWorldToScreen(worldPos, camera, width, height) {
+  if (width <= 0 || height <= 0) return null;
   const projected = worldPos.clone().project(camera);
-  if (projected.z > 1) {
-    el.style.opacity = '0';
+  if (projected.z > 1) return null;
+  return {
+    x: (projected.x * 0.5 + 0.5) * width,
+    y: (-projected.y * 0.5 + 0.5) * height,
+  };
+}
+
+function applyCalloutVisual(slot, labelEl, lineEl, dotEl) {
+  if (!labelEl) return;
+  if (!slot || !slot.visible) {
+    labelEl.style.opacity = '0';
+    if (lineEl) lineEl.style.opacity = '0';
+    if (dotEl) dotEl.style.opacity = '0';
     return;
   }
-  const rawX = (projected.x * 0.5 + 0.5) * width;
-  const rawY = (-projected.y * 0.5 + 0.5) * height;
-  const clampedX = Math.max(bounds.minX, Math.min(bounds.maxX, rawX));
-  const clampedY = Math.max(bounds.minY, Math.min(bounds.maxY, rawY));
-  el.style.opacity = '1';
-  el.style.transform = `translate3d(${Math.round(clampedX)}px, ${Math.round(clampedY)}px, 0) translate(-50%, -50%)`;
+  labelEl.style.opacity = '1';
+  labelEl.style.transform = `translate3d(${slot.x}px, ${slot.y}px, 0) translate(-50%, -50%)`;
+
+  if (lineEl) {
+    lineEl.setAttribute('x1', String(slot.anchorX));
+    lineEl.setAttribute('y1', String(slot.anchorY));
+    lineEl.setAttribute('x2', String(slot.lineEndX));
+    lineEl.setAttribute('y2', String(slot.lineEndY));
+    lineEl.style.opacity = '1';
+  }
+  if (dotEl) {
+    dotEl.setAttribute('cx', String(slot.anchorX));
+    dotEl.setAttribute('cy', String(slot.anchorY));
+    dotEl.style.opacity = '1';
+  }
 }
 
 /**
@@ -202,7 +219,7 @@ export default function RampBench3D({
   const mountRef = useRef(null);
   const runtimeRef = useRef(null);
 
-  // Imperative DOM refs for zero-re-render 3D->2D projected AO3 overlay labels
+  // Imperative DOM refs for zero-re-render 3D->2D perimeter AO3 labels & thin leader lines
   const labelHRef = useRef(null);
   const labelSetSquareRef = useRef(null);
   const labelStartRef = useRef(null);
@@ -211,6 +228,24 @@ export default function RampBench3D({
   const labelEyeRef = useRef(null);
   const labelCardRef = useRef(null);
 
+  const lineHRef = useRef(null);
+  const lineSetSquareRef = useRef(null);
+  const lineStartRef = useRef(null);
+  const lineFinishRef = useRef(null);
+  const lineSRef = useRef(null);
+  const lineEyeRef = useRef(null);
+  const lineCardRef = useRef(null);
+
+  const dotHRef = useRef(null);
+  const dotSetSquareRef = useRef(null);
+  const dotStartRef = useRef(null);
+  const dotFinishRef = useRef(null);
+  const dotSRef = useRef(null);
+  const dotEyeRef = useRef(null);
+  const dotCardRef = useRef(null);
+
+  const [showLabels, setShowLabels] = useState(true);
+
   const propsRef = useRef({
     rampHeightM,
     rampLengthM,
@@ -218,6 +253,7 @@ export default function RampBench3D({
     timingMode,
     cardLengthM,
     currentMotion,
+    showLabels: true,
   });
 
   const [cameraPreset, setCameraPreset] = useState('bench');
@@ -236,6 +272,7 @@ export default function RampBench3D({
       timingMode,
       cardLengthM,
       currentMotion,
+      showLabels,
     };
     const rt = runtimeRef.current;
     if (rt) {
@@ -245,7 +282,7 @@ export default function RampBench3D({
       rt.targetLookAt.copy(fitted.target);
       rt.isLerping = true;
     }
-  }, [rampHeightM, rampLengthM, trackDistanceM, timingMode, cardLengthM, currentMotion]);
+  }, [rampHeightM, rampLengthM, trackDistanceM, timingMode, cardLengthM, currentMotion, showLabels]);
 
   const handleSelectCamera = useCallback((presetId) => {
     const preset = CAMERA_PRESETS.find((p) => p.id === presetId) || CAMERA_PRESETS[1];
@@ -591,14 +628,20 @@ export default function RampBench3D({
     carGroup.add(cardGroup);
     rampLocal.add(carGroup);
 
-    // 3D anchor nodes for crisp projected AO3 spatial labels
+    // 3D anchor nodes for crisp projected AO3 spatial labels + toy car bounding corners
     const anchorStart = new THREE.Object3D();
     const anchorFinish = new THREE.Object3D();
     const anchorS = new THREE.Object3D();
     const anchorEye = new THREE.Object3D();
     const anchorCard = new THREE.Object3D();
+    const carCornerNodes = [
+      new THREE.Object3D(),
+      new THREE.Object3D(),
+      new THREE.Object3D(),
+      new THREE.Object3D(),
+    ];
     rampLocal.add(anchorStart, anchorFinish, anchorS, anchorEye);
-    carGroup.add(anchorCard);
+    carGroup.add(anchorCard, ...carCornerNodes);
 
     const anchorH = new THREE.Object3D();
     const anchorSetSquare = new THREE.Object3D();
@@ -660,8 +703,8 @@ export default function RampBench3D({
       const topWorldY = BENCH_Y + RAMP_THICKNESS + RAMP_LENGTH_M * Math.sin(angleRad);
       verticalRulerGroup.position.set(topWorldX - 0.11, BENCH_Y, 0.02);
       heightPointer.position.set(0.062, topWorldY, 0);
-      anchorH.position.set(-0.02, Math.max(0.15, topWorldY + 0.03), 0.02);
-      anchorSetSquare.position.set(0.04, 0.018, 0.05);
+      anchorH.position.set(0.0, Math.max(0.09, topWorldY * 0.92), 0.012);
+      anchorSetSquare.position.set(0.045, 0.032, 0.012);
 
       // Stack wooden elevation blocks cleanly under raised ramp end
       const supportDist = RAMP_LENGTH_M - 0.1;
@@ -702,7 +745,14 @@ export default function RampBench3D({
       carGroup.position.set(carFrontM, 0, 0);
       cardGroup.visible = isLG;
       cardGroup.scale.x = p.cardLengthM;
-      anchorCard.position.set(-p.cardLengthM * 0.5, wheelR + 0.105, 0);
+      anchorCard.position.set(-p.cardLengthM * 0.5, wheelR + 0.082, 0);
+
+      // Update toy car (+ optional card) bounding corners so projected labels stay cleanly off the car
+      const carTopY = isLG ? wheelR + 0.084 : wheelR + 0.048;
+      carCornerNodes[0].position.set(0.008, 0, carW / 2);
+      carCornerNodes[1].position.set(-carLen - 0.008, 0, -carW / 2);
+      carCornerNodes[2].position.set(0.008, carTopY, -carW / 2);
+      carCornerNodes[3].position.set(-carLen - 0.008, carTopY, carW / 2);
 
       const wheelRot = travelM / wheelR;
       for (const wh of wheels) {
@@ -726,13 +776,13 @@ export default function RampBench3D({
         updateGateBeam(gate2, g2Broken);
       }
 
-      // Position AO3 3D label anchors
-      const badgeLiftY = isLG ? 0.195 : 0.115;
-      anchorStart.position.set(startM, badgeLiftY, 0);
-      anchorFinish.position.set(finishM, badgeLiftY, 0);
-      anchorS.position.set((startM + finishM) / 2, -0.025, RAMP_WIDTH / 2 + 0.095);
-      sightlineMesh.position.set(finishM, badgeLiftY + 0.055, 0);
-      anchorEye.position.set(finishM, badgeLiftY + 0.13, 0);
+      // Position AO3 3D anchor points directly on each physical apparatus feature
+      const gateAnchorY = isLG ? 0.155 : 0.014;
+      anchorStart.position.set(startM, gateAnchorY, 0);
+      anchorFinish.position.set(finishM, gateAnchorY, 0);
+      anchorS.position.set((startM + finishM) / 2, 0.005, RAMP_WIDTH / 2 + 0.06);
+      sightlineMesh.position.set(finishM, 0.105, 0);
+      anchorEye.position.set(finishM, 0.17, 0);
 
       if (rt.isLerping) {
         camera.position.lerp(rt.targetCamPos, 0.14);
@@ -752,64 +802,138 @@ export default function RampBench3D({
       scene.updateMatrixWorld();
       renderer.render(scene, camera);
 
-      // Project crisp AO3 spatial labels onto overlay DOM nodes (0 React re-renders)
+      // Project crisp perimeter AO3 callout pills + thin leader lines (0 React re-renders)
       const w = rt.width;
       const h = rt.height;
-      const safeBounds = {
-        minX: 62,
-        maxX: Math.max(68, w - 62),
-        minY: 58,
-        maxY: Math.max(66, h - 34),
+      const calloutEls = {
+        h: [labelHRef.current, lineHRef.current, dotHRef.current],
+        setSquare: [labelSetSquareRef.current, lineSetSquareRef.current, dotSetSquareRef.current],
+        start: [labelStartRef.current, lineStartRef.current, dotStartRef.current],
+        finish: [labelFinishRef.current, lineFinishRef.current, dotFinishRef.current],
+        s: [labelSRef.current, lineSRef.current, dotSRef.current],
+        eye: [labelEyeRef.current, lineEyeRef.current, dotEyeRef.current],
+        card: [labelCardRef.current, lineCardRef.current, dotCardRef.current],
       };
 
-      anchorH.getWorldPosition(tmpWorldPos);
-      projectToOverlay(tmpWorldPos, camera, w, h, labelHRef.current, {
-        ...safeBounds,
-        minX: 68,
+      if (!p.showLabels) {
+        for (const [lbl, ln, dt] of Object.values(calloutEls)) {
+          applyCalloutVisual(null, lbl, ln, dt);
+        }
+        return;
+      }
+
+      // Project toy car bounding box into screen space so labels never overlap the car
+      let minCarX = Infinity;
+      let maxCarX = -Infinity;
+      let minCarY = Infinity;
+      let maxCarY = -Infinity;
+      for (const node of carCornerNodes) {
+        node.getWorldPosition(tmpWorldPos);
+        const pt = projectWorldToScreen(tmpWorldPos, camera, w, h);
+        if (!pt) continue;
+        minCarX = Math.min(minCarX, pt.x);
+        maxCarX = Math.max(maxCarX, pt.x);
+        minCarY = Math.min(minCarY, pt.y);
+        maxCarY = Math.max(maxCarY, pt.y);
+      }
+      const carBox =
+        Number.isFinite(minCarX) && Number.isFinite(minCarY)
+          ? { left: minCarX, right: maxCarX, top: minCarY, bottom: maxCarY }
+          : null;
+
+      const projectAnchor = (node) => {
+        node.getWorldPosition(tmpWorldPos);
+        return projectWorldToScreen(tmpWorldPos, camera, w, h);
+      };
+
+      const pH = projectAnchor(anchorH);
+      const pSet = projectAnchor(anchorSetSquare);
+      const pStart = projectAnchor(anchorStart);
+      const pFinish = projectAnchor(anchorFinish);
+      const pS = projectAnchor(anchorS);
+      const pEye = !isLG ? projectAnchor(anchorEye) : null;
+      const pCard = isLG ? projectAnchor(anchorCard) : null;
+
+      const measure = (el, fallbackW, fallbackH = 20) => ({
+        width: el?.offsetWidth || fallbackW,
+        height: el?.offsetHeight || fallbackH,
       });
 
-      anchorSetSquare.getWorldPosition(tmpWorldPos);
-      projectToOverlay(tmpWorldPos, camera, w, h, labelSetSquareRef.current, {
-        ...safeBounds,
-        minX: 64,
-        maxY: Math.max(66, h - 32),
+      const resolved = resolvePerimeterCallouts({
+        viewport: { width: w, height: h },
+        carBox,
+        items: [
+          {
+            id: 'h',
+            zone: 'left',
+            anchorX: pH?.x ?? 0,
+            anchorY: pH?.y ?? 0,
+            visible: Boolean(pH),
+            ...measure(labelHRef.current, 108),
+          },
+          {
+            id: 'setSquare',
+            zone: 'left',
+            anchorX: pSet?.x ?? 0,
+            anchorY: pSet?.y ?? 0,
+            visible: Boolean(pSet),
+            ...measure(labelSetSquareRef.current, 92),
+          },
+          {
+            id: 'start',
+            zone: 'top',
+            priority: 1,
+            anchorX: pStart?.x ?? 0,
+            anchorY: pStart?.y ?? 0,
+            preferredOffsetX: -24,
+            visible: Boolean(pStart),
+            ...measure(labelStartRef.current, isLG ? 94 : 112),
+          },
+          {
+            id: 'eye',
+            zone: 'top',
+            priority: 2,
+            anchorX: pEye?.x ?? 0,
+            anchorY: pEye?.y ?? 0,
+            preferredOffsetX: -54,
+            preferredOffsetY: -22,
+            visible: Boolean(pEye),
+            ...measure(labelEyeRef.current, 134),
+          },
+          {
+            id: 'card',
+            zone: 'top',
+            priority: 3,
+            anchorX: pCard?.x ?? 0,
+            anchorY: pCard?.y ?? 0,
+            preferredOffsetY: -20,
+            visible: Boolean(pCard),
+            ...measure(labelCardRef.current, 72),
+          },
+          {
+            id: 'finish',
+            zone: 'top',
+            priority: 4,
+            anchorX: pFinish?.x ?? 0,
+            anchorY: pFinish?.y ?? 0,
+            preferredOffsetX: 28,
+            visible: Boolean(pFinish),
+            ...measure(labelFinishRef.current, isLG ? 98 : 74),
+          },
+          {
+            id: 's',
+            zone: 'bottom',
+            anchorX: pS?.x ?? 0,
+            anchorY: pS?.y ?? 0,
+            visible: Boolean(pS),
+            ...measure(labelSRef.current, 118),
+          },
+        ],
       });
 
-      anchorStart.getWorldPosition(tmpWorldPos);
-      projectToOverlay(tmpWorldPos, camera, w, h, labelStartRef.current, safeBounds);
-
-      anchorFinish.getWorldPosition(tmpWorldPos);
-      projectToOverlay(tmpWorldPos, camera, w, h, labelFinishRef.current, safeBounds);
-
-      anchorS.getWorldPosition(tmpWorldPos);
-      projectToOverlay(tmpWorldPos, camera, w, h, labelSRef.current, safeBounds);
-
-      anchorEye.getWorldPosition(tmpWorldPos);
-      projectToOverlay(
-        tmpWorldPos,
-        camera,
-        w,
-        h,
-        labelEyeRef.current,
-        {
-          ...safeBounds,
-          minX: 84,
-          maxX: Math.max(90, w - 84),
-          minY: 72,
-        },
-        !isLG
-      );
-
-      anchorCard.getWorldPosition(tmpWorldPos);
-      projectToOverlay(
-        tmpWorldPos,
-        camera,
-        w,
-        h,
-        labelCardRef.current,
-        safeBounds,
-        isLG
-      );
+      for (const [id, [lbl, ln, dt]] of Object.entries(calloutEls)) {
+        applyCalloutVisual(resolved[id], lbl, ln, dt);
+      }
     };
 
     rafId = requestAnimationFrame(animate);
@@ -865,11 +989,38 @@ export default function RampBench3D({
         aria-label={`Procedural 3D ramp bench showing toy car at height ${rampHeightM.toFixed(2)} m over distance ${trackDistanceM.toFixed(2)} m with 90 degree set square, vertical metre ruler, and AO3 measurement labels`}
       />
 
-      {/* Projected 3D->2D AO3 Measurement Labels matching Variant A */}
+      {/* Crisp 1px SVG Leader Lines + Anchor Dots connecting 3D apparatus features to Perimeter Callout Pills */}
+      <svg
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        aria-hidden="true"
+      >
+        <line ref={lineHRef} stroke="#00D4AA" strokeOpacity="0.6" strokeWidth="1" strokeDasharray="3 2" style={{ opacity: 0 }} />
+        <circle ref={dotHRef} r="2.4" fill="#00D4AA" style={{ opacity: 0 }} />
+
+        <line ref={lineSetSquareRef} stroke="#00D4AA" strokeOpacity="0.5" strokeWidth="1" strokeDasharray="3 2" style={{ opacity: 0 }} />
+        <circle ref={dotSetSquareRef} r="2.2" fill="#00D4AA" style={{ opacity: 0 }} />
+
+        <line ref={lineStartRef} stroke="#00D4AA" strokeOpacity="0.7" strokeWidth="1" style={{ opacity: 0 }} />
+        <circle ref={dotStartRef} r="2.5" fill="#00D4AA" style={{ opacity: 0 }} />
+
+        <line ref={lineFinishRef} stroke="#FF6B35" strokeOpacity="0.7" strokeWidth="1" style={{ opacity: 0 }} />
+        <circle ref={dotFinishRef} r="2.5" fill="#FF6B35" style={{ opacity: 0 }} />
+
+        <line ref={lineSRef} stroke="#00D4AA" strokeOpacity="0.6" strokeWidth="1" strokeDasharray="3 2" style={{ opacity: 0 }} />
+        <circle ref={dotSRef} r="2.3" fill="#00D4AA" style={{ opacity: 0 }} />
+
+        <line ref={lineEyeRef} stroke="#A79BFF" strokeOpacity="0.65" strokeWidth="1" strokeDasharray="3 2" style={{ opacity: 0 }} />
+        <circle ref={dotEyeRef} r="2.3" fill="#A79BFF" style={{ opacity: 0 }} />
+
+        <line ref={lineCardRef} stroke="#F5F5F5" strokeOpacity="0.65" strokeWidth="1" style={{ opacity: 0 }} />
+        <circle ref={dotCardRef} r="2.3" fill="#F5F5F5" stroke="#00D4AA" strokeWidth="0.9" style={{ opacity: 0 }} />
+      </svg>
+
+      {/* Projected 3D->2D Perimeter AO3 Measurement Labels cleanly displaced off the toy car */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
         <div
           ref={labelHRef}
-          className="absolute top-0 left-0 px-2 py-0.5 rounded bg-[#0D0D0D]/90 border border-[#00D4AA]/60 font-studio-mono text-[9.5px] text-[#00D4AA] whitespace-nowrap"
+          className="absolute top-0 left-0 px-2 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#00D4AA]/60 font-studio-mono text-[9.5px] text-[#00D4AA] whitespace-nowrap"
           style={{ opacity: 0 }}
         >
           Height h = {rampHeightM.toFixed(2)} m
@@ -877,7 +1028,7 @@ export default function RampBench3D({
 
         <div
           ref={labelSetSquareRef}
-          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/90 border border-[#00D4AA]/45 font-studio-mono text-[9px] text-[#00D4AA] whitespace-nowrap"
+          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#00D4AA]/45 font-studio-mono text-[9px] text-[#00D4AA] whitespace-nowrap"
           style={{ opacity: 0 }}
         >
           90° Set Square
@@ -885,7 +1036,7 @@ export default function RampBench3D({
 
         <div
           ref={labelStartRef}
-          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/90 border border-[#00D4AA] font-studio-mono text-[9px] font-semibold text-[#00D4AA] whitespace-nowrap"
+          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#00D4AA] font-studio-mono text-[9px] font-semibold text-[#00D4AA] whitespace-nowrap"
           style={{ opacity: 0 }}
         >
           {isLightGates ? 'Gate 1 (Start)' : 'Start mark (fiducial)'}
@@ -893,7 +1044,7 @@ export default function RampBench3D({
 
         <div
           ref={labelFinishRef}
-          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/90 border border-[#FF6B35] font-studio-mono text-[9px] font-semibold text-[#FF6B35] whitespace-nowrap"
+          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#FF6B35] font-studio-mono text-[9px] font-semibold text-[#FF6B35] whitespace-nowrap"
           style={{ opacity: 0 }}
         >
           {isLightGates ? 'Gate 2 (Finish)' : 'Finish mark'}
@@ -901,7 +1052,7 @@ export default function RampBench3D({
 
         <div
           ref={labelSRef}
-          className="absolute top-0 left-0 px-2 py-0.5 rounded bg-[#050505]/92 border border-[#00D4AA]/55 font-studio-mono text-[9.5px] text-[#F5F5F5] whitespace-nowrap"
+          className="absolute top-0 left-0 px-2 py-0.5 rounded bg-[#050505]/94 border border-[#00D4AA]/55 font-studio-mono text-[9.5px] text-[#F5F5F5] whitespace-nowrap"
           style={{ opacity: 0 }}
         >
           Distance s = {trackDistanceM.toFixed(2)} m
@@ -909,7 +1060,7 @@ export default function RampBench3D({
 
         <div
           ref={labelEyeRef}
-          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#A79BFF]/55 font-studio-mono text-[9px] text-[#C4B5FD] inline-flex items-center gap-1 whitespace-nowrap"
+          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/94 border border-[#A79BFF]/55 font-studio-mono text-[9px] text-[#C4B5FD] inline-flex items-center gap-1 whitespace-nowrap"
           style={{ opacity: 0 }}
         >
           <Eye
@@ -928,36 +1079,58 @@ export default function RampBench3D({
         </div>
       </div>
 
-      {/* 2 Clean Tablet Camera Preset Buttons */}
-      <div
-        className="absolute top-2 left-2 flex flex-wrap items-center gap-1.5"
-        role="group"
-        aria-label="3D camera view presets"
-      >
-        {CAMERA_PRESETS.map((preset) => {
-          const active = cameraPreset === preset.id;
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => handleSelectCamera(preset.id)}
-              aria-pressed={active}
-              className={[
-                'min-h-[44px] px-2.5 py-1 rounded-md border text-[11.5px] font-medium inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors',
-                active
-                  ? 'bg-[#00D4AA]/20 text-[#00D4AA] border-[#00D4AA]/55'
-                  : 'bg-[#0D0D0D]/85 text-[#D1D5DB] border-white/[0.12] hover:bg-[#141414]',
-              ].join(' ')}
-            >
-              <Eye
-                className="shrink-0"
-                style={{ width: 14, height: 14 }}
-                aria-hidden="true"
-              />
-              <span>{preset.label}</span>
-            </button>
-          );
-        })}
+      {/* Top-Left Camera Presets + Labels Toggle */}
+      <div className="absolute top-2 left-2 flex flex-wrap items-center gap-1.5">
+        <div
+          className="flex items-center gap-1.5"
+          role="group"
+          aria-label="3D camera view presets"
+        >
+          {CAMERA_PRESETS.map((preset) => {
+            const active = cameraPreset === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => handleSelectCamera(preset.id)}
+                aria-pressed={active}
+                className={[
+                  'min-h-[44px] px-2.5 py-1 rounded-md border text-[11.5px] font-medium inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors',
+                  active
+                    ? 'bg-[#00D4AA]/20 text-[#00D4AA] border-[#00D4AA]/55'
+                    : 'bg-[#0D0D0D]/85 text-[#D1D5DB] border-white/[0.12] hover:bg-[#141414]',
+                ].join(' ')}
+              >
+                <Eye
+                  className="shrink-0"
+                  style={{ width: 14, height: 14 }}
+                  aria-hidden="true"
+                />
+                <span>{preset.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowLabels((prev) => !prev)}
+          aria-pressed={showLabels}
+          aria-label={showLabels ? 'Hide 3D measurement labels' : 'Show 3D measurement labels'}
+          className={[
+            'min-h-[44px] px-2.5 py-1 rounded-md border text-[11.5px] font-medium inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors',
+            showLabels
+              ? 'bg-[#00D4AA]/18 text-[#00D4AA] border-[#00D4AA]/50'
+              : 'bg-[#0D0D0D]/85 text-[#9CA3AF] border-white/[0.12] hover:text-[#F5F5F5] hover:bg-[#141414]',
+          ].join(' ')}
+        >
+          <Tag
+            className="shrink-0"
+            style={{ width: 13, height: 13 }}
+            aria-hidden="true"
+          />
+          <span>Labels</span>
+        </button>
       </div>
 
       {/* Live 3D Instrument Readout Box */}
