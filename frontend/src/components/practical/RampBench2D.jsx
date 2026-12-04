@@ -7,16 +7,21 @@ import {
 } from '../../lib/rampLabPhysics';
 
 const SVG_W = 880;
-const SVG_H = 390;
-const BENCH_Y = 336;
-const PIVOT_X = 776;
-const PX_PER_M = 480; // 1.20 m ramp = 576 px
+const SVG_H = 380;
+const BENCH_Y = 334;
+const PIVOT_X = 760;
+const PX_PER_M = 450; // 1.20 m ramp = 540 px
+const PLANK_H = 18; // Top runway deck + integrated front-edge calibrated slope ruler
+const DECK_Y = -PLANK_H; // Car wheels and light-gate bases rest cleanly on top of deck
 
 /**
  * Variant A: Instant-load 2D SVG Lab Bench for Spec 1.5 Ramp Investigation.
- * Renders stackable support blocks, vertical metre ruler with set-square badge,
- * slope metre ruler with eye-level sightline cue, toy car with front fiducial
- * marker and optional 0.10 m card strip, and stopwatch or dual light-gate readout.
+ * - Ramp bottom edge pivots cleanly on BENCH_Y so runway and slope ruler never clip or sink into bench.
+ * - Dual light gates render as open U-frames using explicit SVG paint order:
+ *   back post -> car + 0.10 m card strip -> optical beam -> translucent front sensor cap.
+ * - Beam glows #00D4AA when clear and shifts strictly to #FF6B35 while interrupted by the card.
+ * - Full AO3 cues: vertical metre ruler with 90 degree set-square, calibrated slope metre ruler,
+ *   distance s bracket, START/FINISH or GATE 1/GATE 2 markers, and eye-level sightline cue.
  */
 export default function RampBench2D({
   rampHeightM = 0.2,
@@ -26,7 +31,6 @@ export default function RampBench2D({
   cardLengthM = DEFAULT_CARD_LENGTH_M,
   currentMotion,
   idealRun,
-  reducedMotion = false,
 }) {
   const angleDeg = useMemo(
     () => computeRampAngleDeg(rampHeightM, rampLengthM),
@@ -35,15 +39,16 @@ export default function RampBench2D({
   const angleRad = (angleDeg * Math.PI) / 180;
   const rampPx = rampLengthM * PX_PER_M;
 
+  // Pivot bottom-right corner of ramp plank right on BENCH_Y
   const topX = PIVOT_X - rampPx * Math.cos(angleRad);
   const topY = BENCH_Y - rampPx * Math.sin(angleRad);
 
-  // Stackable wooden support blocks aligned under the raised end of the ramp
+  // Stackable wooden support blocks aligned flush beneath the raised end of the ramp
   const blockCount = Math.max(1, Math.round(rampHeightM / 0.05));
   const supportOffsetPx = 30;
   const supportX = topX + supportOffsetPx * Math.cos(angleRad);
-  const supportTopY = topY + supportOffsetPx * Math.sin(angleRad) + 12;
-  const supportSpanY = Math.max(16, BENCH_Y - supportTopY);
+  const supportTopY = topY + supportOffsetPx * Math.sin(angleRad);
+  const supportSpanY = Math.max(14, BENCH_Y - supportTopY);
   const singleBlockH = supportSpanY / blockCount;
 
   const startMarkM = 0.04;
@@ -52,18 +57,24 @@ export default function RampBench2D({
   const finishX = finishMarkM * PX_PER_M;
 
   const travelM = currentMotion?.s ?? 0;
-  const carFrontX = Math.min(rampPx - 14, (startMarkM + travelM) * PX_PER_M);
-  const carLenPx = 68;
+  const carFrontM = Math.min(rampLengthM - 0.03, startMarkM + travelM);
+  const carFrontX = carFrontM * PX_PER_M;
+  const carLenPx = 64;
   const carRearX = carFrontX - carLenPx;
-  const wheelR = 9;
+  const wheelR = 8.5;
   const wheelDeg = ((travelM / 0.018) * 180) / Math.PI;
   const cardLenPx = cardLengthM * PX_PER_M;
 
   const isLightGates = timingMode === 'light_gates';
   const gate1Broken =
-    isLightGates && carFrontX >= startX && carFrontX - cardLenPx <= startX;
+    isLightGates && carFrontM >= startMarkM && carFrontM - cardLengthM <= startMarkM;
   const gate2Broken =
-    isLightGates && carFrontX >= finishX && carFrontX - cardLenPx <= finishX;
+    isLightGates && carFrontM >= finishMarkM && carFrontM - cardLengthM <= finishMarkM;
+
+  const lightGates = [
+    { id: 'gate1', x: startX, broken: gate1Broken },
+    { id: 'gate2', x: finishX, broken: gate2Broken },
+  ];
 
   const rulerTicks = useMemo(() => {
     const out = [];
@@ -77,15 +88,33 @@ export default function RampBench2D({
     return out;
   }, []);
 
-  const verticalRulerX = Math.max(54, topX - 42);
+  // Vertical ruler sits cleanly left of the raised end, with Height h badge to its left
+  const verticalRulerX = Math.max(152, topX - 46);
+  const rulerTopY = topY - PLANK_H * Math.cos(angleRad);
+  const hBadgeY = Math.max(
+    18,
+    Math.min(BENCH_Y - 34, (rulerTopY + BENCH_Y) / 2 - 11)
+  );
+
+  // Place "Read at eye level" text left of eye icon for longer distances so it never clips right edge
+  const eyeLabelLeft = finishX > 330;
+
+  // Card sits vertically on car roof; open U-frame leaves clear daylight above card
+  const cardTopY = DECK_Y - 46;
+  const cardHeight = 19;
+  const beamY = cardTopY + cardHeight / 2; // exact vertical center of 0.10 m interrupt card
+  const archCeilingY = DECK_Y - 56;
+  const archTopY = DECK_Y - 65;
 
   return (
-    <div className="relative w-full bg-[#050505] border border-[#1F1F1F] rounded-lg overflow-hidden">
+    <div className="relative w-full h-full min-h-[260px] bg-[#050505] border border-[#1F1F1F] rounded-lg overflow-hidden flex items-center justify-center">
       <svg
         viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+        preserveAspectRatio="xMidYMid meet"
         role="img"
         aria-label={`2D SVG lab bench showing toy car on ${rampLengthM.toFixed(2)} m ramp raised to ${rampHeightM.toFixed(2)} m over track distance ${trackDistanceM.toFixed(2)} m`}
-        className="w-full h-auto block select-none"
+        className="w-full h-full block select-none"
+        style={{ width: '100%', height: '100%' }}
       >
         <defs>
           <pattern id="spec15-bench-grid" width="32" height="32" patternUnits="userSpaceOnUse">
@@ -101,20 +130,32 @@ export default function RampBench2D({
         <rect x="0" y="0" width={SVG_W} height={SVG_H} fill="#050505" />
         <rect x="0" y="0" width={SVG_W} height={BENCH_Y} fill="url(#spec15-bench-grid)" />
 
-        {/* Vertical Metre Ruler + Set-Square Perpendicular Badge */}
+        {/* Vertical Metre Ruler + 90 degree Set-Square Perpendicular Badge */}
         <g aria-label="Vertical metre ruler with set square">
+          {/* Horizontal alignment cue from vertical ruler to raised ramp top */}
+          <line
+            x1={verticalRulerX + 8}
+            y1={rulerTopY}
+            x2={topX}
+            y2={rulerTopY}
+            stroke="#00D4AA"
+            strokeOpacity="0.45"
+            strokeWidth="1"
+            strokeDasharray="3 3"
+          />
+
           <rect
             x={verticalRulerX - 8}
-            y={topY - 6}
+            y={rulerTopY - 4}
             width={16}
-            height={BENCH_Y - topY + 6}
+            height={BENCH_Y - rulerTopY + 4}
             rx="1.5"
             fill="#0D0F13"
             stroke="#343A46"
             strokeWidth="1"
           />
           {Array.from({ length: 7 }).map((_, idx) => {
-            const y = BENCH_Y - idx * ((BENCH_Y - topY) / 6);
+            const y = BENCH_Y - idx * ((BENCH_Y - rulerTopY) / 6);
             return (
               <line
                 key={idx}
@@ -127,11 +168,12 @@ export default function RampBench2D({
               />
             );
           })}
-          {/* Set-square right-angle triangle at bench base */}
+
+          {/* Set-square right-angle triangle resting on bench */}
           <polygon
             points={`${verticalRulerX + 8},${BENCH_Y} ${verticalRulerX + 34},${BENCH_Y} ${verticalRulerX + 8},${BENCH_Y - 26}`}
             fill="#00D4AA"
-            fillOpacity="0.14"
+            fillOpacity="0.16"
             stroke="#00D4AA"
             strokeWidth="1.2"
           />
@@ -144,25 +186,36 @@ export default function RampBench2D({
             stroke="#00D4AA"
             strokeWidth="1"
           />
+
+          {/* Height label positioned cleanly left of the vertical ruler */}
+          <line
+            x1={verticalRulerX - 18}
+            y1={hBadgeY + 11}
+            x2={verticalRulerX - 8}
+            y2={hBadgeY + 11}
+            stroke="#00D4AA"
+            strokeOpacity="0.6"
+            strokeWidth="1"
+          />
           <rect
-            x={Math.max(10, verticalRulerX - 44)}
-            y={Math.max(14, topY - 32)}
-            width={106}
+            x={Math.max(14, verticalRulerX - 138)}
+            y={hBadgeY}
+            width={120}
             height={22}
             rx="4"
             fill="#0D0D0D"
             stroke="#00D4AA"
-            strokeOpacity="0.45"
+            strokeOpacity="0.55"
           />
           <text
-            x={Math.max(63, verticalRulerX + 9)}
-            y={Math.max(28, topY - 17)}
+            x={Math.max(74, verticalRulerX - 78)}
+            y={hBadgeY + 14.5}
             textAnchor="middle"
             fill="#00D4AA"
-            fontSize="10"
+            fontSize="9.5"
             fontFamily="JetBrains Mono, monospace"
           >
-            h = {rampHeightM.toFixed(2)} m (90°)
+            Height h = {rampHeightM.toFixed(2)} m
           </text>
         </g>
 
@@ -173,9 +226,9 @@ export default function RampBench2D({
             return (
               <rect
                 key={idx}
-                x={supportX - 24}
+                x={supportX - 23}
                 y={by + 1}
-                width={48}
+                width={46}
                 height={Math.max(4, singleBlockH - 2)}
                 rx="2"
                 fill="#4D3622"
@@ -190,17 +243,17 @@ export default function RampBench2D({
         <rect x="0" y={BENCH_Y} width={SVG_W} height={SVG_H - BENCH_Y} fill="#0D0F13" />
         <line x1="0" y1={BENCH_Y} x2={SVG_W} y2={BENCH_Y} stroke="#2B303A" strokeWidth="2.5" />
         <text
-          x="20"
+          x="18"
           y={BENCH_Y + 26}
           fill="#9CA3AF"
           fontSize="10"
           fontFamily="JetBrains Mono, monospace"
           letterSpacing="0.06em"
         >
-          VARIANT A: 2D SVG LAB BENCH · SET SQUARE 90° TO BENCH
+          VARIANT A: 2D SVG LAB BENCH · 90° SET SQUARE TO BENCH
         </text>
         <text
-          x={SVG_W - 20}
+          x={SVG_W - 18}
           y={BENCH_Y + 26}
           textAnchor="end"
           fill="#9CA3AF"
@@ -210,63 +263,40 @@ export default function RampBench2D({
           SLOPE {angleDeg.toFixed(1)}° · RUNWAY {rampLengthM.toFixed(2)} m
         </text>
 
-        {/* Rotated Ramp Runway Frame */}
+        {/* Rotated Ramp Runway Frame (bottom edge at y = 0 rests cleanly on BENCH_Y) */}
         <g transform={`translate(${topX}, ${topY}) rotate(${angleDeg})`}>
-          {/* Runway plank */}
+          {/* Runway deck + integrated calibrated slope metre ruler on front face */}
           <rect
             x={0}
-            y={0}
+            y={DECK_Y}
             width={rampPx}
-            height={13}
+            height={PLANK_H}
             rx="2"
-            fill="#1A2029"
+            fill="#0D1117"
             stroke="#00D4AA"
             strokeOpacity="0.55"
             strokeWidth="1.2"
           />
-          <rect x={1} y={0} width={rampPx - 2} height={4} fill="#25313E" />
+          <rect x={1} y={DECK_Y} width={rampPx - 2} height={4.5} fill="#25313E" />
 
-          {/* Top release stop & bottom end cushion */}
-          <rect x={-4} y={-16} width={6} height={29} rx="1.5" fill="#2A2F3A" stroke="#6B7280" />
-          <rect
-            x={rampPx - 8}
-            y={-18}
-            width={9}
-            height={31}
-            rx="2"
-            fill="#2B1818"
-            stroke="#FF6B35"
-            strokeWidth="1.2"
-          />
-
-          {/* Slope Metre Ruler */}
-          <g transform="translate(0, 17)">
-            <rect
-              x={0}
-              y={0}
-              width={rampPx}
-              height={19}
-              rx="1.5"
-              fill="#0B0C0E"
-              stroke="#2C3038"
-              strokeWidth="1"
-            />
+          {/* Calibrated Slope Metre Ruler ticks embedded along front edge */}
+          <g aria-label="Calibrated slope metre ruler">
             {rulerTicks.map((tk) => (
               <g key={tk.cm}>
                 <line
                   x1={tk.x}
-                  y1={0}
+                  y1={DECK_Y + 4.5}
                   x2={tk.x}
-                  y2={tk.isMajor ? 9 : 5}
+                  y2={DECK_Y + (tk.isMajor ? 10.5 : 8)}
                   stroke={tk.isMajor ? '#E5E7EB' : '#6B7280'}
-                  strokeWidth={tk.isMajor ? 1.1 : 0.75}
+                  strokeWidth={tk.isMajor ? 1.05 : 0.75}
                 />
-                {tk.isMajor && (
+                {tk.isMajor && tk.cm <= 100 && (
                   <text
                     x={tk.x + 2}
-                    y={16.5}
+                    y={-2}
                     fill="#9CA3AF"
-                    fontSize="8.5"
+                    fontSize="7.5"
                     fontFamily="JetBrains Mono, monospace"
                   >
                     {(tk.cm / 100).toFixed(1)}m
@@ -276,151 +306,117 @@ export default function RampBench2D({
             ))}
           </g>
 
-          {/* Distance s span indicator */}
-          <g transform="translate(0, 42)">
-            <line x1={startX} y1={4} x2={finishX} y2={4} stroke="#00D4AA" strokeWidth="1.6" />
-            <line x1={startX} y1={-3} x2={startX} y2={10} stroke="#00D4AA" strokeWidth="1.5" />
-            <line x1={finishX} y1={-3} x2={finishX} y2={10} stroke="#FF6B35" strokeWidth="1.5" />
-            <rect
-              x={(startX + finishX) / 2 - 42}
-              y={-5}
-              width={84}
-              height={18}
-              rx="3"
-              fill="#050505"
-              stroke="#00D4AA"
-              strokeOpacity="0.5"
-            />
-            <text
-              x={(startX + finishX) / 2}
-              y={7.5}
-              textAnchor="middle"
-              fill="#F5F5F5"
-              fontSize="10"
-              fontFamily="JetBrains Mono, monospace"
-            >
-              s = {trackDistanceM.toFixed(2)} m
-            </text>
-          </g>
+          {/* Top release stop & bottom end cushion */}
+          <rect
+            x={-4}
+            y={DECK_Y - 14}
+            width={6}
+            height={PLANK_H + 14}
+            rx="1.5"
+            fill="#2A2F3A"
+            stroke="#6B7280"
+          />
+          <rect
+            x={rampPx - 8}
+            y={DECK_Y - 16}
+            width={9}
+            height={PLANK_H + 16}
+            rx="2"
+            fill="#2B1818"
+            stroke="#FF6B35"
+            strokeWidth="1.2"
+          />
 
-          {/* Start Fiducial Mark & Finish Mark */}
+          {/* Start & Finish Deck Marks */}
           <line
             x1={startX}
-            y1={-52}
+            y1={isLightGates ? DECK_Y : DECK_Y - 56}
             x2={startX}
-            y2={17}
+            y2={0}
             stroke="#00D4AA"
-            strokeWidth="1.4"
+            strokeWidth={isLightGates ? 2 : 1.4}
             strokeDasharray={isLightGates ? 'none' : '4 3'}
           />
-          <rect x={startX - 28} y={-68} width={56} height={16} rx="3" fill="#0D0D0D" stroke="#00D4AA" />
-          <text
-            x={startX}
-            y={-57}
-            textAnchor="middle"
-            fill="#00D4AA"
-            fontSize="9"
-            fontFamily="JetBrains Mono, monospace"
-          >
-            {isLightGates ? 'GATE 1' : 'FIDUCIAL'}
-          </text>
-
           <line
             x1={finishX}
-            y1={-52}
+            y1={isLightGates ? DECK_Y : DECK_Y - 56}
             x2={finishX}
-            y2={17}
+            y2={0}
             stroke="#FF6B35"
-            strokeWidth="1.4"
+            strokeWidth={isLightGates ? 2 : 1.4}
             strokeDasharray={isLightGates ? 'none' : '4 3'}
           />
-          <rect x={finishX - 28} y={-68} width={56} height={16} rx="3" fill="#0D0D0D" stroke="#FF6B35" />
-          <text
-            x={finishX}
-            y={-57}
-            textAnchor="middle"
-            fill="#FF6B35"
-            fontSize="9"
-            fontFamily="JetBrains Mono, monospace"
-          >
-            {isLightGates ? 'GATE 2' : 'FINISH'}
-          </text>
 
-          {/* Eye-level Sightline Cue at Finish Mark */}
-          <g transform={`translate(${finishX}, -92)`}>
-            <line x1={0} y1={10} x2={0} y2={24} stroke="#A79BFF" strokeWidth="1.2" strokeDasharray="3 2" />
-            <ellipse cx="0" cy="4" rx="9" ry="4.5" fill="#0D0D0D" stroke="#A79BFF" strokeWidth="1.2" />
-            <circle cx="0" cy="4" r="2" fill="#A79BFF" />
-            <text
-              x="13"
-              y="7"
-              fill="#C4B5FD"
-              fontSize="9"
-              fontFamily="JetBrains Mono, monospace"
-            >
-              Read at eye level
-            </text>
-          </g>
-
-          {/* Dual Light Gate Optical Housings */}
+          {/* PAINT LAYER 1: Back post of each open U-frame light gate (behind car + card) */}
           {isLightGates && (
-            <g>
-              {[
-                { x: startX, broken: gate1Broken, color: '#00D4AA' },
-                { x: finishX, broken: gate2Broken, color: '#FF6B35' },
-              ].map((g, idx) => (
-                <g key={idx} transform={`translate(${g.x}, 0)`}>
-                  <line
-                    x1={0}
-                    y1={-50}
-                    x2={0}
-                    y2={-2}
-                    stroke={g.broken ? '#FBBF24' : '#00D4AA'}
-                    strokeWidth={g.broken ? 3 : 1.7}
+            <g aria-label="Light gate rear arch posts">
+              {lightGates.map((g) => (
+                <g key={`${g.id}-back`} transform={`translate(${g.x}, 0)`}>
+                  <rect
+                    x={-5.5}
+                    y={archCeilingY}
+                    width={11}
+                    height={DECK_Y - archCeilingY}
+                    rx="1.5"
+                    fill="#11161F"
+                    stroke="#2E3747"
+                    strokeWidth="1"
                   />
                   <rect
-                    x={-8}
-                    y={-54}
-                    width={16}
-                    height={8}
-                    rx="2"
-                    fill="#141414"
-                    stroke={g.broken ? '#FBBF24' : g.color}
-                    strokeWidth="1.4"
+                    x={-2}
+                    y={archCeilingY + 4}
+                    width={4}
+                    height={DECK_Y - archCeilingY - 8}
+                    fill="#080B10"
                   />
+                  {/* Rear infrared emitter lens */}
                   <circle
                     cx={0}
-                    cy={-50}
-                    r="2.2"
-                    fill={g.broken ? '#FBBF24' : '#00D4AA'}
+                    cy={beamY}
+                    r={3.2}
+                    fill={g.broken ? '#FF6B35' : '#00D4AA'}
+                    fillOpacity="0.9"
                   />
                 </g>
               ))}
             </g>
           )}
 
-          {/* Toy Car aligned cleanly by front edge */}
-          <g>
+          {/* PAINT LAYER 2: Toy car + 0.10 m interrupt card strip passing through the open gate */}
+          <g aria-label="Toy car on ramp">
             {isLightGates && (
-              <rect
-                x={carFrontX - cardLenPx}
-                y={-50}
-                width={cardLenPx}
-                height={20}
-                rx="1.5"
-                fill="#F5F5F5"
-                stroke="#00D4AA"
-                strokeWidth="1.5"
-              />
+              <g>
+                <rect
+                  x={carFrontX - cardLenPx}
+                  y={cardTopY}
+                  width={cardLenPx}
+                  height={cardHeight}
+                  rx="1.5"
+                  fill="#F5F5F5"
+                  stroke="#00D4AA"
+                  strokeWidth="1.5"
+                />
+                <text
+                  x={carFrontX - cardLenPx / 2}
+                  y={beamY + 2.8}
+                  textAnchor="middle"
+                  fill="#0A0F14"
+                  fontSize="7.5"
+                  fontWeight="700"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {cardLengthM.toFixed(2)}m
+                </text>
+              </g>
             )}
             <path
               d={[
-                `M ${carRearX + 2} ${-wheelR}`,
-                `L ${carFrontX - 2} ${-wheelR}`,
-                `L ${carFrontX} ${-wheelR - 9}`,
-                `L ${carRearX + carLenPx * 0.68} ${-wheelR - 20}`,
-                `L ${carRearX + carLenPx * 0.24} ${-wheelR - 20}`,
-                `L ${carRearX + 2} ${-wheelR - 9}`,
+                `M ${carRearX + 2} ${DECK_Y - wheelR}`,
+                `L ${carFrontX - 2} ${DECK_Y - wheelR}`,
+                `L ${carFrontX} ${DECK_Y - wheelR - 9}`,
+                `L ${carRearX + carLenPx * 0.68} ${DECK_Y - wheelR - 19}`,
+                `L ${carRearX + carLenPx * 0.24} ${DECK_Y - wheelR - 19}`,
+                `L ${carRearX + 2} ${DECK_Y - wheelR - 9}`,
                 'Z',
               ].join(' ')}
               fill="#112826"
@@ -428,29 +424,248 @@ export default function RampBench2D({
               strokeWidth="1.7"
             />
             <path
-              d={`M ${carRearX + carLenPx * 0.28} ${-wheelR - 17} L ${carRearX + carLenPx * 0.64} ${-wheelR - 17} L ${carRearX + carLenPx * 0.74} ${-wheelR - 9} L ${carRearX + carLenPx * 0.18} ${-wheelR - 9} Z`}
+              d={`M ${carRearX + carLenPx * 0.28} ${DECK_Y - wheelR - 16} L ${carRearX + carLenPx * 0.64} ${DECK_Y - wheelR - 16} L ${carRearX + carLenPx * 0.74} ${DECK_Y - wheelR - 9} L ${carRearX + carLenPx * 0.18} ${DECK_Y - wheelR - 9} Z`}
               fill="#00D4AA"
               fillOpacity="0.22"
             />
             {/* Front alignment dot */}
-            <circle cx={carFrontX} cy={-wheelR - 4} r="3" fill="#00D4AA" />
-            {[carRearX + 16, carFrontX - 15].map((wx, idx) => (
-              <g key={idx} transform={`translate(${wx}, ${-wheelR}) rotate(${wheelDeg})`}>
-                <circle r={wheelR} fill="#09090B" stroke="#E5E7EB" strokeWidth="1.6" />
-                <line x1={-wheelR + 2} y1={0} x2={wheelR - 2} y2={0} stroke="#00D4AA" strokeWidth="1.3" />
-                <circle r="1.8" fill="#F5F5F5" />
+            <circle cx={carFrontX} cy={DECK_Y - wheelR - 4} r="2.8" fill="#00D4AA" />
+            {[carRearX + 15, carFrontX - 14].map((wx, idx) => (
+              <g key={idx} transform={`translate(${wx}, ${DECK_Y - wheelR}) rotate(${wheelDeg})`}>
+                <circle r={wheelR} fill="#09090B" stroke="#E5E7EB" strokeWidth="1.5" />
+                <line x1={-wheelR + 2} y1={0} x2={wheelR - 2} y2={0} stroke="#00D4AA" strokeWidth="1.25" />
+                <circle r="1.7" fill="#F5F5F5" />
               </g>
             ))}
           </g>
+
+          {/* PAINT LAYER 3: Optical beam at card height (#00D4AA clear, #FF6B35 interrupted) */}
+          {isLightGates && (
+            <g aria-label="Light gate optical beams">
+              {lightGates.map((g) => {
+                const beamColor = g.broken ? '#FF6B35' : '#00D4AA';
+                return (
+                  <g key={`${g.id}-beam`} transform={`translate(${g.x}, 0)`}>
+                    <line
+                      x1={-8}
+                      y1={beamY}
+                      x2={8}
+                      y2={beamY}
+                      stroke={beamColor}
+                      strokeWidth={g.broken ? 2.4 : 1.8}
+                      strokeOpacity={g.broken ? 0.95 : 0.75}
+                      strokeDasharray={g.broken ? 'none' : '3 2'}
+                    />
+                    <circle
+                      cx={0}
+                      cy={beamY}
+                      r={g.broken ? 3.8 : 2.5}
+                      fill={beamColor}
+                      fillOpacity={g.broken ? 0.95 : 0.8}
+                    />
+                    {g.broken && (
+                      <circle
+                        cx={0}
+                        cy={beamY}
+                        r={6.5}
+                        fill="none"
+                        stroke="#FF6B35"
+                        strokeWidth="1.1"
+                        strokeOpacity="0.85"
+                      />
+                    )}
+                  </g>
+                );
+              })}
+            </g>
+          )}
+
+          {/* PAINT LAYER 4: Translucent front sensor cap + overhead U-frame bridge */}
+          {isLightGates && (
+            <g aria-label="Light gate front sensor caps">
+              {lightGates.map((g) => {
+                const capColor = g.broken ? '#FF6B35' : '#00D4AA';
+                return (
+                  <g key={`${g.id}-front`} transform={`translate(${g.x}, 0)`}>
+                    {/* Overhead horizontal gantry bridge cleanly above the 0.10 m card */}
+                    <rect
+                      x={-13}
+                      y={archTopY}
+                      width={26}
+                      height={9}
+                      rx="2.5"
+                      fill="#161C26"
+                      fillOpacity="0.9"
+                      stroke={capColor}
+                      strokeWidth="1.35"
+                    />
+                    {/* Translucent front arch shoulders framing the open portal */}
+                    <rect
+                      x={-11}
+                      y={archCeilingY}
+                      width={3}
+                      height={8}
+                      rx="1"
+                      fill="#1F2735"
+                      fillOpacity="0.65"
+                      stroke={capColor}
+                      strokeOpacity="0.6"
+                      strokeWidth="0.9"
+                    />
+                    <rect
+                      x={8}
+                      y={archCeilingY}
+                      width={3}
+                      height={8}
+                      rx="1"
+                      fill="#1F2735"
+                      fillOpacity="0.65"
+                      stroke={capColor}
+                      strokeOpacity="0.6"
+                      strokeWidth="0.9"
+                    />
+                    {/* Translucent front base clamp gripping runway */}
+                    <rect
+                      x={-9}
+                      y={DECK_Y - 5}
+                      width={18}
+                      height={7}
+                      rx="1.5"
+                      fill="#161C26"
+                      fillOpacity="0.72"
+                      stroke={capColor}
+                      strokeOpacity="0.85"
+                      strokeWidth="1.1"
+                    />
+                    {/* Active overhead status LED */}
+                    <circle
+                      cx={0}
+                      cy={archTopY + 4.5}
+                      r={g.broken ? 3.2 : 2.3}
+                      fill={capColor}
+                    />
+                  </g>
+                );
+              })}
+            </g>
+          )}
+
+          {/* Start & Finish AO3 Pills + Distance s Span Bracket (stacked cleanly above arches) */}
+          <g>
+            {/* Start / Gate 1 badge */}
+            <rect
+              x={startX - 27}
+              y={DECK_Y - 84}
+              width={54}
+              height={15}
+              rx="3"
+              fill="#0D0D0D"
+              stroke="#00D4AA"
+            />
+            <text
+              x={startX}
+              y={DECK_Y - 73.5}
+              textAnchor="middle"
+              fill="#00D4AA"
+              fontSize="8.8"
+              fontFamily="JetBrains Mono, monospace"
+            >
+              {isLightGates ? 'GATE 1' : 'START'}
+            </text>
+
+            {/* Finish / Gate 2 badge */}
+            <rect
+              x={finishX - 27}
+              y={DECK_Y - 84}
+              width={54}
+              height={15}
+              rx="3"
+              fill="#0D0D0D"
+              stroke="#FF6B35"
+            />
+            <text
+              x={finishX}
+              y={DECK_Y - 73.5}
+              textAnchor="middle"
+              fill="#FF6B35"
+              fontSize="8.8"
+              fontFamily="JetBrains Mono, monospace"
+            >
+              {isLightGates ? 'GATE 2' : 'FINISH'}
+            </text>
+
+            {/* Distance s span bracket centered cleanly between Start & Finish badges */}
+            <line
+              x1={startX + 29}
+              y1={DECK_Y - 76.5}
+              x2={finishX - 29}
+              y2={DECK_Y - 76.5}
+              stroke="#00D4AA"
+              strokeWidth="1.4"
+            />
+            <rect
+              x={(startX + finishX) / 2 - 48}
+              y={DECK_Y - 85}
+              width={96}
+              height={17}
+              rx="3"
+              fill="#050505"
+              stroke="#00D4AA"
+              strokeOpacity="0.55"
+            />
+            <text
+              x={(startX + finishX) / 2}
+              y={DECK_Y - 73.5}
+              textAnchor="middle"
+              fill="#F5F5F5"
+              fontSize="9"
+              fontFamily="JetBrains Mono, monospace"
+            >
+              Distance s = {trackDistanceM.toFixed(2)}m
+            </text>
+          </g>
+
+          {/* Eye-level Sightline Cue at Finish Mark (auto-flips text side to never clip right edge) */}
+          <g transform={`translate(${finishX}, ${DECK_Y - 104})`}>
+            <line
+              x1={0}
+              y1={9}
+              x2={0}
+              y2={20}
+              stroke="#A79BFF"
+              strokeWidth="1.2"
+              strokeDasharray="3 2"
+            />
+            <ellipse
+              cx="0"
+              cy="4"
+              rx="8.5"
+              ry="4.2"
+              fill="#0D0D0D"
+              stroke="#A79BFF"
+              strokeWidth="1.2"
+            />
+            <circle cx="0" cy="4" r="2" fill="#A79BFF" />
+            <text
+              x={eyeLabelLeft ? -13 : 13}
+              y="7"
+              textAnchor={eyeLabelLeft ? 'end' : 'start'}
+              fill="#C4B5FD"
+              fontSize="9"
+              fontFamily="JetBrains Mono, monospace"
+            >
+              Read at eye level
+            </text>
+          </g>
         </g>
 
-        {/* Live Instrument Readout Box (Stopwatch vs Data Logger) */}
-        <g transform={`translate(${SVG_W - 244}, 14)`}>
+        {/* Live Instrument Readout Box (Stopwatch vs Light Gate Data Logger) */}
+        <g transform={`translate(${SVG_W - 242}, 12)`}>
           <rect
             x="0"
             y="0"
             width="230"
-            height={isLightGates ? 82 : 68}
+            height={isLightGates ? 80 : 66}
             rx="6"
             fill="#0D0D0D"
             fillOpacity="0.94"
@@ -459,7 +674,7 @@ export default function RampBench2D({
           />
           <text
             x="12"
-            y="18"
+            y="17"
             fill="#9CA3AF"
             fontSize="9.5"
             fontFamily="JetBrains Mono, monospace"
@@ -469,7 +684,7 @@ export default function RampBench2D({
           </text>
           <text
             x="12"
-            y="38"
+            y="37"
             fill="#00D4AA"
             fontSize="14"
             fontFamily="JetBrains Mono, monospace"
@@ -479,7 +694,7 @@ export default function RampBench2D({
           </text>
           <text
             x="126"
-            y="38"
+            y="37"
             fill="#F5F5F5"
             fontSize="13"
             fontFamily="JetBrains Mono, monospace"
@@ -489,7 +704,7 @@ export default function RampBench2D({
           </text>
           <text
             x="12"
-            y="56"
+            y="55"
             fill="#9CA3AF"
             fontSize="10"
             fontFamily="JetBrains Mono, monospace"
@@ -499,7 +714,7 @@ export default function RampBench2D({
           {isLightGates && (
             <text
               x="12"
-              y="72"
+              y="71"
               fill="#FF6B35"
               fontSize="10"
               fontFamily="JetBrains Mono, monospace"
@@ -508,21 +723,6 @@ export default function RampBench2D({
             </text>
           )}
         </g>
-
-        {reducedMotion && (
-          <g transform="translate(14, 14)">
-            <rect x="0" y="0" width="214" height="22" rx="4" fill="#0D0D0D" stroke="#1F1F1F" />
-            <text
-              x="10"
-              y="14"
-              fill="#9CA3AF"
-              fontSize="9.5"
-              fontFamily="JetBrains Mono, monospace"
-            >
-              Reduced motion: instant readout
-            </text>
-          </g>
-        )}
       </svg>
     </div>
   );

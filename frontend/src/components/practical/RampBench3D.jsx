@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import * as THREE from 'three';
 import { Eye, AlertTriangle } from 'lucide-react';
 import {
@@ -9,23 +9,48 @@ import {
 
 const RAMP_WIDTH = 0.22;
 const RAMP_THICKNESS = 0.028;
-const PIVOT_X = 0.6;
+const PIVOT_X = 0.62;
 const BENCH_Y = 0;
+const CAMERA_FOV_DEG = 34;
 
 const CAMERA_PRESETS = Object.freeze([
   {
     id: 'side',
     label: 'Side: Eye Level',
-    position: [0.0, 0.28, 1.78],
-    target: [0.0, 0.16, 0],
+    dir: [0.0, 0.09, 1.0],
+    baseDist: 1.72,
+    targetOffset: [-0.05, 0.14, 0],
   },
   {
     id: 'bench',
-    label: '3/4 Lab Bench',
-    position: [0.36, 0.72, 1.48],
-    target: [0.0, 0.16, 0],
+    label: '3/4 Bench',
+    dir: [0.22, 0.36, 0.91],
+    baseDist: 1.66,
+    targetOffset: [-0.04, 0.13, 0],
   },
 ]);
+
+function computeFittedCamera(preset, aspect, rampHeightM) {
+  const safeAspect = Math.max(0.95, Number.isFinite(aspect) ? aspect : 1.9);
+  const halfTanV = Math.tan((CAMERA_FOV_DEG * Math.PI) / 360);
+
+  // Full apparatus bounding box including vertical ruler (left) to bumper (right) and open arches
+  const requiredSpanW = 1.68;
+  const requiredSpanH = 0.56 + rampHeightM * 0.42;
+
+  const distForW = (requiredSpanW / 2) / (halfTanV * safeAspect);
+  const distForH = (requiredSpanH / 2) / halfTanV;
+  const fittedDist = Math.max(preset.baseDist, distForW * 1.06, distForH * 1.12);
+
+  const dirVec = new THREE.Vector3(...preset.dir).normalize();
+  const target = new THREE.Vector3(
+    preset.targetOffset[0],
+    preset.targetOffset[1] + rampHeightM * 0.18,
+    preset.targetOffset[2]
+  );
+  const position = target.clone().addScaledVector(dirVec, fittedDist);
+  return { position, target };
+}
 
 function detectWebgl2Error() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return null;
@@ -82,6 +107,35 @@ function createCalibratedRulerTexture() {
   return tex;
 }
 
+function createVerticalRulerTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 96;
+  canvas.height = 380;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#0D0F13';
+  ctx.fillRect(0, 0, 96, 380);
+  ctx.fillStyle = '#00D4AA';
+  ctx.fillRect(88, 0, 8, 380);
+
+  for (let cm = 0; cm <= 35; cm += 1) {
+    const y = 370 - cm * 10;
+    const isMajor = cm % 5 === 0;
+    ctx.fillStyle = isMajor ? '#F5F5F5' : '#6B7280';
+    ctx.fillRect(isMajor ? 46 : 64, y, isMajor ? 42 : 24, isMajor ? 3 : 1.5);
+    if (cm % 10 === 0 && cm > 0 && cm <= 30) {
+      ctx.fillStyle = '#00D4AA';
+      ctx.font = '600 20px monospace';
+      ctx.fillText(`${(cm / 100).toFixed(1)}`, 6, y + 7);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function addOutlineEdges(mesh, colorHex = 0x050505, opacity = 0.55) {
   const edges = new THREE.EdgesGeometry(mesh.geometry, 25);
   const line = new THREE.LineSegments(
@@ -106,11 +160,34 @@ function disposeSceneResources(root) {
   });
 }
 
+function projectToOverlay(worldPos, camera, width, height, el, bounds, visible = true) {
+  if (!el || width <= 0 || height <= 0) return;
+  if (!visible) {
+    el.style.opacity = '0';
+    return;
+  }
+  const projected = worldPos.clone().project(camera);
+  if (projected.z > 1) {
+    el.style.opacity = '0';
+    return;
+  }
+  const rawX = (projected.x * 0.5 + 0.5) * width;
+  const rawY = (-projected.y * 0.5 + 0.5) * height;
+  const clampedX = Math.max(bounds.minX, Math.min(bounds.maxX, rawX));
+  const clampedY = Math.max(bounds.minY, Math.min(bounds.maxY, rawY));
+  el.style.opacity = '1';
+  el.style.transform = `translate3d(${Math.round(clampedX)}px, ${Math.round(clampedY)}px, 0) translate(-50%, -50%)`;
+}
+
 /**
  * Variant B: Procedural Toon-Shaded 3D Ramp Bench using vanilla Three.js.
- * Lazy-loaded only when Variant B is selected; caps DPR <= 2, provides 2
- * tablet camera presets, disposes all GPU resources on unmount, and falls
- * back gracefully to Variant A if WebGL2 is unavailable.
+ * - Inverted U-shaped open-arch light gates straddling the outer ramp edges with
+ *   glowing #00D4AA infrared beams at card height that shift strictly to #FF6B35
+ *   while interrupted by the 0.10 m card strip.
+ * - Full AO3 visual parity via 3D vertical metre ruler, 90 degree set-square,
+ *   calibrated slope metre ruler, and projected HTML overlay labels.
+ * - Container-aware ResizeObserver updates renderer size, camera aspect, framing,
+ *   and projected labels cleanly when the right-hand AI Tutor split dock toggles.
  */
 export default function RampBench3D({
   rampHeightM = 0.2,
@@ -124,6 +201,16 @@ export default function RampBench3D({
 }) {
   const mountRef = useRef(null);
   const runtimeRef = useRef(null);
+
+  // Imperative DOM refs for zero-re-render 3D->2D projected AO3 overlay labels
+  const labelHRef = useRef(null);
+  const labelSetSquareRef = useRef(null);
+  const labelStartRef = useRef(null);
+  const labelFinishRef = useRef(null);
+  const labelSRef = useRef(null);
+  const labelEyeRef = useRef(null);
+  const labelCardRef = useRef(null);
+
   const propsRef = useRef({
     rampHeightM,
     rampLengthM,
@@ -136,6 +223,11 @@ export default function RampBench3D({
   const [cameraPreset, setCameraPreset] = useState('bench');
   const [webglError, setWebglError] = useState(detectWebgl2Error);
 
+  const angleDeg = useMemo(
+    () => computeRampAngleDeg(rampHeightM, rampLengthM),
+    [rampHeightM, rampLengthM]
+  );
+
   useEffect(() => {
     propsRef.current = {
       rampHeightM,
@@ -145,6 +237,14 @@ export default function RampBench3D({
       cardLengthM,
       currentMotion,
     };
+    const rt = runtimeRef.current;
+    if (rt) {
+      const preset = CAMERA_PRESETS.find((p) => p.id === rt.presetId) || CAMERA_PRESETS[1];
+      const fitted = computeFittedCamera(preset, rt.aspect, rampHeightM);
+      rt.targetCamPos.copy(fitted.position);
+      rt.targetLookAt.copy(fitted.target);
+      rt.isLerping = true;
+    }
   }, [rampHeightM, rampLengthM, trackDistanceM, timingMode, cardLengthM, currentMotion]);
 
   const handleSelectCamera = useCallback((presetId) => {
@@ -152,8 +252,10 @@ export default function RampBench3D({
     setCameraPreset(preset.id);
     const rt = runtimeRef.current;
     if (!rt) return;
-    rt.targetCamPos.set(...preset.position);
-    rt.targetLookAt.set(...preset.target);
+    rt.presetId = preset.id;
+    const fitted = computeFittedCamera(preset, rt.aspect, propsRef.current.rampHeightM);
+    rt.targetCamPos.copy(fitted.position);
+    rt.targetLookAt.copy(fitted.target);
     rt.isLerping = true;
   }, []);
 
@@ -180,9 +282,16 @@ export default function RampBench3D({
       return undefined;
     }
 
+    const initW = Math.max(240, container.clientWidth || 680);
+    const initH = Math.max(220, container.clientHeight || 328);
+    const initAspect = initW / initH;
+
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     renderer.setPixelRatio(dpr);
-    renderer.setSize(container.clientWidth || 680, container.clientHeight || 360);
+    renderer.setSize(initW, initH, false);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.replaceChildren(renderer.domElement);
 
@@ -195,18 +304,18 @@ export default function RampBench3D({
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x07090d);
 
-    const camera = new THREE.PerspectiveCamera(
-      36,
-      (container.clientWidth || 680) / Math.max(1, container.clientHeight || 360),
-      0.05,
-      16
+    const camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, initAspect, 0.05, 16);
+    const initialFit = computeFittedCamera(
+      CAMERA_PRESETS[1],
+      initAspect,
+      propsRef.current.rampHeightM
     );
-    camera.position.set(...CAMERA_PRESETS[1].position);
-    const currentLookAt = new THREE.Vector3(...CAMERA_PRESETS[1].target);
+    camera.position.copy(initialFit.position);
+    const currentLookAt = initialFit.target.clone();
     camera.lookAt(currentLookAt);
 
     // Clean diagram lighting for MeshToonMaterial
-    const ambient = new THREE.AmbientLight(0xdbeafe, 0.72);
+    const ambient = new THREE.AmbientLight(0xdbeafe, 0.74);
     scene.add(ambient);
 
     const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
@@ -222,17 +331,58 @@ export default function RampBench3D({
     // Static bench group
     const staticBenchGroup = new THREE.Group();
     const benchMat = new THREE.MeshToonMaterial({ color: 0x151921, gradientMap });
-    const benchMesh = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, 0.8), benchMat);
-    benchMesh.position.set(0, BENCH_Y - 0.025, 0);
+    const benchMesh = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.05, 0.84), benchMat);
+    benchMesh.position.set(-0.04, BENCH_Y - 0.025, 0);
     addOutlineEdges(benchMesh, 0x2c3442, 0.7);
     staticBenchGroup.add(benchMesh);
 
     // Calibrated bench reference grid lines
-    const gridHelper = new THREE.GridHelper(1.8, 18, 0x00d4aa, 0x1f2430);
-    gridHelper.position.set(0, BENCH_Y + 0.001, 0);
+    const gridHelper = new THREE.GridHelper(1.9, 19, 0x00d4aa, 0x1f2430);
+    gridHelper.position.set(-0.04, BENCH_Y + 0.001, 0);
     gridHelper.scale.set(1, 1, 0.42);
     staticBenchGroup.add(gridHelper);
     scene.add(staticBenchGroup);
+
+    // Vertical Metre Ruler + 90 degree Set-Square (AO3 vertical height reference)
+    const verticalRulerGroup = new THREE.Group();
+    const verticalRulerTex = createVerticalRulerTexture();
+    const vRulerH = 0.36;
+    const vRulerMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.036, vRulerH, 0.012),
+      new THREE.MeshBasicMaterial({ map: verticalRulerTex })
+    );
+    vRulerMesh.position.set(0, vRulerH / 2, 0);
+    addOutlineEdges(vRulerMesh, 0x343a46, 0.8);
+    verticalRulerGroup.add(vRulerMesh);
+
+    // 90 degree Set-square triangle resting flush on the bench next to the vertical ruler
+    const setSquareShape = new THREE.Shape();
+    setSquareShape.moveTo(0, 0);
+    setSquareShape.lineTo(0.085, 0);
+    setSquareShape.lineTo(0, 0.085);
+    setSquareShape.closePath();
+    const setSquareGeo = new THREE.ExtrudeGeometry(setSquareShape, {
+      depth: 0.006,
+      bevelEnabled: false,
+    });
+    const setSquareMat = new THREE.MeshBasicMaterial({
+      color: 0x00d4aa,
+      transparent: true,
+      opacity: 0.24,
+      side: THREE.DoubleSide,
+    });
+    const setSquareMesh = new THREE.Mesh(setSquareGeo, setSquareMat);
+    setSquareMesh.position.set(0.019, 0.001, -0.003);
+    addOutlineEdges(setSquareMesh, 0x00d4aa, 0.9);
+    verticalRulerGroup.add(setSquareMesh);
+
+    // Horizontal height pointer bar connecting vertical ruler to raised ramp top
+    const heightPointer = new THREE.Mesh(
+      new THREE.BoxGeometry(0.095, 0.004, 0.004),
+      new THREE.MeshBasicMaterial({ color: 0x00d4aa })
+    );
+    verticalRulerGroup.add(heightPointer);
+    scene.add(verticalRulerGroup);
 
     // Stackable wooden elevation blocks (up to 6 presets -> 0.05 m per block)
     const blockMat = new THREE.MeshToonMaterial({ color: 0x855a36, gradientMap });
@@ -251,7 +401,7 @@ export default function RampBench3D({
 
     // Ramp Pivot Group (pivots cleanly at right edge on bench)
     const rampPivot = new THREE.Group();
-    rampPivot.position.set(PIVOT_X, BENCH_Y, 0);
+    rampPivot.position.set(PIVOT_X, BENCH_Y + RAMP_THICKNESS, 0);
     scene.add(rampPivot);
 
     const rampLocal = new THREE.Group();
@@ -286,52 +436,104 @@ export default function RampBench3D({
     rulerMesh.position.set(RAMP_LENGTH_M / 2, 0.003, RAMP_WIDTH / 2 + 0.028);
     rampLocal.add(rulerMesh);
 
-    // Fiducial Start & Finish strips
-    const startStrip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.008, 0.003, RAMP_WIDTH + 0.04),
+    // Distance s highlight rail along front of calibrated metre ruler
+    const sSpanRail = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 0.005, 0.008),
       new THREE.MeshBasicMaterial({ color: 0x00d4aa })
     );
-    startStrip.position.set(0.04, 0.002, 0.015);
+    sSpanRail.position.set(0.44, 0.007, RAMP_WIDTH / 2 + 0.056);
+    rampLocal.add(sSpanRail);
+
+    // Fiducial Start & Finish strips
+    const startStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.008, 0.003, RAMP_WIDTH + 0.05),
+      new THREE.MeshBasicMaterial({ color: 0x00d4aa })
+    );
+    startStrip.position.set(0.04, 0.002, 0.02);
     rampLocal.add(startStrip);
 
     const finishStrip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.008, 0.003, RAMP_WIDTH + 0.04),
+      new THREE.BoxGeometry(0.008, 0.003, RAMP_WIDTH + 0.05),
       new THREE.MeshBasicMaterial({ color: 0xff6b35 })
     );
-    finishStrip.position.set(0.84, 0.002, 0.015);
+    finishStrip.position.set(0.84, 0.002, 0.02);
     rampLocal.add(finishStrip);
 
-    // Dual Light Gates (toggled visible in light_gates mode)
-    const buildGate = (hex) => {
+    // Subtle purple vertical eye-level sightline post above Finish mark (Stopwatch mode)
+    const sightlineMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0018, 0.0018, 0.13, 8),
+      new THREE.MeshBasicMaterial({ color: 0xa79bff, transparent: true, opacity: 0.7 })
+    );
+    sightlineMesh.position.set(0.84, 0.175, 0);
+    rampLocal.add(sightlineMesh);
+
+    // Dual Inverted U-Shaped Open-Arch Light Gates (straddling outer ramp edges)
+    const buildOpenArchGate = () => {
       const grp = new THREE.Group();
       const postMat = new THREE.MeshToonMaterial({ color: 0x1e242e, gradientMap });
-      const h = 0.12;
-      const zOff = RAMP_WIDTH / 2 + 0.016;
+      const podMat = new THREE.MeshToonMaterial({ color: 0x00d4aa, gradientMap });
+      const archH = 0.134; // Clean overhead clearance above 0.10 m card top (0.096)
+      const zOff = RAMP_WIDTH / 2 + 0.024;
+      const beamY = 0.074; // Exact vertical center of the 0.10 m interrupt card
+
       for (const s of [-1, 1]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.018, h, 0.018), postMat);
-        post.position.set(0, h / 2, s * zOff);
+        // Outer base clamp gripping ramp side
+        const clampMesh = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.016, 0.024), postMat);
+        clampMesh.position.set(0, 0.004, s * zOff);
+        addOutlineEdges(clampMesh, 0x050505, 0.65);
+        grp.add(clampMesh);
+
+        // Outer vertical post outside track width
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.018, archH, 0.018), postMat);
+        post.position.set(0, archH / 2, s * zOff);
         addOutlineEdges(post, 0x050505, 0.65);
         grp.add(post);
+
+        // Emitter / receiver optical lens pod on inner face at card height
+        const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.012, 12), podMat);
+        pod.rotation.x = Math.PI / 2;
+        pod.position.set(0, beamY, s * (zOff - 0.012));
+        grp.add(pod);
       }
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.018, zOff * 2 + 0.018), postMat);
-      bridge.position.set(0, h + 0.007, 0);
-      addOutlineEdges(bridge, 0x050505, 0.65);
+
+      // Overhead horizontal gantry bridge cleanly above the 0.10 m card height
+      const bridge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.024, 0.018, zOff * 2 + 0.022),
+        postMat
+      );
+      bridge.position.set(0, archH + 0.007, 0);
+      addOutlineEdges(bridge, 0x00d4aa, 0.75);
       grp.add(bridge);
 
-      const beamMat = new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.85 });
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, zOff * 2 - 0.01, 8), beamMat);
+      // Status LED beacon centered on top of overhead arch
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0x00d4aa });
+      const ledBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.008, 12, 12), ledMat);
+      ledBeacon.position.set(0, archH + 0.02, 0);
+      grp.add(ledBeacon);
+
+      // Glowing horizontal infrared beam across open arch (#00D4AA clear, #FF6B35 interrupted)
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0x00d4aa,
+        transparent: true,
+        opacity: 0.9,
+      });
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0026, 0.0026, zOff * 2 - 0.024, 10),
+        beamMat
+      );
       beam.rotation.x = Math.PI / 2;
-      beam.position.set(0, 0.064, 0);
+      beam.position.set(0, beamY, 0);
       grp.add(beam);
-      return { grp, beamMat, baseColor: new THREE.Color(hex) };
+
+      return { grp, ledMat, beamMat, podMat };
     };
 
-    const gate1 = buildGate(0x00d4aa);
-    const gate2 = buildGate(0xff6b35);
+    const gate1 = buildOpenArchGate();
+    const gate2 = buildOpenArchGate();
     rampLocal.add(gate1.grp);
     rampLocal.add(gate2.grp);
 
-    // Toon-shaded Toy Car with rotating wheels & optional interrupt card strip
+    // Toon-shaded Toy Car with rotating wheels & optional 0.10 m interrupt card strip
     const carGroup = new THREE.Group();
     const carLen = 0.125;
     const carW = 0.068;
@@ -383,15 +585,32 @@ export default function RampBench3D({
       new THREE.MeshToonMaterial({ color: 0xf5f5f5, gradientMap })
     );
     cardMesh.position.set(-0.5, 0.022, 0);
-    addOutlineEdges(cardMesh, 0x00d4aa, 0.8);
+    addOutlineEdges(cardMesh, 0x00d4aa, 0.85);
     cardGroup.add(cardMesh);
     cardGroup.position.set(0, wheelR + 0.036, 0);
     carGroup.add(cardGroup);
     rampLocal.add(carGroup);
 
+    // 3D anchor nodes for crisp projected AO3 spatial labels
+    const anchorStart = new THREE.Object3D();
+    const anchorFinish = new THREE.Object3D();
+    const anchorS = new THREE.Object3D();
+    const anchorEye = new THREE.Object3D();
+    const anchorCard = new THREE.Object3D();
+    rampLocal.add(anchorStart, anchorFinish, anchorS, anchorEye);
+    carGroup.add(anchorCard);
+
+    const anchorH = new THREE.Object3D();
+    const anchorSetSquare = new THREE.Object3D();
+    verticalRulerGroup.add(anchorH, anchorSetSquare);
+
     const rt = {
-      targetCamPos: new THREE.Vector3(...CAMERA_PRESETS[1].position),
-      targetLookAt: new THREE.Vector3(...CAMERA_PRESETS[1].target),
+      presetId: 'bench',
+      width: initW,
+      height: initH,
+      aspect: initAspect,
+      targetCamPos: initialFit.position.clone(),
+      targetLookAt: initialFit.target.clone(),
       isLerping: false,
     };
     runtimeRef.current = rt;
@@ -400,14 +619,30 @@ export default function RampBench3D({
       for (const entry of entries) {
         const w = Math.max(240, Math.floor(entry.contentRect.width));
         const h = Math.max(220, Math.floor(entry.contentRect.height));
-        camera.aspect = w / h;
+        const aspect = w / h;
+        rt.width = w;
+        rt.height = h;
+        rt.aspect = aspect;
+        camera.aspect = aspect;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
+
+        const preset = CAMERA_PRESETS.find((p) => p.id === rt.presetId) || CAMERA_PRESETS[1];
+        const fitted = computeFittedCamera(preset, aspect, propsRef.current.rampHeightM);
+        rt.targetCamPos.copy(fitted.position);
+        rt.targetLookAt.copy(fitted.target);
+        if (!rt.isLerping) {
+          camera.position.copy(fitted.position);
+          currentLookAt.copy(fitted.target);
+          camera.lookAt(currentLookAt);
+        }
       }
     });
     resizeObserver.observe(container);
 
-    const brokenColor = new THREE.Color(0xfbbf24);
+    const clearBeamColor = new THREE.Color(0x00d4aa);
+    const interruptedBeamColor = new THREE.Color(0xff6b35);
+    const tmpWorldPos = new THREE.Vector3();
     let rafId = 0;
 
     const animate = () => {
@@ -416,15 +651,23 @@ export default function RampBench3D({
       const live = motionRef ? motionRef.current : p.currentMotion;
       const travelM = live?.s ?? 0;
 
-      const angleDeg = computeRampAngleDeg(p.rampHeightM, p.rampLengthM);
-      const angleRad = (angleDeg * Math.PI) / 180;
+      const curAngleDeg = computeRampAngleDeg(p.rampHeightM, p.rampLengthM);
+      const angleRad = (curAngleDeg * Math.PI) / 180;
       rampPivot.rotation.z = -angleRad;
+
+      // Update vertical ruler & 90 degree set-square position just left of raised ramp end
+      const topWorldX = PIVOT_X - RAMP_LENGTH_M * Math.cos(angleRad);
+      const topWorldY = BENCH_Y + RAMP_THICKNESS + RAMP_LENGTH_M * Math.sin(angleRad);
+      verticalRulerGroup.position.set(topWorldX - 0.11, BENCH_Y, 0.02);
+      heightPointer.position.set(0.062, topWorldY, 0);
+      anchorH.position.set(-0.02, Math.max(0.15, topWorldY + 0.03), 0.02);
+      anchorSetSquare.position.set(0.04, 0.018, 0.05);
 
       // Stack wooden elevation blocks cleanly under raised ramp end
       const supportDist = RAMP_LENGTH_M - 0.1;
       const supportWorldX = PIVOT_X - supportDist * Math.cos(angleRad);
       const visibleBlocks = Math.min(blockPool.length, Math.max(1, Math.round(p.rampHeightM / 0.05)));
-      const supportTotalH = Math.max(0.04, supportDist * Math.sin(angleRad) - RAMP_THICKNESS);
+      const supportTotalH = Math.max(0.04, supportDist * Math.sin(angleRad));
       const perBlockScale = supportTotalH / (visibleBlocks * blockUnitH);
       for (let i = 0; i < blockPool.length; i += 1) {
         const blk = blockPool[i];
@@ -446,14 +689,20 @@ export default function RampBench3D({
       startStrip.position.x = startM;
       finishStrip.position.x = finishM;
 
+      const spanLen = Math.max(0.05, finishM - startM);
+      sSpanRail.scale.x = spanLen;
+      sSpanRail.position.x = (startM + finishM) / 2;
+
       const isLG = p.timingMode === 'light_gates';
       gate1.grp.visible = isLG;
       gate2.grp.visible = isLG;
+      sightlineMesh.visible = !isLG;
 
       const carFrontM = Math.min(RAMP_LENGTH_M - 0.03, startM + travelM);
       carGroup.position.set(carFrontM, 0, 0);
       cardGroup.visible = isLG;
       cardGroup.scale.x = p.cardLengthM;
+      anchorCard.position.set(-p.cardLengthM * 0.5, wheelR + 0.105, 0);
 
       const wheelRot = travelM / wheelR;
       for (const wh of wheels) {
@@ -465,9 +714,25 @@ export default function RampBench3D({
         gate2.grp.position.x = finishM;
         const g1Broken = carFrontM >= startM && carFrontM - p.cardLengthM <= startM;
         const g2Broken = carFrontM >= finishM && carFrontM - p.cardLengthM <= finishM;
-        gate1.beamMat.color.copy(g1Broken ? brokenColor : gate1.baseColor);
-        gate2.beamMat.color.copy(g2Broken ? brokenColor : gate2.baseColor);
+
+        const updateGateBeam = (gate, broken) => {
+          const activeColor = broken ? interruptedBeamColor : clearBeamColor;
+          gate.beamMat.color.copy(activeColor);
+          gate.ledMat.color.copy(activeColor);
+          gate.podMat.color.copy(activeColor);
+          gate.beamMat.opacity = broken ? 1.0 : 0.88;
+        };
+        updateGateBeam(gate1, g1Broken);
+        updateGateBeam(gate2, g2Broken);
       }
+
+      // Position AO3 3D label anchors
+      const badgeLiftY = isLG ? 0.195 : 0.115;
+      anchorStart.position.set(startM, badgeLiftY, 0);
+      anchorFinish.position.set(finishM, badgeLiftY, 0);
+      anchorS.position.set((startM + finishM) / 2, -0.025, RAMP_WIDTH / 2 + 0.095);
+      sightlineMesh.position.set(finishM, badgeLiftY + 0.055, 0);
+      anchorEye.position.set(finishM, badgeLiftY + 0.13, 0);
 
       if (rt.isLerping) {
         camera.position.lerp(rt.targetCamPos, 0.14);
@@ -484,7 +749,67 @@ export default function RampBench3D({
         }
       }
 
+      scene.updateMatrixWorld();
       renderer.render(scene, camera);
+
+      // Project crisp AO3 spatial labels onto overlay DOM nodes (0 React re-renders)
+      const w = rt.width;
+      const h = rt.height;
+      const safeBounds = {
+        minX: 62,
+        maxX: Math.max(68, w - 62),
+        minY: 58,
+        maxY: Math.max(66, h - 34),
+      };
+
+      anchorH.getWorldPosition(tmpWorldPos);
+      projectToOverlay(tmpWorldPos, camera, w, h, labelHRef.current, {
+        ...safeBounds,
+        minX: 68,
+      });
+
+      anchorSetSquare.getWorldPosition(tmpWorldPos);
+      projectToOverlay(tmpWorldPos, camera, w, h, labelSetSquareRef.current, {
+        ...safeBounds,
+        minX: 64,
+        maxY: Math.max(66, h - 32),
+      });
+
+      anchorStart.getWorldPosition(tmpWorldPos);
+      projectToOverlay(tmpWorldPos, camera, w, h, labelStartRef.current, safeBounds);
+
+      anchorFinish.getWorldPosition(tmpWorldPos);
+      projectToOverlay(tmpWorldPos, camera, w, h, labelFinishRef.current, safeBounds);
+
+      anchorS.getWorldPosition(tmpWorldPos);
+      projectToOverlay(tmpWorldPos, camera, w, h, labelSRef.current, safeBounds);
+
+      anchorEye.getWorldPosition(tmpWorldPos);
+      projectToOverlay(
+        tmpWorldPos,
+        camera,
+        w,
+        h,
+        labelEyeRef.current,
+        {
+          ...safeBounds,
+          minX: 84,
+          maxX: Math.max(90, w - 84),
+          minY: 72,
+        },
+        !isLG
+      );
+
+      anchorCard.getWorldPosition(tmpWorldPos);
+      projectToOverlay(
+        tmpWorldPos,
+        camera,
+        w,
+        h,
+        labelCardRef.current,
+        safeBounds,
+        isLG
+      );
     };
 
     rafId = requestAnimationFrame(animate);
@@ -496,6 +821,7 @@ export default function RampBench3D({
       disposeSceneResources(scene);
       gradientMap.dispose();
       rulerTex?.dispose();
+      verticalRulerTex?.dispose();
       renderer.dispose();
       runtimeRef.current = null;
     };
@@ -503,8 +829,12 @@ export default function RampBench3D({
 
   if (webglError) {
     return (
-      <div className="w-full min-h-[340px] bg-[#0D0D0D] border border-[#FF6B35]/45 rounded-lg p-6 flex flex-col items-center justify-center text-center gap-4">
-        <AlertTriangle className="w-8 h-8 text-[#FF6B35]" aria-hidden="true" />
+      <div className="w-full h-full min-h-[280px] bg-[#0D0D0D] border border-[#FF6B35]/45 rounded-lg p-6 flex flex-col items-center justify-center text-center gap-4">
+        <AlertTriangle
+          className="w-8 h-8 text-[#FF6B35]"
+          style={{ width: 32, height: 32 }}
+          aria-hidden="true"
+        />
         <div className="space-y-1.5 max-w-md">
           <h3 className="font-studio-display text-base font-semibold text-[#FFFFFF]">
             WebGL2 Fallback Active
@@ -524,18 +854,83 @@ export default function RampBench3D({
     );
   }
 
+  const isLightGates = timingMode === 'light_gates';
+
   return (
-    <div className="relative w-full bg-[#07090D] border border-[#1F1F1F] rounded-lg overflow-hidden">
+    <div className="relative w-full h-full min-h-[280px] bg-[#07090D] border border-[#1F1F1F] rounded-lg overflow-hidden">
       <div
         ref={mountRef}
-        className="w-full h-[340px] sm:h-[385px]"
+        className="w-full h-full min-h-[280px]"
         role="img"
-        aria-label={`Procedural 3D ramp bench showing toy car at height ${rampHeightM.toFixed(2)} m over distance ${trackDistanceM.toFixed(2)} m`}
+        aria-label={`Procedural 3D ramp bench showing toy car at height ${rampHeightM.toFixed(2)} m over distance ${trackDistanceM.toFixed(2)} m with 90 degree set square, vertical metre ruler, and AO3 measurement labels`}
       />
+
+      {/* Projected 3D->2D AO3 Measurement Labels matching Variant A */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+        <div
+          ref={labelHRef}
+          className="absolute top-0 left-0 px-2 py-0.5 rounded bg-[#0D0D0D]/90 border border-[#00D4AA]/60 font-studio-mono text-[9.5px] text-[#00D4AA] whitespace-nowrap"
+          style={{ opacity: 0 }}
+        >
+          Height h = {rampHeightM.toFixed(2)} m
+        </div>
+
+        <div
+          ref={labelSetSquareRef}
+          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/90 border border-[#00D4AA]/45 font-studio-mono text-[9px] text-[#00D4AA] whitespace-nowrap"
+          style={{ opacity: 0 }}
+        >
+          90° Set Square
+        </div>
+
+        <div
+          ref={labelStartRef}
+          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/90 border border-[#00D4AA] font-studio-mono text-[9px] font-semibold text-[#00D4AA] whitespace-nowrap"
+          style={{ opacity: 0 }}
+        >
+          {isLightGates ? 'Gate 1 (Start)' : 'Start mark (fiducial)'}
+        </div>
+
+        <div
+          ref={labelFinishRef}
+          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/90 border border-[#FF6B35] font-studio-mono text-[9px] font-semibold text-[#FF6B35] whitespace-nowrap"
+          style={{ opacity: 0 }}
+        >
+          {isLightGates ? 'Gate 2 (Finish)' : 'Finish mark'}
+        </div>
+
+        <div
+          ref={labelSRef}
+          className="absolute top-0 left-0 px-2 py-0.5 rounded bg-[#050505]/92 border border-[#00D4AA]/55 font-studio-mono text-[9.5px] text-[#F5F5F5] whitespace-nowrap"
+          style={{ opacity: 0 }}
+        >
+          Distance s = {trackDistanceM.toFixed(2)} m
+        </div>
+
+        <div
+          ref={labelEyeRef}
+          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#A79BFF]/55 font-studio-mono text-[9px] text-[#C4B5FD] inline-flex items-center gap-1 whitespace-nowrap"
+          style={{ opacity: 0 }}
+        >
+          <Eye
+            className="text-[#A79BFF] shrink-0"
+            style={{ width: 11, height: 11 }}
+          />
+          <span>Read ruler at eye level</span>
+        </div>
+
+        <div
+          ref={labelCardRef}
+          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#F5F5F5]/95 border border-[#00D4AA] font-studio-mono text-[9px] font-semibold text-[#050505] whitespace-nowrap"
+          style={{ opacity: 0 }}
+        >
+          {cardLengthM.toFixed(2)} m card
+        </div>
+      </div>
 
       {/* 2 Clean Tablet Camera Preset Buttons */}
       <div
-        className="absolute top-3 left-3 flex flex-wrap items-center gap-2"
+        className="absolute top-2 left-2 flex flex-wrap items-center gap-1.5"
         role="group"
         aria-label="3D camera view presets"
       >
@@ -548,31 +943,52 @@ export default function RampBench3D({
               onClick={() => handleSelectCamera(preset.id)}
               aria-pressed={active}
               className={[
-                'min-h-[44px] px-3 py-1.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors',
+                'min-h-[44px] px-2.5 py-1 rounded-md border text-[11.5px] font-medium inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors',
                 active
                   ? 'bg-[#00D4AA]/20 text-[#00D4AA] border-[#00D4AA]/55'
                   : 'bg-[#0D0D0D]/85 text-[#D1D5DB] border-white/[0.12] hover:bg-[#141414]',
               ].join(' ')}
             >
-              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+              <Eye
+                className="shrink-0"
+                style={{ width: 14, height: 14 }}
+                aria-hidden="true"
+              />
               <span>{preset.label}</span>
             </button>
           );
         })}
       </div>
 
-      {/* Live 3D Readout Pill */}
-      <div className="absolute top-3 right-3 bg-[#0D0D0D]/90 border border-[#1F1F1F] rounded-md px-3 py-2 pointer-events-none">
-        <div className="font-studio-mono text-[9.5px] uppercase tracking-wider text-[#9CA3AF]">
-          VARIANT B: 3D TOON RAMP
+      {/* Live 3D Instrument Readout Box */}
+      <div
+        className={[
+          'absolute top-2 right-2 bg-[#0D0D0D]/92 border rounded-md px-2.5 py-1.5 pointer-events-none',
+          isLightGates ? 'border-[#00D4AA]/45' : 'border-[#1F1F1F]',
+        ].join(' ')}
+      >
+        <div className="font-studio-mono text-[9px] uppercase tracking-wider text-[#9CA3AF]">
+          {isLightGates ? 'LIGHT GATE DATA LOGGER' : 'HANDHELD STOPWATCH'}
         </div>
-        <div className="font-studio-mono tabular-nums text-xs font-semibold text-[#00D4AA]">
-          t = {(currentMotion?.t ?? 0).toFixed(timingMode === 'light_gates' ? 3 : 2)} s · v ={' '}
-          {(currentMotion?.v ?? 0).toFixed(2)} m/s
+        <div className="font-studio-mono tabular-nums text-xs font-semibold flex items-center gap-2.5">
+          <span className="text-[#00D4AA]">
+            t = {(currentMotion?.t ?? 0).toFixed(isLightGates ? 3 : 2)} s
+          </span>
+          <span className="text-[#F5F5F5]">
+            v = {(currentMotion?.v ?? 0).toFixed(2)} m/s
+          </span>
         </div>
-        <div className="font-studio-mono tabular-nums text-[10.5px] text-[#9CA3AF]">
-          h = {rampHeightM.toFixed(2)} m · s = {trackDistanceM.toFixed(2)} m
+        <div className="font-studio-mono tabular-nums text-[10px] text-[#9CA3AF]">
+          s = {(currentMotion?.s ?? 0).toFixed(2)} m · card {cardLengthM.toFixed(2)} m
         </div>
+      </div>
+
+      {/* Bottom AO3 Legend Strip matching Variant A */}
+      <div className="absolute inset-x-0 bottom-0 px-2.5 py-1 bg-[#0D0F13]/90 border-t border-[#1F1F1F] flex items-center justify-between gap-2 pointer-events-none font-studio-mono text-[9.5px] text-[#9CA3AF]">
+        <span className="truncate">VARIANT B: 3D TOON RAMP · 90° SET SQUARE TO BENCH</span>
+        <span className="shrink-0">
+          SLOPE {angleDeg.toFixed(1)}° · RUNWAY {rampLengthM.toFixed(2)} m
+        </span>
       </div>
     </div>
   );
