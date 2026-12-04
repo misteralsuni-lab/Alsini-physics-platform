@@ -20,8 +20,8 @@ import {
   Lock,
   AlertTriangle,
   Bot,
-  ChevronDown,
-  ChevronUp,
+  ClipboardCheck,
+  X,
 } from 'lucide-react';
 import RampBench2D from './RampBench2D';
 import RampLabGraphs from './RampLabGraphs';
@@ -39,6 +39,7 @@ import {
   sampleInstantMotion,
   simulateTrialTiming,
   computeTrialRowStats,
+  buildGraphPlotModel,
   buildVmrTutorContext,
 } from '../../lib/rampLabPhysics';
 
@@ -56,15 +57,21 @@ function createInitialRows(ivMode) {
   }));
 }
 
-function detectPrefersReducedMotion() {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function createZeroMotion(totalTimeS = 1) {
+  return {
+    t: 0,
+    s: 0,
+    v: 0,
+    progress: 0,
+    totalTimeS,
+    isFinished: false,
+  };
 }
 
 function ThreeFallback() {
   return (
     <div
-      className="w-full h-[340px] sm:h-[385px] bg-[#07090D] border border-[#1F1F1F] rounded-lg flex flex-col items-center justify-center gap-3 p-6"
+      className="w-full h-full min-h-[300px] bg-[#07090D] border border-[#1F1F1F] rounded-lg flex flex-col items-center justify-center gap-3 p-6"
       role="status"
       aria-label="Loading Variant B 3D procedural ramp"
     >
@@ -80,9 +87,9 @@ function ThreeFallback() {
 
 /**
  * Admin-gated Spec 1.5 Ramp & Motion Lab Prototype (/dev/ramp-lab).
- * Compares Variant A (2D SVG Bench) and Variant B (3D Procedural Three.js Ramp)
- * for tablet classroom QA with live d-t/v-t graphs, Edexcel multi-trial table,
- * anomaly circling, constant-ratio check, and VMR AI Tutor debrief.
+ * Full-width single-frame cockpit at 100% zoom with imperative requestAnimationFrame
+ * physics playback (1x / 0.5x), exam-authentic graph anomaly circling synced with
+ * the Edexcel Results Table, and a side-by-side collapsible AI Tutor / VMR dock.
  */
 export default function RampLabPrototype({ session = null }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -94,38 +101,32 @@ export default function RampLabPrototype({ session = null }) {
   const [trackDistanceM, setTrackDistanceM] = useState(0.8);
   const [timingMode, setTimingMode] = useState('stopwatch'); // 'stopwatch' | 'light_gates'
   const [injectAnomalyNext, setInjectAnomalyNext] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1); // 1 | 0.5
   const [activeGraph, setActiveGraph] = useState('d-t'); // 'd-t' | 'v-t'
 
   const [rows, setRows] = useState(() => createInitialRows('height'));
   const [confirmClear, setConfirmClear] = useState(false);
-  const [isTutorOpen, setIsTutorOpen] = useState(false);
+
+  // Bidirectional Graph <-> Table highlighted row
+  const [highlightedIvValue, setHighlightedIvValue] = useState(0.2);
+  const [graphFeedback, setGraphFeedback] = useState(null);
+
+  // Collapsible right split-pane dock (closed by default for 100% lab width)
+  const [isDockOpen, setIsDockOpen] = useState(false);
+  const [dockTab, setDockTab] = useState('tutor'); // 'tutor' | 'vmr'
   const [tutorPrompt, setTutorPrompt] = useState(null);
 
   const [isRunning, setIsRunning] = useState(false);
-  const [currentMotion, setCurrentMotion] = useState({
-    t: 0,
-    s: 0,
-    v: 0,
-    progress: 0,
-    totalTimeS: 1,
-    isFinished: false,
-  });
+  const [currentMotion, setCurrentMotion] = useState(() => createZeroMotion(1.33));
   const [statusNote, setStatusNote] = useState(
-    'Select a preset value, then tap Release Car (Record Trial) to collect three repeat timings.'
+    'Pick a preset and tap Release Car to record three repeat timings.'
   );
 
-  const [reducedMotion, setReducedMotion] = useState(detectPrefersReducedMotion);
+  // Imperative refs so mid-run React re-renders never cancel or reset animation
   const motionRef = useRef(currentMotion);
   const rafRef = useRef(0);
+  const startTimeRef = useRef(null);
   const seedCounterRef = useRef(1);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onChange = (ev) => setReducedMotion(ev.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
 
   const acceleration = useMemo(
     () => computeAcceleration(rampHeightM, RAMP_LENGTH_M),
@@ -150,22 +151,24 @@ export default function RampLabPrototype({ session = null }) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
     }
+    startTimeRef.current = null;
     setIsRunning(false);
   }, []);
 
   const resetRun = useCallback(() => {
     stopAnimation();
-    const zeroMotion = {
-      t: 0,
-      s: 0,
-      v: 0,
-      progress: 0,
-      totalTimeS: idealRun.totalTimeS,
-      isFinished: false,
-    };
+    const zeroMotion = createZeroMotion(idealRun.totalTimeS);
     motionRef.current = zeroMotion;
     setCurrentMotion(zeroMotion);
   }, [stopAnimation, idealRun.totalTimeS]);
+
+  const handleOpenDock = useCallback((tab) => {
+    setIsDockOpen((prev) => {
+      if (prev && dockTab === tab) return false;
+      return true;
+    });
+    setDockTab(tab);
+  }, [dockTab]);
 
   const handleSwitchVariant = useCallback(
     (next) => {
@@ -183,20 +186,18 @@ export default function RampLabPrototype({ session = null }) {
       setIvMode(nextMode);
       setRows(createInitialRows(nextMode));
       setConfirmClear(false);
-      if (nextMode === 'height') {
-        setRampHeightM(0.2);
-        setTrackDistanceM(0.8);
-      } else {
-        setRampHeightM(0.2);
-        setTrackDistanceM(0.8);
-      }
-      const zero = { t: 0, s: 0, v: 0, progress: 0, totalTimeS: 1, isFinished: false };
+      setGraphFeedback(null);
+      setRampHeightM(0.2);
+      setTrackDistanceM(0.8);
+      setHighlightedIvValue(nextMode === 'distance' ? 0.8 : 0.2);
+      const nextIdeal = computeIdealRun(0.8, computeAcceleration(0.2, RAMP_LENGTH_M));
+      const zero = createZeroMotion(nextIdeal.totalTimeS);
       motionRef.current = zero;
       setCurrentMotion(zero);
       setStatusNote(
         nextMode === 'height'
-          ? 'IV set to Ramp height h (5 values). Distance s is locked at 0.80 m.'
-          : 'IV set to Track distance s (5 values). Ramp height h is locked at 0.20 m.'
+          ? 'IV set to Ramp height h (5 presets). Distance s locked at 0.80 m.'
+          : 'IV set to Track distance s (5 presets). Ramp height h locked at 0.20 m.'
       );
     },
     [ivMode, stopAnimation]
@@ -205,16 +206,20 @@ export default function RampLabPrototype({ session = null }) {
   const handleSelectIvValue = useCallback(
     (val) => {
       stopAnimation();
+      const nextH = ivMode === 'distance' ? rampHeightM : val;
+      const nextS = ivMode === 'distance' ? val : trackDistanceM;
       if (ivMode === 'distance') {
         setTrackDistanceM(val);
       } else {
         setRampHeightM(val);
       }
-      const zero = { t: 0, s: 0, v: 0, progress: 0, totalTimeS: 1, isFinished: false };
+      setHighlightedIvValue(val);
+      const nextIdeal = computeIdealRun(nextS, computeAcceleration(nextH, RAMP_LENGTH_M));
+      const zero = createZeroMotion(nextIdeal.totalTimeS);
       motionRef.current = zero;
       setCurrentMotion(zero);
     },
-    [ivMode, stopAnimation]
+    [ivMode, rampHeightM, trackDistanceM, stopAnimation]
   );
 
   const handleSwitchTimingMode = useCallback(
@@ -224,16 +229,17 @@ export default function RampLabPrototype({ session = null }) {
       setTimingMode(nextTiming);
       setRows(createInitialRows(ivMode));
       setInjectAnomalyNext(false);
-      const zero = { t: 0, s: 0, v: 0, progress: 0, totalTimeS: 1, isFinished: false };
+      setGraphFeedback(null);
+      const zero = createZeroMotion(idealRun.totalTimeS);
       motionRef.current = zero;
       setCurrentMotion(zero);
       setStatusNote(
         nextTiming === 'light_gates'
-          ? 'Light gates active with 0.10 m card strip. Table cleared for electronic precision.'
-          : 'Handheld stopwatch active. Table cleared to compare manual timing scatter.'
+          ? 'Light gates remove reaction-time error. Table reset for 3 d.p. timings.'
+          : 'Handheld stopwatch active (2 d.p.). Table reset for manual timings.'
       );
     },
-    [timingMode, ivMode, stopAnimation]
+    [timingMode, ivMode, idealRun.totalTimeS, stopAnimation]
   );
 
   const logTrialIntoActiveRow = useCallback(
@@ -246,63 +252,87 @@ export default function RampLabPrototype({ session = null }) {
         injectAnomaly: mode === 'stopwatch' && shouldInjectAnomaly,
       });
 
-      let recordedIndex = 0;
+      let recordedIndex = 1;
       setRows((prev) =>
         prev.map((row) => {
           if (Math.abs(row.ivValue - ivVal) > 1e-4) return row;
           if (row.trials.length >= 3) {
-            // Overwrite oldest slot cleanly after 3 repeats so users can re-run any row
             recordedIndex = 3;
             const trimmed = [...row.trials.slice(0, 2), result];
-            return { ...row, trials: trimmed };
+            const cleanedExcluded = row.excludedIndices.filter((i) => i !== 2);
+            return { ...row, trials: trimmed, excludedIndices: cleanedExcluded };
           }
           recordedIndex = row.trials.length + 1;
           return { ...row, trials: [...row.trials, result] };
         })
       );
 
+      setHighlightedIvValue(ivVal);
+
       if (shouldInjectAnomaly && mode === 'stopwatch') {
         setInjectAnomalyNext(false);
       }
 
       const dp = result.decimals;
-      setStatusNote(
-        result.causeTag
-          ? `Logged trial t${recordedIndex} = ${result.timeS.toFixed(dp)} s (${result.causeTag}). Tap the cell in the table to circle and omit this anomaly.`
-          : `Logged trial t${recordedIndex} = ${result.timeS.toFixed(dp)} s at ${ivMode === 'distance' ? `s = ${ivVal.toFixed(2)} m` : `h = ${ivVal.toFixed(2)} m`}.`
-      );
+      const ivTag =
+        ivMode === 'distance' ? `s = ${ivVal.toFixed(2)} m` : `h = ${ivVal.toFixed(2)} m`;
+      if (result.causeTag) {
+        const msg = `Recorded outlier t${recordedIndex} = ${result.timeS.toFixed(dp)} s (${result.causeTag}) at ${ivTag}. Tap the off-line x on the graph to circle it.`;
+        setStatusNote(msg);
+        setGraphFeedback(
+          `Off-line reading plotted (t${recordedIndex} = ${result.timeS.toFixed(dp)} s) - Tap x on graph to circle and omit`
+        );
+      } else {
+        setStatusNote(`Logged t${recordedIndex} = ${result.timeS.toFixed(dp)} s at ${ivTag}.`);
+        setGraphFeedback(null);
+      }
     },
     [ivMode]
   );
 
-  const handleReleaseAndRecord = useCallback(() => {
+  /**
+   * Imperative requestAnimationFrame physics run loop.
+   * Never skips or teleports on prefers-reduced-motion; captures startTimeRef
+   * strictly inside the first rAF callback and records the trial ONLY when
+   * elapsedS >= idealRun.totalTimeS.
+   */
+  const handleReleaseCar = useCallback(() => {
     stopAnimation();
     const runDist = trackDistanceM;
     const runAcc = acceleration;
     const runIdeal = idealRun;
     const targetIv = activeIvValue;
     const mode = timingMode;
-    const injectNow = injectAnomalyNext;
+    const injectNow = mode === 'stopwatch' && injectAnomalyNext;
+    const runRate = playbackRate;
 
-    if (reducedMotion) {
-      const endMotion = sampleInstantMotion(runDist, runAcc, runIdeal.totalTimeS);
-      motionRef.current = endMotion;
-      setCurrentMotion(endMotion);
-      logTrialIntoActiveRow(targetIv, runIdeal.totalTimeS, mode, injectNow);
-      return;
-    }
-
+    const zero = createZeroMotion(runIdeal.totalTimeS);
+    motionRef.current = zero;
+    setCurrentMotion(zero);
+    setHighlightedIvValue(targetIv);
     setIsRunning(true);
-    const startMs = performance.now();
+    setStatusNote(
+      runRate < 1
+        ? `Running at ${runRate}x slow motion (real-time physics coordinates preserved)...`
+        : 'Car released from rest at fiducial mark...'
+    );
 
-    const step = (now) => {
-      const elapsedS = (now - startMs) / 1000;
-      const sample = sampleInstantMotion(runDist, runAcc, elapsedS);
+    startTimeRef.current = null;
+
+    const step = (frameTime) => {
+      if (startTimeRef.current === null) {
+        startTimeRef.current = frameTime;
+      }
+      const elapsedS = ((frameTime - startTimeRef.current) / 1000) * runRate;
+      const t = Math.min(elapsedS, runIdeal.totalTimeS);
+      const sample = sampleInstantMotion(runDist, runAcc, t);
+
       motionRef.current = sample;
       setCurrentMotion(sample);
 
-      if (sample.isFinished) {
+      if (elapsedS >= runIdeal.totalTimeS) {
         rafRef.current = 0;
+        startTimeRef.current = null;
         setIsRunning(false);
         logTrialIntoActiveRow(targetIv, runIdeal.totalTimeS, mode, injectNow);
         return;
@@ -320,28 +350,66 @@ export default function RampLabPrototype({ session = null }) {
     activeIvValue,
     timingMode,
     injectAnomalyNext,
-    reducedMotion,
+    playbackRate,
     logTrialIntoActiveRow,
   ]);
 
   useEffect(() => {
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
     };
   }, []);
 
-  const handleToggleExcludeCell = useCallback((ivValue, trialIdx) => {
-    setRows((prev) =>
-      prev.map((row) => {
-        if (Math.abs(row.ivValue - ivValue) > 1e-4) return row;
-        const exists = row.excludedIndices.includes(trialIdx);
-        const nextExcluded = exists
-          ? row.excludedIndices.filter((i) => i !== trialIdx)
-          : [...row.excludedIndices, trialIdx];
-        return { ...row, excludedIndices: nextExcluded };
-      })
-    );
-  }, []);
+  const handleToggleExcludeCell = useCallback(
+    (ivValue, trialIdx, source = 'table') => {
+      const targetRow = rows.find((r) => Math.abs(r.ivValue - ivValue) < 1e-4);
+      if (!targetRow) return;
+      const trial = targetRow.trials[trialIdx];
+      if (!trial) return;
+
+      const wasExcluded = targetRow.excludedIndices.includes(trialIdx);
+      const nextExcluded = wasExcluded
+        ? targetRow.excludedIndices.filter((i) => i !== trialIdx)
+        : [...targetRow.excludedIndices, trialIdx];
+
+      const rowDist = ivMode === 'distance' ? targetRow.ivValue : trackDistanceM;
+      const nextStats = computeTrialRowStats(
+        targetRow.trials,
+        nextExcluded,
+        rowDist,
+        timingMode,
+        DEFAULT_CARD_LENGTH_M
+      );
+      const dp = timingMode === 'light_gates' ? 3 : 2;
+      const trialLabel = `t${trialIdx + 1}`;
+      const meanText =
+        nextStats.meanTimeS !== null ? `${nextStats.meanTimeS.toFixed(dp)} s` : 'none';
+
+      setRows((prev) =>
+        prev.map((row) =>
+          Math.abs(row.ivValue - ivValue) < 1e-4
+            ? { ...row, excludedIndices: nextExcluded }
+            : row
+        )
+      );
+      setHighlightedIvValue(ivValue);
+
+      if (!wasExcluded) {
+        const prefix = source === 'graph' ? 'Circled anomaly on graph' : 'Circled anomaly';
+        const pill = `${prefix} (${trialLabel} = ${trial.timeS.toFixed(dp)} s) - Mean updated to ${meanText} - Tap again to restore`;
+        setGraphFeedback(pill);
+        setStatusNote(pill);
+      } else {
+        const pill = `Restored ${trialLabel} = ${trial.timeS.toFixed(dp)} s - Mean updated to ${meanText}`;
+        setGraphFeedback(pill);
+        setStatusNote(pill);
+      }
+    },
+    [rows, ivMode, trackDistanceM, timingMode]
+  );
 
   const rowStatsList = useMemo(
     () =>
@@ -357,6 +425,21 @@ export default function RampLabPrototype({ session = null }) {
         return { row, rowDist, stats };
       }),
     [rows, ivMode, trackDistanceM, timingMode]
+  );
+
+  const plotModel = useMemo(
+    () =>
+      buildGraphPlotModel({
+        rows,
+        ivMode,
+        activeIvValue,
+        trackDistanceM,
+        timingMode,
+        cardLengthM: DEFAULT_CARD_LENGTH_M,
+        idealRun,
+        acceleration,
+      }),
+    [rows, ivMode, activeIvValue, trackDistanceM, timingMode, idealRun, acceleration]
   );
 
   const vmrContext = useMemo(
@@ -375,44 +458,41 @@ export default function RampLabPrototype({ session = null }) {
   );
 
   const handleOpenTutorDebrief = useCallback(() => {
-    setIsTutorOpen(true);
+    setDockTab('tutor');
+    setIsDockOpen(true);
     setTutorPrompt(vmrContext.suggestedPrompt);
   }, [vmrContext.suggestedPrompt]);
 
   const decimals = timingMode === 'light_gates' ? 3 : 2;
   const hasAnyTrial = rows.some((r) => r.trials.length > 0);
   const completedRatioRows = rowStatsList.filter((item) => item.stats.sOverT2 !== null);
+  const isLightGates = timingMode === 'light_gates';
 
   return (
-    <div className="min-h-dvh bg-[#050505] text-[#F5F5F5] pb-12">
-      {/* Top Bar */}
+    <div className="min-h-dvh bg-[#050505] text-[#F5F5F5] flex flex-col font-studio-sans">
+      {/* Compact Top Bar (<= 52px on lg+, non-overlapping, >= 44px touch targets) */}
       <header className="sticky top-0 z-30 bg-[#050505]/95 border-b border-[#1F1F1F] backdrop-blur-md">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
+        <div className="w-full max-w-[1480px] mx-auto px-3 lg:px-4 py-1 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
             <Link
               to="/dashboard"
-              className="min-h-[44px] px-3 rounded-md bg-[#0D0D0D] border border-[#1F1F1F] hover:border-[#00D4AA]/45 text-[#D1D5DB] hover:text-[#FFFFFF] text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+              className="min-h-[44px] px-2.5 rounded-md bg-[#0D0D0D] border border-[#1F1F1F] hover:border-[#00D4AA]/45 text-[#D1D5DB] hover:text-[#FFFFFF] text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
             >
-              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-              <span>Back to Studio</span>
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Studio</span>
             </Link>
 
-            <div>
-              <h1 className="font-studio-display text-base sm:text-lg font-semibold text-[#FFFFFF] text-balance">
-                Spec 1.5 Ramp &amp; Motion Lab
-              </h1>
-              <p className="font-studio-mono text-[11px] text-[#9CA3AF]">
-                Admin Tablet QA Prototype · /dev/ramp-lab
-              </p>
-            </div>
+            <h1 className="font-studio-display text-sm font-semibold text-[#FFFFFF] whitespace-nowrap">
+              Spec 1.5 Ramp Lab
+            </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {/* Variant Switcher */}
             <div
               role="tablist"
               aria-label="Bench visual variant"
-              className="flex items-center bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg p-1 gap-1"
+              className="flex items-center bg-[#0D0D0D] border border-[#1F1F1F] rounded-md p-0.5 gap-0.5"
             >
               <button
                 type="button"
@@ -421,14 +501,13 @@ export default function RampLabPrototype({ session = null }) {
                 aria-selected={variant === 'a'}
                 onClick={() => handleSwitchVariant('a')}
                 className={[
-                  'ramp-lab-tab min-h-[44px] px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors',
+                  'ramp-lab-tab min-h-[44px] px-2.5 rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors',
                   variant === 'a' ? 'bg-[#141414] text-[#FFFFFF]' : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
                 ].join(' ')}
               >
-                <Layers className="w-4 h-4 text-[#00D4AA]" aria-hidden="true" />
-                <span>Variant A: 2D SVG Bench</span>
+                <Layers className="w-3.5 h-3.5 text-[#00D4AA]" aria-hidden="true" />
+                <span>2D SVG</span>
               </button>
-
               <button
                 type="button"
                 id="variant-tab-b"
@@ -436,12 +515,12 @@ export default function RampLabPrototype({ session = null }) {
                 aria-selected={variant === 'b'}
                 onClick={() => handleSwitchVariant('b')}
                 className={[
-                  'ramp-lab-tab min-h-[44px] px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors',
+                  'ramp-lab-tab min-h-[44px] px-2.5 rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors',
                   variant === 'b' ? 'bg-[#141414] text-[#FFFFFF]' : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
                 ].join(' ')}
               >
-                <Box className="w-4 h-4 text-[#6C5CE7]" aria-hidden="true" />
-                <span>Variant B: 3D Procedural Ramp</span>
+                <Box className="w-3.5 h-3.5 text-[#6C5CE7]" aria-hidden="true" />
+                <span>3D Ramp</span>
               </button>
             </div>
 
@@ -449,27 +528,27 @@ export default function RampLabPrototype({ session = null }) {
             <div
               role="group"
               aria-label="Independent variable selector"
-              className="flex items-center bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg p-1 gap-1"
+              className="flex items-center bg-[#0D0D0D] border border-[#1F1F1F] rounded-md p-0.5 gap-0.5"
             >
               <button
                 type="button"
                 aria-pressed={ivMode === 'height'}
                 onClick={() => handleSwitchIvMode('height')}
                 className={[
-                  'min-h-[44px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors',
+                  'min-h-[44px] px-2.5 rounded text-xs font-medium transition-colors',
                   ivMode === 'height'
                     ? 'bg-[#00D4AA]/15 text-[#00D4AA] border border-[#00D4AA]/40'
                     : 'text-[#9CA3AF] hover:text-[#F5F5F5] border border-transparent',
                 ].join(' ')}
               >
-                Vary Ramp Height h
+                Vary Height h
               </button>
               <button
                 type="button"
                 aria-pressed={ivMode === 'distance'}
                 onClick={() => handleSwitchIvMode('distance')}
                 className={[
-                  'min-h-[44px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors',
+                  'min-h-[44px] px-2.5 rounded text-xs font-medium transition-colors',
                   ivMode === 'distance'
                     ? 'bg-[#00D4AA]/15 text-[#00D4AA] border border-[#00D4AA]/40'
                     : 'text-[#9CA3AF] hover:text-[#F5F5F5] border border-transparent',
@@ -478,30 +557,63 @@ export default function RampLabPrototype({ session = null }) {
                 Vary Distance s
               </button>
             </div>
+
+            {/* Right Split-Pane Dock Launchers */}
+            <button
+              type="button"
+              onClick={() => handleOpenDock('vmr')}
+              aria-expanded={isDockOpen && dockTab === 'vmr'}
+              aria-controls="ramp-lab-side-dock"
+              className={[
+                'min-h-[44px] px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors',
+                isDockOpen && dockTab === 'vmr'
+                  ? 'bg-[#FF6B35]/15 border-[#FF6B35]/50 text-[#FF6B35]'
+                  : 'bg-[#0D0D0D] border-[#1F1F1F] hover:border-[#00D4AA]/45 text-[#E5E7EB]',
+              ].join(' ')}
+            >
+              <ClipboardCheck className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
+              <span>VMR &amp; Checks</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleOpenDock('tutor')}
+              aria-expanded={isDockOpen && dockTab === 'tutor'}
+              aria-controls="ramp-lab-side-dock"
+              className={[
+                'min-h-[44px] px-3 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors',
+                isDockOpen && dockTab === 'tutor'
+                  ? 'bg-[#00D4AA]/20 border-[#00D4AA]/55 text-[#00D4AA]'
+                  : 'bg-[#0D0D0D] border-[#00D4AA]/35 hover:bg-[#00D4AA]/12 text-[#00D4AA]',
+              ].join(' ')}
+            >
+              <Bot className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>AI Tutor</span>
+              {vmrContext.flaggedAnomalies.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-[#FF6B35]/20 text-[#FF6B35] font-studio-mono text-[10px]">
+                  {vmrContext.flaggedAnomalies.length}
+                </span>
+              )}
+            </button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-[1360px] mx-auto px-4 sm:px-6 pt-5 space-y-5">
-        {/* Apparatus & Controls Bar */}
-        <section
-          aria-label="Apparatus and experimental controls"
-          className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg p-4 space-y-4"
-        >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            {/* 5 Edexcel IV Presets */}
-            <div className="lg:col-span-5 space-y-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="font-studio-display text-xs uppercase tracking-wider font-semibold text-[#00D4AA]">
-                  Independent Variable (5 Preset Values)
+      {/* Full-Width Split Cockpit: Main Lab Workspace + Collapsible Right Split-Pane Dock */}
+      <div className="flex-1 w-full max-w-[1480px] mx-auto px-3 lg:px-4 py-2 flex flex-col lg:flex-row gap-3 items-stretch">
+        {/* Main Lab Workspace */}
+        <main className="flex-1 min-w-0 flex flex-col gap-2">
+          {/* Compact Control Ribbon (<= 52px on lg+) */}
+          <section
+            aria-label="Experiment controls and run actions"
+            className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg overflow-hidden"
+          >
+            <div className="px-2.5 py-1 flex flex-wrap items-center justify-between gap-1.5">
+              {/* 5 Inline IV Preset Pills */}
+              <div className="flex items-center gap-1" role="group" aria-label="Preset IV values">
+                <span className="font-studio-mono text-[11px] font-semibold text-[#00D4AA] pr-1">
+                  {ivMode === 'height' ? 'h:' : 's:'}
                 </span>
-                <span className="font-studio-mono text-xs text-[#9CA3AF]">
-                  {ivMode === 'height'
-                    ? `Active h = ${rampHeightM.toFixed(2)} m`
-                    : `Active s = ${trackDistanceM.toFixed(2)} m`}
-                </span>
-              </div>
-              <div className="grid grid-cols-5 gap-2" role="group" aria-label="Preset IV values">
                 {ivPresets.map((val) => {
                   const selected = Math.abs(activeIvValue - val) < 1e-4;
                   return (
@@ -511,97 +623,131 @@ export default function RampLabPrototype({ session = null }) {
                       aria-pressed={selected}
                       onClick={() => handleSelectIvValue(val)}
                       className={[
-                        'min-h-[44px] px-2 py-2 rounded-md border font-studio-mono tabular-nums text-xs font-semibold transition-colors',
+                        'min-h-[44px] px-2 rounded-md border font-studio-mono tabular-nums text-[11.5px] font-semibold transition-colors',
                         selected
                           ? 'bg-[#00D4AA] text-[#050505] border-[#00D4AA]'
                           : 'bg-[#0A0A0A] text-[#E5E7EB] border-[#1F1F1F] hover:border-[#00D4AA]/45',
                       ].join(' ')}
                     >
-                      {val.toFixed(2)} m
+                      {val.toFixed(2)}m
                     </button>
                   );
                 })}
               </div>
-            </div>
 
-            {/* Timing Mode Toggle + Inject Anomaly */}
-            <div className="lg:col-span-4 space-y-2">
-              <span className="font-studio-display text-xs uppercase tracking-wider font-semibold text-[#F5F5F5]">
-                Timing Apparatus
-              </span>
-              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Timing mode">
+              {/* Timing Toggle + Simulate Reaction-Time Anomaly */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div
+                  role="group"
+                  aria-label="Timing mode"
+                  className="flex items-center bg-[#0A0A0A] border border-[#1F1F1F] rounded-md p-0.5 gap-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={!isLightGates}
+                    onClick={() => handleSwitchTimingMode('stopwatch')}
+                    className={[
+                      'min-h-[44px] px-2 rounded text-[11.5px] font-medium inline-flex items-center gap-1 transition-colors',
+                      !isLightGates
+                        ? 'bg-[#141414] text-[#FFFFFF] border border-[#00D4AA]/45'
+                        : 'text-[#9CA3AF] border border-transparent hover:text-[#F5F5F5]',
+                    ].join(' ')}
+                  >
+                    <Timer className="w-3.5 h-3.5 text-[#00D4AA]" aria-hidden="true" />
+                    <span>Stopwatch</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={isLightGates}
+                    onClick={() => handleSwitchTimingMode('light_gates')}
+                    className={[
+                      'min-h-[44px] px-2 rounded text-[11.5px] font-medium inline-flex items-center gap-1 transition-colors',
+                      isLightGates
+                        ? 'bg-[#141414] text-[#FFFFFF] border border-[#00D4AA]/45'
+                        : 'text-[#9CA3AF] border border-transparent hover:text-[#F5F5F5]',
+                    ].join(' ')}
+                  >
+                    <Radio className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
+                    <span>Light Gates</span>
+                  </button>
+                </div>
+
+                {/* Simulate Reaction-Time Anomaly Toggle (auto-disabled in Light Gates mode) */}
                 <button
                   type="button"
-                  aria-pressed={timingMode === 'stopwatch'}
-                  onClick={() => handleSwitchTimingMode('stopwatch')}
+                  disabled={isLightGates}
+                  aria-pressed={!isLightGates && injectAnomalyNext}
+                  onClick={() => setInjectAnomalyNext((prev) => !prev)}
+                  title={
+                    isLightGates
+                      ? 'Light gates remove reaction-time error'
+                      : 'Simulate a reaction-time stopwatch anomaly on the next release'
+                  }
                   className={[
-                    'min-h-[44px] px-3 py-2 rounded-md border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors',
-                    timingMode === 'stopwatch'
-                      ? 'bg-[#141414] border-[#00D4AA]/55 text-[#FFFFFF]'
-                      : 'bg-[#0A0A0A] border-[#1F1F1F] text-[#9CA3AF]',
+                    'min-h-[44px] px-2.5 rounded-md border text-[11.5px] font-medium inline-flex items-center gap-1.5 transition-colors',
+                    isLightGates
+                      ? 'bg-[#0A0A0A] border-[#1F1F1F] text-[#9CA3AF] opacity-65 cursor-not-allowed'
+                      : injectAnomalyNext
+                        ? 'bg-[#FF6B35]/20 border-[#FF6B35] text-[#FF6B35]'
+                        : 'bg-[#0A0A0A] border-[#1F1F1F] text-[#C8CDD5] hover:border-[#FF6B35]/50',
                   ].join(' ')}
                 >
-                  <Timer className="w-4 h-4 text-[#00D4AA]" aria-hidden="true" />
-                  <span>Handheld Stopwatch</span>
-                </button>
-
-                <button
-                  type="button"
-                  aria-pressed={timingMode === 'light_gates'}
-                  onClick={() => handleSwitchTimingMode('light_gates')}
-                  className={[
-                    'min-h-[44px] px-3 py-2 rounded-md border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors',
-                    timingMode === 'light_gates'
-                      ? 'bg-[#141414] border-[#00D4AA]/55 text-[#FFFFFF]'
-                      : 'bg-[#0A0A0A] border-[#1F1F1F] text-[#9CA3AF]',
-                  ].join(' ')}
-                >
-                  <Radio className="w-4 h-4 text-[#FF6B35]" aria-hidden="true" />
-                  <span>Light Gates (0.10 m)</span>
-                </button>
-              </div>
-
-              {timingMode === 'stopwatch' && (
-                <label className="min-h-[44px] px-3 py-1.5 rounded-md bg-[#0A0A0A] border border-[#1F1F1F] flex items-center justify-between gap-2 cursor-pointer">
-                  <span className="text-xs text-[#C8CDD5] inline-flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
-                    <span>Inject Anomaly on Next Run</span>
+                  <AlertTriangle className="w-3.5 h-3.5 text-[#FF6B35] shrink-0" aria-hidden="true" />
+                  <span>
+                    {isLightGates
+                      ? 'Light gates remove reaction-time error'
+                      : injectAnomalyNext
+                        ? 'Anomaly Armed'
+                        : 'Simulate Reaction-Time Anomaly'}
                   </span>
-                  <input
-                    type="checkbox"
-                    checked={injectAnomalyNext}
-                    onChange={(e) => setInjectAnomalyNext(e.target.checked)}
-                    className="w-5 h-5 accent-[#FF6B35]"
-                  />
-                </label>
-              )}
-            </div>
-
-            {/* Action Buttons */}
-            <div className="lg:col-span-3 space-y-2">
-              <span className="font-studio-display text-xs uppercase tracking-wider font-semibold text-[#F5F5F5]">
-                Run Actions
-              </span>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={handleReleaseAndRecord}
-                  disabled={isRunning}
-                  className="min-h-[48px] flex-1 px-4 py-2 rounded-md bg-[#00D4AA] hover:bg-[#00E5B8] disabled:opacity-50 text-[#050505] font-studio-display text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-                  <span>Release Car (Record Trial)</span>
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              {/* 1x | 0.5x Speed + Primary Release Car + Reset / Clear */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div
+                  role="group"
+                  aria-label="Playback speed"
+                  className="flex items-center bg-[#0A0A0A] border border-[#1F1F1F] rounded-md p-0.5 gap-0.5"
+                >
+                  {[1, 0.5].map((rate) => {
+                    const active = playbackRate === rate;
+                    return (
+                      <button
+                        key={rate}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setPlaybackRate(rate)}
+                        className={[
+                          'min-h-[44px] px-2 rounded font-studio-mono text-[11px] font-semibold transition-colors',
+                          active
+                            ? 'bg-[#141414] text-[#00D4AA]'
+                            : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
+                        ].join(' ')}
+                      >
+                        {rate}x
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleReleaseCar}
+                  disabled={isRunning}
+                  className="min-h-[44px] px-3.5 rounded-md bg-[#00D4AA] hover:bg-[#00E5B8] disabled:opacity-55 text-[#050505] font-studio-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                  <span>{isRunning ? 'Running...' : 'Release Car'}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={resetRun}
-                  className="min-h-[44px] px-3 py-1.5 rounded-md bg-[#141414] hover:bg-[#1C1C1C] border border-[#24262B] text-xs font-medium text-[#E5E7EB] inline-flex items-center justify-center gap-1.5"
+                  className="min-h-[44px] px-2.5 rounded-md bg-[#141414] hover:bg-[#1C1C1C] border border-[#24262B] text-xs font-medium text-[#E5E7EB] inline-flex items-center gap-1 transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Reset Run</span>
+                  <span>Reset</span>
                 </button>
 
                 {!confirmClear ? (
@@ -609,10 +755,10 @@ export default function RampLabPrototype({ session = null }) {
                     type="button"
                     disabled={!hasAnyTrial}
                     onClick={() => setConfirmClear(true)}
-                    className="min-h-[44px] px-3 py-1.5 rounded-md bg-[#141414] hover:bg-[#1C1C1C] disabled:opacity-40 border border-[#24262B] text-xs font-medium text-[#9CA3AF] hover:text-[#F5F5F5] inline-flex items-center justify-center gap-1.5"
+                    className="min-h-[44px] px-2.5 rounded-md bg-[#141414] hover:bg-[#1C1C1C] disabled:opacity-40 border border-[#24262B] text-xs font-medium text-[#9CA3AF] hover:text-[#F5F5F5] inline-flex items-center gap-1 transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Clear Table</span>
+                    <span>Clear</span>
                   </button>
                 ) : (
                   <button
@@ -620,41 +766,19 @@ export default function RampLabPrototype({ session = null }) {
                     onClick={() => {
                       setRows(createInitialRows(ivMode));
                       setConfirmClear(false);
+                      setGraphFeedback(null);
                       resetRun();
                       setStatusNote('Table cleared. Ready for a fresh investigation.');
                     }}
-                    className="min-h-[44px] px-3 py-1.5 rounded-md bg-[#EF4444]/20 border border-[#EF4444]/50 text-xs font-semibold text-[#FCA5A5]"
+                    className="min-h-[44px] px-2.5 rounded-md bg-[#EF4444]/20 border border-[#EF4444]/50 text-xs font-semibold text-[#FCA5A5]"
                   >
                     Confirm Clear
                   </button>
                 )}
               </div>
             </div>
-          </div>
 
-          {/* Control Variables Locked Strip */}
-          <div className="pt-2 border-t border-[#1F1F1F] flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 font-studio-mono text-[10.5px] uppercase tracking-wider text-[#00D4AA]">
-              <Lock className="w-3 h-3" aria-hidden="true" />
-              <span>Control Variables Locked:</span>
-            </span>
-            {[
-              ...CONTROL_VARIABLES_BASE,
-              ivMode === 'height'
-                ? `Constant distance s = ${trackDistanceM.toFixed(2)} m`
-                : `Constant ramp height h = ${rampHeightM.toFixed(2)} m`,
-            ].map((ctrl) => (
-              <span
-                key={ctrl}
-                className="px-2.5 py-1 rounded bg-[#0A0A0A] border border-[#1F1F1F] text-[11.5px] text-[#C8CDD5]"
-              >
-                {ctrl}
-              </span>
-            ))}
-          </div>
-
-          {/* Run Progress Bar & Status Line */}
-          <div className="space-y-1.5">
+            {/* 2px Run Progress Line */}
             <div
               role="progressbar"
               aria-label="Toy car run progress"
@@ -668,325 +792,443 @@ export default function RampLabPrototype({ session = null }) {
                 style={{ width: `${Math.round((currentMotion.progress || 0) * 100)}%` }}
               />
             </div>
-            <p role="status" aria-live="polite" className="text-xs text-[#C8CDD5]">
-              {statusNote}
-            </p>
-          </div>
-        </section>
+          </section>
 
-        {/* Bench Viewport + Synchronized Live Graphs */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div
-            className="lg:col-span-7"
-            role="tabpanel"
-            aria-labelledby={variant === 'a' ? 'variant-tab-a' : 'variant-tab-b'}
-          >
-            {variant === 'a' ? (
-              <RampBench2D
-                rampHeightM={rampHeightM}
-                rampLengthM={RAMP_LENGTH_M}
-                trackDistanceM={trackDistanceM}
-                timingMode={timingMode}
-                cardLengthM={DEFAULT_CARD_LENGTH_M}
-                currentMotion={currentMotion}
-                idealRun={idealRun}
-                reducedMotion={reducedMotion}
-              />
-            ) : (
-              <Suspense fallback={<ThreeFallback />}>
-                <RampBench3D
+          {/* Middle Stage: Ramp Bench (lg:col-span-7) + Live Synchronized Graph (lg:col-span-5) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
+            <div
+              className="lg:col-span-7 lg:h-[328px] xl:h-[348px] ramp-stage-panel"
+              role="tabpanel"
+              aria-labelledby={variant === 'a' ? 'variant-tab-a' : 'variant-tab-b'}
+            >
+              {variant === 'a' ? (
+                <RampBench2D
                   rampHeightM={rampHeightM}
                   rampLengthM={RAMP_LENGTH_M}
                   trackDistanceM={trackDistanceM}
                   timingMode={timingMode}
                   cardLengthM={DEFAULT_CARD_LENGTH_M}
                   currentMotion={currentMotion}
-                  motionRef={motionRef}
-                  onFallbackTo2D={() => handleSwitchVariant('a')}
+                  idealRun={idealRun}
+                  reducedMotion={false}
                 />
-              </Suspense>
-            )}
-          </div>
-
-          <div className="lg:col-span-5">
-            <RampLabGraphs
-              activeGraph={activeGraph}
-              onSelectGraph={setActiveGraph}
-              telemetry={telemetry}
-              currentMotion={currentMotion}
-              idealRun={idealRun}
-              trackDistanceM={trackDistanceM}
-              acceleration={acceleration}
-            />
-          </div>
-        </div>
-
-        {/* Edexcel Exam-Format Multi-Trial Results Table */}
-        <section className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#1F1F1F] bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2
-                id="edexcel-results-heading"
-                className="font-studio-display text-sm font-semibold text-[#FFFFFF]"
-              >
-                Edexcel Results Table (Tap Any Trial Cell to Circle and Omit an Anomaly)
-              </h2>
-              <p className="text-xs text-[#9CA3AF]">
-                Units appear in column headings only, with consistent decimal places across all cells.
-              </p>
+              ) : (
+                <Suspense fallback={<ThreeFallback />}>
+                  <RampBench3D
+                    rampHeightM={rampHeightM}
+                    rampLengthM={RAMP_LENGTH_M}
+                    trackDistanceM={trackDistanceM}
+                    timingMode={timingMode}
+                    cardLengthM={DEFAULT_CARD_LENGTH_M}
+                    currentMotion={currentMotion}
+                    motionRef={motionRef}
+                    onFallbackTo2D={() => handleSwitchVariant('a')}
+                  />
+                </Suspense>
+              )}
             </div>
-            <span className="font-studio-mono text-[11px] text-[#00D4AA]">
-              Precision: {decimals} d.p. ({timingMode === 'light_gates' ? 'Light Gates' : 'Stopwatch'})
-            </span>
+
+            <div className="lg:col-span-5 lg:h-[328px] xl:h-[348px]">
+              <RampLabGraphs
+                activeGraph={activeGraph}
+                onSelectGraph={setActiveGraph}
+                telemetry={telemetry}
+                currentMotion={currentMotion}
+                idealRun={idealRun}
+                trackDistanceM={trackDistanceM}
+                acceleration={acceleration}
+                plotModel={plotModel}
+                highlightedIvValue={highlightedIvValue}
+                onHighlightRow={setHighlightedIvValue}
+                onToggleExcludeTrial={handleToggleExcludeCell}
+                graphFeedback={graphFeedback}
+                ivMode={ivMode}
+              />
+            </div>
           </div>
 
-          <div
-            tabIndex={0}
-            role="region"
-            aria-labelledby="edexcel-results-heading"
-            className="ramp-trials-table-wrap"
-          >
-            <table className="w-full text-left border-collapse text-xs sm:text-[13px]">
-              <thead>
-                <tr className="bg-[#0D0D0D] border-b border-[#00D4AA] text-[#FFFFFF] font-studio-mono text-[11px]">
-                  <th scope="col" className="py-2.5 px-3">
-                    {ivMode === 'distance' ? 'Distance / m' : 'Ramp height / m'}
-                  </th>
-                  <th scope="col" className="py-2.5 px-3">t₁ / s</th>
-                  <th scope="col" className="py-2.5 px-3">t₂ / s</th>
-                  <th scope="col" className="py-2.5 px-3">t₃ / s</th>
-                  <th scope="col" className="py-2.5 px-3">Mean time / s</th>
-                  <th scope="col" className="py-2.5 px-3">Average speed / m/s</th>
-                  <th scope="col" className="py-2.5 px-3">Acceleration / m/s²</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1F1F1F] font-studio-mono tabular-nums">
-                {rowStatsList.map(({ row, stats }) => {
-                  const isActiveRow = Math.abs(row.ivValue - activeIvValue) < 1e-4;
-                  return (
-                    <tr
-                      key={row.ivValue}
-                      className={[
-                        'transition-colors',
-                        isActiveRow
-                          ? 'bg-[#00D4AA]/[0.06]'
-                          : 'bg-[#050505] even:bg-[#0D0D0D]',
-                      ].join(' ')}
-                    >
-                      <th scope="row" className="py-2 px-3 font-semibold text-[#FFFFFF]">
-                        <button
-                          type="button"
-                          onClick={() => handleSelectIvValue(row.ivValue)}
-                          className="min-h-[44px] px-2 rounded text-left hover:text-[#00D4AA] transition-colors"
-                          aria-label={`Select ${ivMode === 'distance' ? 'distance' : 'ramp height'} ${row.ivValue.toFixed(2)} metres`}
-                        >
-                          {row.ivValue.toFixed(2)}
-                        </button>
-                      </th>
+          {/* Bottom Compact Results Table (all 5 IV rows visible at 100% zoom) */}
+          <section className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg overflow-hidden">
+            <div className="px-3 py-1.5 border-b border-[#1F1F1F] bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <h2
+                  id="edexcel-results-heading"
+                  className="font-studio-display text-xs sm:text-[13px] font-semibold text-[#FFFFFF] shrink-0"
+                >
+                  Edexcel Results Table
+                </h2>
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="text-[11.5px] text-[#C8CDD5] truncate"
+                >
+                  {statusNote}
+                </p>
+              </div>
+              <span className="font-studio-mono text-[10.5px] text-[#00D4AA] shrink-0">
+                Precision: {decimals} d.p. ({isLightGates ? 'Light Gates' : 'Stopwatch'})
+              </span>
+            </div>
 
-                      {[0, 1, 2].map((slotIdx) => {
-                        const tr = row.trials[slotIdx];
-                        if (!tr) {
+            <div
+              tabIndex={0}
+              role="region"
+              aria-labelledby="edexcel-results-heading"
+              className="ramp-trials-table-wrap scrollbar-thin"
+            >
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="bg-[#0D0D0D] text-[#FFFFFF] font-studio-mono text-[10.5px]">
+                    <th scope="col" className="py-1.5 px-2.5 border-b border-[#00D4AA]">
+                      {ivMode === 'distance' ? 'Distance / m' : 'Ramp height / m'}
+                    </th>
+                    <th scope="col" className="py-1.5 px-2 border-b border-[#00D4AA] text-center">
+                      t₁ / s
+                    </th>
+                    <th scope="col" className="py-1.5 px-2 border-b border-[#00D4AA] text-center">
+                      t₂ / s
+                    </th>
+                    <th scope="col" className="py-1.5 px-2 border-b border-[#00D4AA] text-center">
+                      t₃ / s
+                    </th>
+                    <th scope="col" className="py-1.5 px-2.5 border-b border-[#00D4AA]">
+                      Mean time / s
+                    </th>
+                    <th scope="col" className="py-1.5 px-2.5 border-b border-[#00D4AA]">
+                      Average speed / m/s
+                    </th>
+                    <th scope="col" className="py-1.5 px-2.5 border-b border-[#00D4AA]">
+                      Acceleration / m/s²
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="font-studio-mono tabular-nums">
+                  {rowStatsList.map(({ row, stats }, rowIdx) => {
+                    const isHighlightedRow =
+                      highlightedIvValue !== null &&
+                      Math.abs(row.ivValue - highlightedIvValue) < 1e-4;
+                    const rowBg = isHighlightedRow
+                      ? 'bg-[#00D4AA]/15'
+                      : rowIdx % 2 === 1
+                        ? 'bg-[#0D0D0D]'
+                        : 'bg-[#050505]';
+
+                    return (
+                      <tr
+                        key={row.ivValue}
+                        onClick={() => setHighlightedIvValue(row.ivValue)}
+                        className={[
+                          rowBg,
+                          'cursor-pointer transition-colors hover:bg-[#141414]',
+                          isHighlightedRow ? 'ramp-row-highlighted' : '',
+                        ].join(' ')}
+                      >
+                        <th
+                          scope="row"
+                          className={[
+                            'py-1.5 px-2.5 font-semibold border-b border-[#1F1F1F]',
+                            isHighlightedRow
+                              ? 'bg-[#09241F] text-[#00D4AA] border-l-2 border-l-[#00D4AA]'
+                              : rowIdx % 2 === 1
+                                ? 'bg-[#0D0D0D] text-[#FFFFFF] border-l-2 border-l-transparent'
+                                : 'bg-[#050505] text-[#FFFFFF] border-l-2 border-l-transparent',
+                          ].join(' ')}
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSelectIvValue(row.ivValue);
+                            }}
+                            className="min-h-[44px] px-1.5 rounded text-left hover:text-[#00D4AA] transition-colors"
+                            aria-label={`Select ${ivMode === 'distance' ? 'distance' : 'ramp height'} ${row.ivValue.toFixed(2)} metres`}
+                          >
+                            {row.ivValue.toFixed(2)}
+                          </button>
+                        </th>
+
+                        {[0, 1, 2].map((slotIdx) => {
+                          const tr = row.trials[slotIdx];
+                          if (!tr) {
+                            return (
+                              <td
+                                key={slotIdx}
+                                className="py-1.5 px-2 text-center text-[#6B7280] border-b border-[#1F1F1F]"
+                              >
+                                -
+                              </td>
+                            );
+                          }
+                          const isExcluded = row.excludedIndices.includes(slotIdx);
+                          const isSuggested =
+                            stats.suggestedAnomalyIndices.includes(slotIdx) ||
+                            Boolean(tr.causeTag);
                           return (
-                            <td key={slotIdx} className="py-2 px-3 text-[#6B7280]">
-                              .
+                            <td
+                              key={slotIdx}
+                              className="py-1 px-1.5 text-center border-b border-[#1F1F1F]"
+                            >
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleToggleExcludeCell(row.ivValue, slotIdx, 'table');
+                                }}
+                                aria-pressed={isExcluded}
+                                title={
+                                  tr.causeTag
+                                    ? `${tr.causeTag}. Tap to circle and omit anomaly.`
+                                    : 'Tap to circle and omit as an anomaly'
+                                }
+                                className="min-h-[44px] min-w-[60px] px-1 inline-flex items-center justify-center rounded-md transition-colors"
+                              >
+                                <span
+                                  className={[
+                                    'inline-flex items-center justify-center transition-colors',
+                                    isExcluded
+                                      ? 'border-2 border-[#FF6B35] bg-[#FF6B35]/15 text-[#FF6B35] rounded-full px-2.5 py-0.5 line-through'
+                                      : isSuggested
+                                        ? 'border border-dashed border-[#FF6B35] bg-[#FF6B35]/12 text-[#FFFFFF] rounded-md px-2 py-1'
+                                        : 'border border-[#1F1F1F] bg-[#0A0A0A] text-[#F5F5F5] hover:border-[#00D4AA]/55 rounded-md px-2 py-1',
+                                  ].join(' ')}
+                                >
+                                  {tr.timeS.toFixed(decimals)}
+                                </span>
+                              </button>
                             </td>
                           );
-                        }
-                        const isExcluded = row.excludedIndices.includes(slotIdx);
-                        const isSuggested = stats.suggestedAnomalyIndices.includes(slotIdx);
-                        return (
-                          <td key={slotIdx} className="py-1.5 px-2">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleExcludeCell(row.ivValue, slotIdx)}
-                              aria-pressed={isExcluded}
-                              title={
-                                tr.causeTag
-                                  ? `${tr.causeTag}. Tap to toggle anomaly exclusion.`
-                                  : 'Tap to circle and omit as an anomaly'
-                              }
-                              className={[
-                                'min-h-[44px] min-w-[60px] px-2.5 py-1 rounded-md border text-center transition-colors',
-                                isExcluded
-                                  ? 'border-[#FF6B35] bg-[#FF6B35]/15 text-[#FF6B35] line-through ring-2 ring-[#FF6B35]/45'
-                                  : isSuggested
-                                    ? 'border-[#FF6B35]/60 bg-[#FF6B35]/10 text-[#FFFFFF]'
-                                    : 'border-[#1F1F1F] bg-[#0A0A0A] text-[#F5F5F5] hover:border-[#00D4AA]/45',
-                              ].join(' ')}
-                            >
-                              {tr.timeS.toFixed(decimals)}
-                            </button>
-                          </td>
-                        );
-                      })}
+                        })}
 
-                      <td className="py-2 px-3 text-[#00D4AA] font-semibold">
-                        {stats.meanTimeS !== null ? stats.meanTimeS.toFixed(decimals) : '.'}
-                      </td>
-                      <td className="py-2 px-3 text-[#F5F5F5]">
-                        {stats.averageSpeedMs !== null ? stats.averageSpeedMs.toFixed(2) : '.'}
-                      </td>
-                      <td className="py-2 px-3 text-[#F5F5F5]">
-                        {stats.accelerationMs2 !== null ? stats.accelerationMs2.toFixed(2) : '.'}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        <td className="py-1.5 px-2.5 text-[#00D4AA] font-semibold border-b border-[#1F1F1F]">
+                          {stats.meanTimeS !== null ? stats.meanTimeS.toFixed(decimals) : '-'}
+                        </td>
+                        <td className="py-1.5 px-2.5 text-[#F5F5F5] border-b border-[#1F1F1F]">
+                          {stats.averageSpeedMs !== null ? stats.averageSpeedMs.toFixed(2) : '-'}
+                        </td>
+                        <td className="py-1.5 px-2.5 text-[#F5F5F5] border-b border-[#1F1F1F]">
+                          {stats.accelerationMs2 !== null ? stats.accelerationMs2.toFixed(2) : '-'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
 
-          {/* Expandable Constant-Ratio Check (<details>) */}
-          <div className="px-4 py-3 border-t border-[#1F1F1F] bg-[#0A0A0A]">
-            <details className="studio-disclosure">
-              <summary className="min-h-[44px] font-studio-display text-xs sm:text-[13px] font-semibold text-[#F5F5F5]">
-                Constant-Ratio Formula Check (s / t² across 2+ rows)
-              </summary>
-              <div className="pt-2 pb-1 space-y-2.5">
-                <ScannableMarkdown variant="tutor">
-                  {`- **Uniform acceleration check:** Calculate $\\dfrac{s}{t^2}$ across two or more rows at constant ramp height.\n- **Exam rule:** If $\\dfrac{s}{t^2}$ stays nearly constant across rows, the toy car moves with uniform acceleration ($v^2 = u^2 + 2as$).`}
-                </ScannableMarkdown>
-
-                {completedRatioRows.length === 0 ? (
-                  <p className="text-xs text-[#9CA3AF]">
-                    Record at least 2 rows to inspect the live ratio values.
-                  </p>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {completedRatioRows.map(({ row, stats }) => (
-                      <div
-                        key={row.ivValue}
-                        className="px-3 py-1.5 rounded bg-[#0D0D0D] border border-[#1F1F1F] font-studio-mono text-xs text-[#E5E7EB]"
-                      >
-                        {ivMode === 'distance' ? `s=${row.ivValue.toFixed(2)}m` : `h=${row.ivValue.toFixed(2)}m`}:{' '}
-                        <span className="text-[#00D4AA] font-semibold">
-                          {stats.sOverT2.toFixed(2)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
+        {/* Collapsible Right Split-Pane Dock on lg+ (NO dimming backdrop), Smooth Bottom Sheet on < lg */}
+        {isDockOpen && (
+          <aside
+            id="ramp-lab-side-dock"
+            aria-label="AI Tutor and VMR checks dock"
+            className="ramp-dock-pane ramp-dock-sheet fixed inset-x-0 bottom-0 z-40 h-[78dvh] lg:static lg:inset-auto lg:z-auto lg:h-auto lg:w-[350px] xl:w-[380px] lg:shrink-0 bg-[#0A0A0A] border-t lg:border border-[#1F1F1F] rounded-t-lg lg:rounded-lg flex flex-col overflow-hidden"
+          >
+            {/* Dock Header + Tabs */}
+            <div className="px-2.5 py-1.5 border-b border-[#1F1F1F] bg-[#0D0D0D] flex items-center justify-between gap-2 shrink-0">
+              <div
+                role="tablist"
+                aria-label="Side dock view"
+                className="flex items-center gap-1 flex-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={dockTab === 'tutor'}
+                  onClick={() => setDockTab('tutor')}
+                  className={[
+                    'ramp-lab-tab min-h-[44px] flex-1 px-2.5 rounded-md text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors',
+                    dockTab === 'tutor'
+                      ? 'bg-[#141414] text-[#FFFFFF]'
+                      : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
+                  ].join(' ')}
+                >
+                  <Bot className="w-3.5 h-3.5 text-[#00D4AA]" aria-hidden="true" />
+                  <span>AI Tutor</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={dockTab === 'vmr'}
+                  onClick={() => setDockTab('vmr')}
+                  className={[
+                    'ramp-lab-tab min-h-[44px] flex-1 px-2.5 rounded-md text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors',
+                    dockTab === 'vmr'
+                      ? 'bg-[#141414] text-[#FFFFFF]'
+                      : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
+                  ].join(' ')}
+                >
+                  <ClipboardCheck className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
+                  <span>VMR &amp; Checks</span>
+                </button>
               </div>
-            </details>
-          </div>
-        </section>
 
-        {/* VMR (Vary, Measure, Repeat) AO3 Debrief + AI Tutor Drawer */}
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-studio-display text-base font-semibold text-[#FFFFFF]">
-                VMR (Vary, Measure, Repeat) AO3 Exam Debrief
-              </h2>
-              <p className="text-xs text-[#9CA3AF]">
-                Check every Spec 1.5 marking point, then open the Socratic AI Tutor drawer.
-              </p>
+              <button
+                type="button"
+                onClick={() => setIsDockOpen(false)}
+                aria-label="Close side dock"
+                className="min-h-[44px] min-w-[44px] rounded-md flex items-center justify-center text-[#9CA3AF] hover:text-[#FFFFFF] hover:bg-[#141414] transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => (isTutorOpen ? setIsTutorOpen(false) : handleOpenTutorDebrief())}
-              aria-expanded={isTutorOpen}
-              className="min-h-[48px] px-4 py-2 rounded-md bg-[#00D4AA]/15 hover:bg-[#00D4AA]/25 border border-[#00D4AA]/45 text-[#00D4AA] font-studio-display text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-            >
-              <Bot className="w-4 h-4" aria-hidden="true" />
-              <span>Debrief with AI Tutor</span>
-              {isTutorOpen ? (
-                <ChevronUp className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <ChevronDown className="w-4 h-4" aria-hidden="true" />
-              )}
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* 1. Vary */}
-            <article className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg p-4 space-y-2.5">
-              <div className="font-studio-mono text-[11px] uppercase tracking-wider font-semibold text-[#00D4AA]">
-                1. Vary
-              </div>
-              <ScannableMarkdown variant="tutor">
-                {`- **Independent variable:** Change either ramp height $h$ or distance $s$ across at least 5 values.\n- **Fair test:** Release the same toy car from rest ($u = 0\\text{ m/s}$) at the same fiducial mark.`}
-              </ScannableMarkdown>
-              <details className="studio-disclosure pt-1 border-t border-[#1F1F1F]">
-                <summary className="min-h-[40px] text-xs font-medium text-[#C8CDD5]">
-                  Quick Check: Why hold the ruler vertical?
-                </summary>
-                <p className="pt-1.5 text-xs text-[#C8CDD5] leading-relaxed">
-                  Use a set square against the bench so the metre ruler stays perpendicular and measures true vertical height h.
-                </p>
-              </details>
-            </article>
-
-            {/* 2. Measure */}
-            <article className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg p-4 space-y-2.5">
-              <div className="font-studio-mono text-[11px] uppercase tracking-wider font-semibold text-[#00D4AA]">
-                2. Measure
-              </div>
-              <ScannableMarkdown variant="tutor">
-                {`- **Average speed:** Measure $s$ with a metre ruler and $t$ with a stopwatch for $v = \\dfrac{s}{t}$.\n- **Acceleration:** Use $a = \\dfrac{v - u}{t}$ or light gates timing a $0.10\\text{ m}$ card strip.\n- **Alignment:** Read the ruler at eye level and align the front of the car to each mark.`}
-              </ScannableMarkdown>
-              <details className="studio-disclosure pt-1 border-t border-[#1F1F1F]">
-                <summary className="min-h-[40px] text-xs font-medium text-[#C8CDD5]">
-                  Quick Check: Why switch to light gates?
-                </summary>
-                <p className="pt-1.5 text-xs text-[#C8CDD5] leading-relaxed">
-                  Light gates and a data logger time the card strip automatically and remove human reaction-time error.
-                </p>
-              </details>
-            </article>
-
-            {/* 3. Repeat */}
-            <article className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg p-4 space-y-2.5">
-              <div className="font-studio-mono text-[11px] uppercase tracking-wider font-semibold text-[#FF6B35]">
-                3. Repeat
-              </div>
-              <ScannableMarkdown variant="tutor">
-                {`- **Reliability:** Repeat timings at least 3 times, circle and omit anomalies, then calculate the mean.\n- **Specific cause:** Name a clear error such as stopping the stopwatch late, never vague "human error".`}
-              </ScannableMarkdown>
-              <details className="studio-disclosure pt-1 border-t border-[#1F1F1F]">
-                <summary className="min-h-[40px] text-xs font-medium text-[#C8CDD5]">
-                  Quick Check: How do you treat an outlier?
-                </summary>
-                <p className="pt-1.5 text-xs text-[#C8CDD5] leading-relaxed">
-                  Circle the anomalous time, exclude it from the sum, and divide by the remaining number of valid repeats.
-                </p>
-              </details>
-            </article>
-          </div>
-
-          {/* Collapsible Live AI Tutor Panel */}
-          {isTutorOpen && (
-            <div className="bg-[#0D0D0D] border border-[#00D4AA]/35 rounded-lg overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-[#1F1F1F] bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Bot className="w-4 h-4 text-[#00D4AA]" aria-hidden="true" />
-                  <span className="font-studio-display text-sm font-semibold text-[#FFFFFF]">
-                    Spec 1.5 VMR AI Tutor Debrief
+            {/* Tab 1: Live AI Tutor */}
+            {dockTab === 'tutor' ? (
+              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                <div className="px-3 py-1.5 border-b border-[#1F1F1F] bg-[#080808] flex items-center justify-between gap-2 font-studio-mono text-[10.5px] text-[#9CA3AF] shrink-0">
+                  <span>
+                    Synced: {vmrContext.recordedRows.length} row(s),{' '}
+                    {vmrContext.flaggedAnomalies.length} flag(s)
                   </span>
+                  <button
+                    type="button"
+                    onClick={handleOpenTutorDebrief}
+                    className="text-[#00D4AA] hover:underline"
+                  >
+                    Prompt VMR
+                  </button>
                 </div>
-                <span className="font-studio-mono text-[11px] text-[#9CA3AF]">
-                  Synced: {vmrContext.recordedRows.length} row(s) · {vmrContext.flaggedAnomalies.length} anomaly flag(s)
-                </span>
+                <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                  <InteractiveTutor
+                    chapterId={CHAPTER_1_ID}
+                    user={session?.user || null}
+                    isTeacherMode={false}
+                    focus={{
+                      focused_chunk: 'Spec 1.5 Ramp Practical VMR Debrief',
+                    }}
+                    interactiveState={vmrContext.interactiveState}
+                    suggestedPrompt={tutorPrompt}
+                    onClearSuggestedPrompt={() => setTutorPrompt(null)}
+                  />
+                </div>
               </div>
-              <div className="h-[420px] flex flex-col">
-                <InteractiveTutor
-                  chapterId={CHAPTER_1_ID}
-                  user={session?.user || null}
-                  isTeacherMode={false}
-                  focus={{
-                    focused_chunk: 'Spec 1.5 Ramp Practical VMR Debrief',
-                  }}
-                  interactiveState={vmrContext.interactiveState}
-                  suggestedPrompt={tutorPrompt}
-                  onClearSuggestedPrompt={() => setTutorPrompt(null)}
-                />
+            ) : (
+              /* Tab 2: VMR & Checks (3 VMR AO3 cards, Control Variables Locked, Uniform Acceleration Check) */
+              <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin p-3 space-y-3">
+                {/* Control Variables Locked */}
+                <section className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-md p-3 space-y-2">
+                  <h2 className="font-studio-mono text-[10.5px] uppercase tracking-wider font-semibold text-[#00D4AA] inline-flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Control Variables Locked</span>
+                  </h2>
+                  <ul className="space-y-1 text-xs text-[#C8CDD5]">
+                    {[
+                      ...CONTROL_VARIABLES_BASE,
+                      ivMode === 'height'
+                        ? `Constant distance s = ${trackDistanceM.toFixed(2)} m`
+                        : `Constant ramp height h = ${rampHeightM.toFixed(2)} m`,
+                    ].map((ctrl) => (
+                      <li key={ctrl} className="flex items-start gap-1.5">
+                        <span className="text-[#00D4AA]" aria-hidden="true">
+                          •
+                        </span>
+                        <span>{ctrl}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+
+                {/* Uniform Acceleration Check (s / t^2) */}
+                <section className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-md p-3 space-y-2">
+                  <h2 className="font-studio-mono text-[10.5px] uppercase tracking-wider font-semibold text-[#A79BFF]">
+                    Uniform Acceleration Check (s / t²)
+                  </h2>
+                  <p className="text-xs text-[#C8CDD5] leading-relaxed">
+                    If acceleration stays constant from rest, distance divided by time squared stays roughly constant across rows.
+                  </p>
+                  <ScannableMarkdown variant="tutor">
+                    {`- Compare $\\dfrac{s}{t^2}$ across two or more rows using $v^2 = u^2 + 2as$.`}
+                  </ScannableMarkdown>
+                  {completedRatioRows.length === 0 ? (
+                    <p className="text-[11.5px] text-[#9CA3AF]">
+                      Record at least 2 rows to inspect the live ratio values.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {completedRatioRows.map(({ row, stats }) => (
+                        <div
+                          key={row.ivValue}
+                          className="px-2.5 py-1 rounded bg-[#050505] border border-[#1F1F1F] font-studio-mono text-[11px] text-[#E5E7EB]"
+                        >
+                          {ivMode === 'distance'
+                            ? `s=${row.ivValue.toFixed(2)}m`
+                            : `h=${row.ivValue.toFixed(2)}m`}
+                          :{' '}
+                          <span className="text-[#00D4AA] font-semibold">
+                            {stats.sOverT2.toFixed(2)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                {/* 3 VMR AO3 Exam Debrief Cards */}
+                <article className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-md p-3 space-y-2">
+                  <div className="font-studio-mono text-[10.5px] uppercase tracking-wider font-semibold text-[#00D4AA]">
+                    1. Vary
+                  </div>
+                  <ScannableMarkdown variant="tutor">
+                    {`- **Independent variable:** Change either ramp height $h$ or distance $s$ across at least 5 values.\n- **Fair test:** Release the same toy car from rest ($u = 0\\text{ m/s}$) at the same fiducial mark.`}
+                  </ScannableMarkdown>
+                  <details className="studio-disclosure pt-1 border-t border-[#1F1F1F]">
+                    <summary className="min-h-[44px] text-xs font-medium text-[#C8CDD5]">
+                      Quick Check: Why hold the ruler vertical?
+                    </summary>
+                    <p className="pt-1 text-xs text-[#C8CDD5] leading-relaxed">
+                      Use a set square against the bench so the metre ruler stays perpendicular and measures true vertical height h.
+                    </p>
+                  </details>
+                </article>
+
+                <article className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-md p-3 space-y-2">
+                  <div className="font-studio-mono text-[10.5px] uppercase tracking-wider font-semibold text-[#00D4AA]">
+                    2. Measure
+                  </div>
+                  <ScannableMarkdown variant="tutor">
+                    {`- **Average speed:** Measure $s$ with a metre ruler and $t$ with a stopwatch for $v = \\dfrac{s}{t}$.\n- **Acceleration:** Use $a = \\dfrac{v - u}{t}$ or light gates timing a $0.10\\text{ m}$ card strip.\n- **Alignment:** Read the ruler at eye level and align the front of the car to each mark.`}
+                  </ScannableMarkdown>
+                  <details className="studio-disclosure pt-1 border-t border-[#1F1F1F]">
+                    <summary className="min-h-[44px] text-xs font-medium text-[#C8CDD5]">
+                      Quick Check: Why switch to light gates?
+                    </summary>
+                    <p className="pt-1 text-xs text-[#C8CDD5] leading-relaxed">
+                      Light gates and a data logger time the card strip automatically and remove human reaction-time error.
+                    </p>
+                  </details>
+                </article>
+
+                <article className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-md p-3 space-y-2">
+                  <div className="font-studio-mono text-[10.5px] uppercase tracking-wider font-semibold text-[#FF6B35]">
+                    3. Repeat
+                  </div>
+                  <ScannableMarkdown variant="tutor">
+                    {`- **Reliability:** Repeat timings at least 3 times, circle and omit anomalies, then calculate the mean.\n- **Specific cause:** Name a clear error such as stopping the stopwatch late, never vague "human error".`}
+                  </ScannableMarkdown>
+                  <details className="studio-disclosure pt-1 border-t border-[#1F1F1F]">
+                    <summary className="min-h-[44px] text-xs font-medium text-[#C8CDD5]">
+                      Quick Check: How do you treat an outlier?
+                    </summary>
+                    <p className="pt-1 text-xs text-[#C8CDD5] leading-relaxed">
+                      Circle the anomalous reading on the graph or table, omit it from the sum, and divide by the remaining valid repeats.
+                    </p>
+                  </details>
+                </article>
+
+                <button
+                  type="button"
+                  onClick={handleOpenTutorDebrief}
+                  className="w-full min-h-[44px] px-3 rounded-md bg-[#00D4AA]/15 hover:bg-[#00D4AA]/25 border border-[#00D4AA]/45 text-[#00D4AA] font-studio-display text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Bot className="w-4 h-4" aria-hidden="true" />
+                  <span>Debrief with AI Tutor</span>
+                </button>
               </div>
-            </div>
-          )}
-        </section>
-      </main>
+            )}
+          </aside>
+        )}
+      </div>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   sampleInstantMotion,
   simulateTrialTiming,
   computeTrialRowStats,
+  buildGraphPlotModel,
   buildVmrTutorContext,
 } from './rampLabPhysics.js';
 
@@ -157,5 +158,54 @@ describe('rampLabPhysics', () => {
         `VMR tutor context must never contain "${forbidden}"`
       );
     }
+  });
+
+  it('builds graph plot model with row mean x markers, off-curve anomalies, consistent best-fit trend, and circling sync', () => {
+    const a = computeAcceleration(0.2, RAMP_LENGTH_M);
+    const ideal = computeIdealRun(0.8, a);
+    const rowWithAnomaly = {
+      ivValue: 0.2,
+      trials: [
+        { timeS: 1.32 },
+        { timeS: 1.35 },
+        { timeS: 1.91, isInjectedAnomaly: true, causeTag: 'Stopped stopwatch late' },
+      ],
+      excludedIndices: [],
+    };
+
+    const uncircled = buildGraphPlotModel({
+      rows: [rowWithAnomaly],
+      ivMode: 'height',
+      activeIvValue: 0.2,
+      trackDistanceM: 0.8,
+      timingMode: 'stopwatch',
+      idealRun: ideal,
+      acceleration: a,
+    });
+
+    assert.equal(uncircled.rowMeanMarkers.length, 1);
+    assert.equal(uncircled.anomalyMarkers.length, 1);
+    assert.equal(uncircled.anomalyMarkers[0].isExcluded, false);
+    assert.equal(uncircled.anomalyMarkers[0].trialLabel, 't3');
+    assert.equal(uncircled.rowMeanMarkers[0].hasUncircledAnomaly, true);
+    assert.ok(uncircled.axisBounds.tMax >= 1.91, 'Axis tMax must enclose late-stop outlier');
+    // Best-fit trend ignores the clear outlier so the outlier sits visibly off-curve
+    assert.ok(Math.abs(uncircled.trendAcceleration - a) < 0.08);
+
+    const circled = buildGraphPlotModel({
+      rows: [{ ...rowWithAnomaly, excludedIndices: [2] }],
+      ivMode: 'height',
+      activeIvValue: 0.2,
+      trackDistanceM: 0.8,
+      timingMode: 'stopwatch',
+      idealRun: ideal,
+      acceleration: a,
+    });
+
+    assert.equal(circled.anomalyMarkers.length, 1);
+    assert.equal(circled.anomalyMarkers[0].isExcluded, true);
+    assert.equal(circled.rowMeanMarkers[0].hasUncircledAnomaly, false);
+    assert.equal(circled.rowMeanMarkers[0].meanTimeS, 1.34);
+    assert.ok(circled.bestFitCurve.length > 0);
   });
 });

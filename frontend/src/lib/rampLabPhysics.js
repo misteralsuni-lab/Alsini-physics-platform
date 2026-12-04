@@ -281,6 +281,183 @@ export function computeTrialRowStats(
   };
 }
 
+function niceAxisCeiling(maxValue, step, minValue) {
+  const safeMax = Number.isFinite(maxValue) ? maxValue : minValue;
+  return roundTo(Math.max(minValue, Math.ceil((safeMax + EPSILON) / step) * step), 2);
+}
+
+/**
+ * Build synchronized Graph <-> Results Table markers, smooth outlier-resistant
+ * best-fit curve/line, and dynamic axis bounds so off-curve anomalies are always
+ * visible and tappable for exam-style circling.
+ */
+export function buildGraphPlotModel({
+  rows = [],
+  ivMode = 'height',
+  activeIvValue = 0.2,
+  trackDistanceM = 0.8,
+  timingMode = 'stopwatch',
+  cardLengthM = DEFAULT_CARD_LENGTH_M,
+  idealRun = null,
+  acceleration = 0.9,
+}) {
+  const safeRows = Array.isArray(rows) ? rows : [];
+  const rowMeanMarkers = [];
+  const anomalyMarkers = [];
+  const consistentAccSamples = [];
+
+  let maxObservedT = idealRun?.totalTimeS || 1.2;
+  let maxObservedD = ivMode === 'distance' ? 1.2 : trackDistanceM;
+  let maxObservedV = idealRun?.finalSpeedMs || 1.4;
+  let activeConsistentAcc = null;
+
+  for (const row of safeRows) {
+    if (!row || !Array.isArray(row.trials) || row.trials.length === 0) continue;
+
+    const isActiveRow = Math.abs(row.ivValue - activeIvValue) < 1e-4;
+    const rowDist = ivMode === 'distance' ? row.ivValue : trackDistanceM;
+    const excludedArr = Array.isArray(row.excludedIndices) ? row.excludedIndices : [];
+    const stats = computeTrialRowStats(
+      row.trials,
+      excludedArr,
+      rowDist,
+      timingMode,
+      cardLengthM
+    );
+
+    // Identify clear outlier indices for consistent-trend best-fit calculation
+    const outlierIndexSet = new Set(excludedArr);
+    const flaggedIndexSet = new Set(stats.suggestedAnomalyIndices);
+    row.trials.forEach((tr, idx) => {
+      if (tr?.isInjectedAnomaly || Boolean(tr?.causeTag)) {
+        flaggedIndexSet.add(idx);
+      }
+      if (flaggedIndexSet.has(idx)) {
+        outlierIndexSet.add(idx);
+      }
+    });
+
+    const consistentStats = computeTrialRowStats(
+      row.trials,
+      Array.from(outlierIndexSet),
+      rowDist,
+      timingMode,
+      cardLengthM
+    );
+
+    if (Number.isFinite(consistentStats.accelerationMs2) && consistentStats.accelerationMs2 > 0) {
+      if (ivMode === 'distance') {
+        consistentAccSamples.push(consistentStats.accelerationMs2);
+      } else if (isActiveRow) {
+        activeConsistentAcc = consistentStats.accelerationMs2;
+      }
+    }
+
+    // Plot anomalous or circled trials as distinct off-curve x markers
+    row.trials.forEach((tr, trialIdx) => {
+      const timeS = Number(tr?.timeS);
+      if (!Number.isFinite(timeS) || timeS <= 0) return;
+      const isExcluded = excludedArr.includes(trialIdx);
+      const isFlagged = flaggedIndexSet.has(trialIdx);
+      if (!isExcluded && !isFlagged) return;
+
+      const finalSpeedMs = roundTo((2 * rowDist) / timeS, 2);
+      maxObservedT = Math.max(maxObservedT, timeS);
+      maxObservedD = Math.max(maxObservedD, rowDist);
+      maxObservedV = Math.max(maxObservedV, finalSpeedMs);
+
+      anomalyMarkers.push({
+        key: `anom-${row.ivValue.toFixed(2)}-${trialIdx}`,
+        ivValue: row.ivValue,
+        trialIdx,
+        trialLabel: `t${trialIdx + 1}`,
+        timeS: roundTo(timeS, stats.decimals),
+        distanceM: roundTo(rowDist, 2),
+        finalSpeedMs,
+        isExcluded,
+        isFlagged,
+        causeTag: tr?.causeTag || 'Reading differs from repeat cluster',
+        decimals: stats.decimals,
+        isActiveRow,
+      });
+    });
+
+    // Plot the recorded row mean as a crisp x cross marker
+    if (stats.meanTimeS !== null && stats.finalSpeedMs !== null) {
+      maxObservedT = Math.max(maxObservedT, stats.meanTimeS);
+      maxObservedD = Math.max(maxObservedD, rowDist);
+      maxObservedV = Math.max(maxObservedV, stats.finalSpeedMs);
+
+      const hasUncircledAnomaly = Array.from(flaggedIndexSet).some(
+        (idx) => !excludedArr.includes(idx)
+      );
+
+      rowMeanMarkers.push({
+        key: `row-${row.ivValue.toFixed(2)}`,
+        ivValue: row.ivValue,
+        distanceM: roundTo(rowDist, 2),
+        meanTimeS: stats.meanTimeS,
+        averageSpeedMs: stats.averageSpeedMs,
+        finalSpeedMs: stats.finalSpeedMs,
+        accelerationMs2: stats.accelerationMs2,
+        validCount: stats.validCount,
+        excludedCount: stats.excludedCount,
+        hasUncircledAnomaly,
+        decimals: stats.decimals,
+        isActiveRow,
+      });
+    }
+  }
+
+  // Smooth best-fit curve/line computed from consistent trend (ignoring clear outliers)
+  const trendAcceleration =
+    ivMode === 'distance'
+      ? consistentAccSamples.length > 0
+        ? roundTo(
+            consistentAccSamples.reduce((sum, val) => sum + val, 0) / consistentAccSamples.length,
+            3
+          )
+        : null
+      : activeConsistentAcc;
+
+  const bestFitCurve = [];
+  if (trendAcceleration && rowMeanMarkers.length > 0) {
+    const relevantTimes =
+      ivMode === 'distance'
+        ? rowMeanMarkers.map((m) => m.meanTimeS)
+        : rowMeanMarkers.filter((m) => m.isActiveRow).map((m) => m.meanTimeS);
+    const maxCurveT = Math.max(
+      idealRun?.totalTimeS || 1.0,
+      relevantTimes.length > 0 ? Math.max(...relevantTimes) : 0
+    );
+    const steps = 36;
+    for (let i = 0; i <= steps; i += 1) {
+      const t = (maxCurveT * i) / steps;
+      const s = 0.5 * trendAcceleration * t * t;
+      const v = trendAcceleration * t;
+      maxObservedD = Math.max(maxObservedD, Math.min(s, ivMode === 'distance' ? 1.35 : trackDistanceM * 1.15));
+      maxObservedV = Math.max(maxObservedV, v);
+      bestFitCurve.push({
+        t: roundTo(t, 4),
+        s: roundTo(s, 4),
+        v: roundTo(v, 4),
+      });
+    }
+  }
+
+  return {
+    rowMeanMarkers,
+    anomalyMarkers,
+    trendAcceleration: trendAcceleration ?? roundTo(acceleration, 2),
+    bestFitCurve,
+    axisBounds: {
+      tMax: niceAxisCeiling(maxObservedT * 1.08, 0.25, 1.0),
+      dMax: niceAxisCeiling(maxObservedD * 1.08, 0.2, 0.6),
+      vMax: niceAxisCeiling(maxObservedV * 1.12, 0.5, 1.2),
+    },
+  };
+}
+
 /**
  * Build a structured VMR (Vary, Measure, Repeat) context payload for InteractiveTutor,
  * including a strictly validated LearningContext.interactive_state object matching
