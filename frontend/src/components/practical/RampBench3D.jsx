@@ -55,16 +55,10 @@ function computeFittedCamera(preset, aspect, rampHeightM) {
 
 function detectWebgl2Error() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return null;
-  try {
-    const testCanvas = document.createElement('canvas');
-    const gl2 = testCanvas.getContext('webgl2');
-    if (!gl2) {
-      return 'WebGL2 is unavailable on this browser or tablet. Switching to Variant A (2D SVG Bench) keeps full functionality.';
-    }
-    return null;
-  } catch {
-    return 'WebGL2 context could not be created. Use Variant A (2D SVG Bench) instead.';
+  if (typeof window.WebGL2RenderingContext === 'undefined') {
+    return 'WebGL2 is unavailable on this browser or tablet. Switching to Variant A (2D SVG Bench) keeps full functionality.';
   }
+  return null;
 }
 
 function createToonGradientMap() {
@@ -303,15 +297,16 @@ export default function RampBench3D({
 
     let renderer;
     try {
-      const canvas = document.createElement('canvas');
-      const gl2 = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
-      if (!gl2) {
-        queueMicrotask(() => {
-          setWebglError('WebGL2 context could not be initialized on this device.');
-        });
-        return undefined;
-      }
-      renderer = new THREE.WebGLRenderer({ canvas, context: gl2, antialias: true });
+      // Three.js r163+ uses WebGL2 natively. Use an opaque drawing buffer with
+      // preserveDrawingBuffer so live screenshots, resizes, and compositor swaps
+      // never flash blank black behind the projected perimeter labels.
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        depth: true,
+        powerPreference: 'default',
+        preserveDrawingBuffer: true,
+      });
     } catch {
       queueMicrotask(() => {
         setWebglError('WebGL2 renderer failed to start on this device.');
@@ -319,21 +314,31 @@ export default function RampBench3D({
       return undefined;
     }
 
-    const initW = Math.max(240, container.clientWidth || 680);
-    const initH = Math.max(220, container.clientHeight || 328);
+    const rect = container.getBoundingClientRect();
+    const initW = Math.max(240, Math.floor(rect.width || container.clientWidth || 680));
+    const initH = Math.max(220, Math.floor(rect.height || container.clientHeight || 328));
     const initAspect = initW / initH;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     renderer.setPixelRatio(dpr);
     renderer.setSize(initW, initH, false);
+    renderer.setClearColor(0x07090d, 1);
+    renderer.domElement.className = 'block w-full h-full';
+    renderer.domElement.style.position = 'absolute';
+    renderer.domElement.style.inset = '0';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.replaceChildren(renderer.domElement);
 
+    let rafId = 0;
     const onContextLost = (e) => {
       e.preventDefault();
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       setWebglError('WebGL2 graphics context was interrupted. Switch back to Variant A (2D SVG).');
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
@@ -352,14 +357,14 @@ export default function RampBench3D({
     camera.lookAt(currentLookAt);
 
     // Clean diagram lighting for MeshToonMaterial
-    const ambient = new THREE.AmbientLight(0xdbeafe, 0.74);
+    const ambient = new THREE.AmbientLight(0xdbeafe, 0.85);
     scene.add(ambient);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
     keyLight.position.set(1.4, 2.4, 1.8);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x00d4aa, 0.45);
+    const rimLight = new THREE.DirectionalLight(0x00d4aa, 0.5);
     rimLight.position.set(-1.6, 1.2, -1.4);
     scene.add(rimLight);
 
@@ -367,10 +372,10 @@ export default function RampBench3D({
 
     // Static bench group
     const staticBenchGroup = new THREE.Group();
-    const benchMat = new THREE.MeshToonMaterial({ color: 0x151921, gradientMap });
+    const benchMat = new THREE.MeshToonMaterial({ color: 0x1b2230, gradientMap });
     const benchMesh = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.05, 0.84), benchMat);
     benchMesh.position.set(-0.04, BENCH_Y - 0.025, 0);
-    addOutlineEdges(benchMesh, 0x2c3442, 0.7);
+    addOutlineEdges(benchMesh, 0x3b475c, 0.78);
     staticBenchGroup.add(benchMesh);
 
     // Calibrated bench reference grid lines
@@ -658,38 +663,11 @@ export default function RampBench3D({
     };
     runtimeRef.current = rt;
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const w = Math.max(240, Math.floor(entry.contentRect.width));
-        const h = Math.max(220, Math.floor(entry.contentRect.height));
-        const aspect = w / h;
-        rt.width = w;
-        rt.height = h;
-        rt.aspect = aspect;
-        camera.aspect = aspect;
-        camera.updateProjectionMatrix();
-        renderer.setSize(w, h, false);
-
-        const preset = CAMERA_PRESETS.find((p) => p.id === rt.presetId) || CAMERA_PRESETS[1];
-        const fitted = computeFittedCamera(preset, aspect, propsRef.current.rampHeightM);
-        rt.targetCamPos.copy(fitted.position);
-        rt.targetLookAt.copy(fitted.target);
-        if (!rt.isLerping) {
-          camera.position.copy(fitted.position);
-          currentLookAt.copy(fitted.target);
-          camera.lookAt(currentLookAt);
-        }
-      }
-    });
-    resizeObserver.observe(container);
-
     const clearBeamColor = new THREE.Color(0x00d4aa);
     const interruptedBeamColor = new THREE.Color(0xff6b35);
     const tmpWorldPos = new THREE.Vector3();
-    let rafId = 0;
 
-    const animate = () => {
-      rafId = requestAnimationFrame(animate);
+    const renderFrame = () => {
       const p = propsRef.current;
       const live = motionRef ? motionRef.current : p.currentMotion;
       const travelM = live?.s ?? 0;
@@ -936,6 +914,44 @@ export default function RampBench3D({
       }
     };
 
+    const resizeObserver = new ResizeObserver((entries) => {
+      let didResize = false;
+      for (const entry of entries) {
+        const w = Math.max(240, Math.floor(entry.contentRect.width));
+        const h = Math.max(220, Math.floor(entry.contentRect.height));
+        if (w === rt.width && h === rt.height) continue;
+        const aspect = w / h;
+        rt.width = w;
+        rt.height = h;
+        rt.aspect = aspect;
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+
+        const preset = CAMERA_PRESETS.find((p) => p.id === rt.presetId) || CAMERA_PRESETS[1];
+        const fitted = computeFittedCamera(preset, aspect, propsRef.current.rampHeightM);
+        rt.targetCamPos.copy(fitted.position);
+        rt.targetLookAt.copy(fitted.target);
+        if (!rt.isLerping) {
+          camera.position.copy(fitted.position);
+          currentLookAt.copy(fitted.target);
+          camera.lookAt(currentLookAt);
+        }
+        didResize = true;
+      }
+      if (didResize) {
+        renderFrame();
+      }
+    });
+    resizeObserver.observe(container);
+
+    // Render synchronously on mount so the canvas is never blank before the first rAF
+    renderFrame();
+
+    const animate = () => {
+      rafId = requestAnimationFrame(animate);
+      renderFrame();
+    };
     rafId = requestAnimationFrame(animate);
 
     return () => {
@@ -947,6 +963,7 @@ export default function RampBench3D({
       rulerTex?.dispose();
       verticalRulerTex?.dispose();
       renderer.dispose();
+      renderer.domElement.remove();
       runtimeRef.current = null;
     };
   }, [motionRef, webglError]);
@@ -981,17 +998,17 @@ export default function RampBench3D({
   const isLightGates = timingMode === 'light_gates';
 
   return (
-    <div className="relative w-full h-full min-h-[280px] bg-[#07090D] border border-[#1F1F1F] rounded-lg overflow-hidden">
+    <div className="relative w-full h-[300px] sm:h-[340px] lg:h-full lg:min-h-[300px] bg-[#07090D] border border-[#1F1F1F] rounded-lg overflow-hidden">
       <div
         ref={mountRef}
-        className="w-full h-full min-h-[280px]"
+        className="absolute inset-0 z-0 w-full h-full"
         role="img"
         aria-label={`Procedural 3D ramp bench showing toy car at height ${rampHeightM.toFixed(2)} m over distance ${trackDistanceM.toFixed(2)} m with 90 degree set square, vertical metre ruler, and AO3 measurement labels`}
       />
 
       {/* Crisp 1px SVG Leader Lines + Anchor Dots connecting 3D apparatus features to Perimeter Callout Pills */}
       <svg
-        className="absolute inset-0 w-full h-full pointer-events-none"
+        className="absolute inset-0 z-10 w-full h-full bg-transparent pointer-events-none"
         aria-hidden="true"
       >
         <line ref={lineHRef} stroke="#00D4AA" strokeOpacity="0.6" strokeWidth="1" strokeDasharray="3 2" style={{ opacity: 0 }} />
@@ -1017,7 +1034,7 @@ export default function RampBench3D({
       </svg>
 
       {/* Projected 3D->2D Perimeter AO3 Measurement Labels cleanly displaced off the toy car */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+      <div className="absolute inset-0 z-10 bg-transparent pointer-events-none overflow-hidden" aria-hidden="true">
         <div
           ref={labelHRef}
           className="absolute top-0 left-0 px-2 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#00D4AA]/60 font-studio-mono text-[9.5px] text-[#00D4AA] whitespace-nowrap"
@@ -1080,7 +1097,7 @@ export default function RampBench3D({
       </div>
 
       {/* Top-Left Camera Presets + Labels Toggle */}
-      <div className="absolute top-2 left-2 flex flex-wrap items-center gap-1.5">
+      <div className="absolute top-2 left-2 z-20 flex flex-wrap items-center gap-1.5">
         <div
           className="flex items-center gap-1.5"
           role="group"
@@ -1136,7 +1153,7 @@ export default function RampBench3D({
       {/* Live 3D Instrument Readout Box */}
       <div
         className={[
-          'absolute top-2 right-2 bg-[#0D0D0D]/92 border rounded-md px-2.5 py-1.5 pointer-events-none',
+          'absolute top-2 right-2 z-20 bg-[#0D0D0D]/92 border rounded-md px-2.5 py-1.5 pointer-events-none',
           isLightGates ? 'border-[#00D4AA]/45' : 'border-[#1F1F1F]',
         ].join(' ')}
       >
@@ -1157,7 +1174,7 @@ export default function RampBench3D({
       </div>
 
       {/* Bottom AO3 Legend Strip matching Variant A */}
-      <div className="absolute inset-x-0 bottom-0 px-2.5 py-1 bg-[#0D0F13]/90 border-t border-[#1F1F1F] flex items-center justify-between gap-2 pointer-events-none font-studio-mono text-[9.5px] text-[#9CA3AF]">
+      <div className="absolute inset-x-0 bottom-0 z-20 px-2.5 py-1 bg-[#0D0F13]/90 border-t border-[#1F1F1F] flex items-center justify-between gap-2 pointer-events-none font-studio-mono text-[9.5px] text-[#9CA3AF]">
         <span className="truncate">VARIANT B: 3D TOON RAMP · 90° SET SQUARE TO BENCH</span>
         <span className="shrink-0">
           SLOPE {angleDeg.toFixed(1)}° · RUNWAY {rampLengthM.toFixed(2)} m

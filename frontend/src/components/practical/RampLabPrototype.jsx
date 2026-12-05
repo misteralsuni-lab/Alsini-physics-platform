@@ -1032,7 +1032,7 @@ export default function RampLabPrototype({ session = null }) {
             {/* Panel 1: Ramp Stage (2D SVG or 3D Three.js) with bottom-right Expand Ramp / Exit Focus toggle */}
             <div
               className={[
-                'relative min-h-[280px] lg:min-h-0 h-full ramp-stage-panel',
+                'relative h-[300px] sm:h-[340px] lg:h-full lg:min-h-[300px] ramp-stage-panel',
                 isRampFocus
                   ? 'lg:col-span-8 lg:col-start-1 lg:row-start-1 lg:row-span-2'
                   : 'lg:col-span-7 lg:col-start-1 lg:row-start-1',
@@ -1066,7 +1066,7 @@ export default function RampLabPrototype({ session = null }) {
                 </Suspense>
               )}
 
-              {/* Bottom-Right Expand Ramp / Exit Focus (Esc) Toggle */}
+              {/* Bottom-Right Expand Ramp / Exit Focus (Esc) Toggle (lg+ split layout only) */}
               <button
                 type="button"
                 onClick={() => setIsRampFocus((prev) => !prev)}
@@ -1077,16 +1077,28 @@ export default function RampLabPrototype({ session = null }) {
                     : 'Expand Ramp into Focus View with live graph and compact table on the right'
                 }
                 className={[
-                  'absolute bottom-8 right-2 z-20 min-h-[44px] px-2.5 py-1 rounded-md border text-[11.5px] font-medium inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors',
+                  'ramp-focus-toggle hidden lg:inline-flex items-center justify-center gap-1.5 whitespace-nowrap absolute bottom-10 right-3 z-20 min-h-[44px] min-w-[44px] max-w-[calc(100%-1.5rem)] px-3 rounded-md border text-xs font-medium backdrop-blur-sm transition-colors',
                   isRampFocus
                     ? 'bg-[#00D4AA]/20 border-[#00D4AA]/60 text-[#00D4AA]'
-                    : 'bg-[#0D0D0D]/88 border-white/[0.16] hover:border-[#00D4AA]/55 text-[#E5E7EB] hover:text-[#FFFFFF]',
+                    : 'bg-[#0D0D0D]/90 border-[#1F1F1F] hover:border-[#00D4AA]/55 text-[#C8CDD5] hover:text-white',
                 ].join(' ')}
               >
                 {isRampFocus ? (
-                  <Minimize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <Minimize2
+                    width={16}
+                    height={16}
+                    className="w-4 h-4 shrink-0"
+                    style={{ width: 16, height: 16 }}
+                    aria-hidden="true"
+                  />
                 ) : (
-                  <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <Maximize2
+                    width={16}
+                    height={16}
+                    className="w-4 h-4 shrink-0"
+                    style={{ width: 16, height: 16 }}
+                    aria-hidden="true"
+                  />
                 )}
                 <span>{isRampFocus ? 'Exit Focus (Esc)' : 'Expand Ramp'}</span>
               </button>

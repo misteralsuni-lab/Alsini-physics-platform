@@ -1003,6 +1003,15 @@ details.studio-disclosure:not([open])::details-content {
   .ramp-tutor-popover {
     border: 1px solid CanvasText;
   }
+
+  .ramp-focus-toggle {
+    border: 1px solid CanvasText;
+  }
+
+  .ramp-focus-toggle[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 /* ==========================================================================
@@ -1030,7 +1039,8 @@ details.studio-disclosure:not([open])::details-content {
   justify-content: center;
 }
 
-.ramp-stage-panel svg {
+/* Keep untouched 2D SVG diagram locked to Middle Stage height without blowing up button icons or 3D overlay SVGs */
+.ramp-stage-panel svg[role="img"] {
   max-block-size: 100%;
   inline-size: 100%;
   block-size: auto;
