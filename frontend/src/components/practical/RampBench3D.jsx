@@ -3,8 +3,10 @@ import * as THREE from 'three';
 import { Eye, AlertTriangle, Tag } from 'lucide-react';
 import {
   RAMP_LENGTH_M,
+  START_MARK_M,
   DEFAULT_CARD_LENGTH_M,
   computeRampAngleDeg,
+  computeGateInterruptState,
 } from '../../lib/rampLabPhysics';
 import { resolvePerimeterCallouts } from '../../lib/ramp3dCallouts';
 
@@ -209,6 +211,7 @@ export default function RampBench3D({
   currentMotion,
   motionRef = null,
   onFallbackTo2D,
+  setupAudit = null,
 }) {
   const mountRef = useRef(null);
   const runtimeRef = useRef(null);
@@ -248,6 +251,7 @@ export default function RampBench3D({
     cardLengthM,
     currentMotion,
     showLabels: true,
+    setupAudit,
   });
 
   const [cameraPreset, setCameraPreset] = useState('bench');
@@ -267,6 +271,7 @@ export default function RampBench3D({
       cardLengthM,
       currentMotion,
       showLabels,
+      setupAudit,
     };
     const rt = runtimeRef.current;
     if (rt) {
@@ -276,7 +281,7 @@ export default function RampBench3D({
       rt.targetLookAt.copy(fitted.target);
       rt.isLerping = true;
     }
-  }, [rampHeightM, rampLengthM, trackDistanceM, timingMode, cardLengthM, currentMotion, showLabels]);
+  }, [rampHeightM, rampLengthM, trackDistanceM, timingMode, cardLengthM, currentMotion, showLabels, setupAudit]);
 
   const handleSelectCamera = useCallback((presetId) => {
     const preset = CAMERA_PRESETS.find((p) => p.id === presetId) || CAMERA_PRESETS[1];
@@ -387,6 +392,7 @@ export default function RampBench3D({
 
     // Vertical Metre Ruler + 90 degree Set-Square (AO3 vertical height reference)
     const verticalRulerGroup = new THREE.Group();
+    const verticalRulerPivot = new THREE.Group();
     const verticalRulerTex = createVerticalRulerTexture();
     const vRulerH = 0.36;
     const vRulerMesh = new THREE.Mesh(
@@ -395,7 +401,8 @@ export default function RampBench3D({
     );
     vRulerMesh.position.set(0, vRulerH / 2, 0);
     addOutlineEdges(vRulerMesh, 0x343a46, 0.8);
-    verticalRulerGroup.add(vRulerMesh);
+    verticalRulerPivot.add(vRulerMesh);
+    verticalRulerGroup.add(verticalRulerPivot);
 
     // 90 degree Set-square triangle resting flush on the bench next to the vertical ruler
     const setSquareShape = new THREE.Shape();
@@ -502,9 +509,14 @@ export default function RampBench3D({
     rampLocal.add(finishStrip);
 
     // Subtle purple vertical eye-level sightline post above Finish mark (Stopwatch mode)
+    const sightlineMat = new THREE.MeshBasicMaterial({
+      color: 0xa79bff,
+      transparent: true,
+      opacity: 0.85,
+    });
     const sightlineMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0018, 0.0018, 0.13, 8),
-      new THREE.MeshBasicMaterial({ color: 0xa79bff, transparent: true, opacity: 0.7 })
+      new THREE.CylinderGeometry(0.0022, 0.0022, 0.14, 10),
+      sightlineMat
     );
     sightlineMesh.position.set(0.84, 0.175, 0);
     rampLocal.add(sightlineMesh);
@@ -670,7 +682,11 @@ export default function RampBench3D({
     const renderFrame = () => {
       const p = propsRef.current;
       const live = motionRef ? motionRef.current : p.currentMotion;
-      const travelM = live?.s ?? 0;
+      // BUG-02: physicalTravelM coasts cleanly past FINISH / GATE 2 to the end bumper cushion
+      const travelM = live?.physicalTravelM ?? live?.s ?? 0;
+      const audit = p.setupAudit;
+      const isRulerFixed = !audit || Boolean(audit.rulerFixed);
+      const isEyeFixed = !audit || Boolean(audit.eyeFixed);
 
       const curAngleDeg = computeRampAngleDeg(p.rampHeightM, p.rampLengthM);
       const angleRad = (curAngleDeg * Math.PI) / 180;
@@ -680,6 +696,9 @@ export default function RampBench3D({
       const topWorldX = PIVOT_X - RAMP_LENGTH_M * Math.cos(angleRad);
       const topWorldY = BENCH_Y + RAMP_THICKNESS + RAMP_LENGTH_M * Math.sin(angleRad);
       verticalRulerGroup.position.set(topWorldX - 0.11, BENCH_Y, 0.02);
+      verticalRulerPivot.rotation.z = isRulerFixed ? 0 : 0.24;
+      setSquareMesh.visible = isRulerFixed;
+      heightPointer.visible = isRulerFixed;
       heightPointer.position.set(0.062, topWorldY, 0);
       anchorH.position.set(0.0, Math.max(0.09, topWorldY * 0.92), 0.012);
       anchorSetSquare.position.set(0.045, 0.032, 0.012);
@@ -705,7 +724,7 @@ export default function RampBench3D({
         }
       }
 
-      const startM = 0.04;
+      const startM = START_MARK_M;
       const finishM = Math.min(RAMP_LENGTH_M - 0.04, startM + p.trackDistanceM);
       startStrip.position.x = startM;
       finishStrip.position.x = finishM;
@@ -719,7 +738,7 @@ export default function RampBench3D({
       gate2.grp.visible = isLG;
       sightlineMesh.visible = !isLG;
 
-      const carFrontM = Math.min(RAMP_LENGTH_M - 0.03, startM + travelM);
+      const carFrontM = Math.min(RAMP_LENGTH_M - 0.025, startM + travelM);
       carGroup.position.set(carFrontM, 0, 0);
       cardGroup.visible = isLG;
       cardGroup.scale.x = p.cardLengthM;
@@ -740,8 +759,12 @@ export default function RampBench3D({
       if (isLG) {
         gate1.grp.position.x = startM;
         gate2.grp.position.x = finishM;
-        const g1Broken = carFrontM >= startM && carFrontM - p.cardLengthM <= startM;
-        const g2Broken = carFrontM >= finishM && carFrontM - p.cardLengthM <= finishM;
+        const gateState = computeGateInterruptState({
+          carFrontM,
+          startMarkM: startM,
+          finishMarkM: finishM,
+          cardLengthM: p.cardLengthM,
+        });
 
         const updateGateBeam = (gate, broken) => {
           const activeColor = broken ? interruptedBeamColor : clearBeamColor;
@@ -750,17 +773,20 @@ export default function RampBench3D({
           gate.podMat.color.copy(activeColor);
           gate.beamMat.opacity = broken ? 1.0 : 0.88;
         };
-        updateGateBeam(gate1, g1Broken);
-        updateGateBeam(gate2, g2Broken);
+        updateGateBeam(gate1, gateState.gate1Interrupted);
+        updateGateBeam(gate2, gateState.gate2Interrupted);
       }
 
       // Position AO3 3D anchor points directly on each physical apparatus feature
       const gateAnchorY = isLG ? 0.155 : 0.014;
+      const eyePostX = isEyeFixed ? finishM : Math.max(startM + 0.12, finishM - 0.18);
       anchorStart.position.set(startM, gateAnchorY, 0);
       anchorFinish.position.set(finishM, gateAnchorY, 0);
       anchorS.position.set((startM + finishM) / 2, 0.005, RAMP_WIDTH / 2 + 0.06);
-      sightlineMesh.position.set(finishM, 0.105, 0);
-      anchorEye.position.set(finishM, 0.17, 0);
+      sightlineMesh.position.set(eyePostX, 0.105, 0);
+      sightlineMesh.rotation.z = isEyeFixed ? 0 : -0.38;
+      sightlineMat.color.setHex(isEyeFixed ? 0xa79bff : 0xff6b35);
+      anchorEye.position.set(eyePostX, 0.17, 0);
 
       if (rt.isLerping) {
         camera.position.lerp(rt.targetCamPos, 0.14);
@@ -854,7 +880,7 @@ export default function RampBench3D({
             zone: 'left',
             anchorX: pSet?.x ?? 0,
             anchorY: pSet?.y ?? 0,
-            visible: Boolean(pSet),
+            visible: Boolean(pSet) && isRulerFixed,
             ...measure(labelSetSquareRef.current, 92),
           },
           {
@@ -996,9 +1022,13 @@ export default function RampBench3D({
   }
 
   const isLightGates = timingMode === 'light_gates';
+  const isAuditMode = Boolean(setupAudit);
+  const isRulerFixed = !isAuditMode || Boolean(setupAudit.rulerFixed);
+  const isEyeFixed = !isAuditMode || Boolean(setupAudit.eyeFixed);
+  const hasInteractiveCallout = !isRulerFixed || (!isEyeFixed && !isLightGates);
 
   return (
-    <div className="relative w-full h-[300px] sm:h-[340px] lg:h-full lg:min-h-[300px] bg-[#07090D] border border-[#1F1F1F] rounded-lg overflow-hidden">
+    <div className="relative w-full h-full min-h-[210px] bg-[#07090D] border border-[#1F1F1F] rounded-lg overflow-hidden">
       <div
         ref={mountRef}
         className="absolute inset-0 z-0 w-full h-full"
@@ -1011,8 +1041,15 @@ export default function RampBench3D({
         className="absolute inset-0 z-10 w-full h-full bg-transparent pointer-events-none"
         aria-hidden="true"
       >
-        <line ref={lineHRef} stroke="#00D4AA" strokeOpacity="0.6" strokeWidth="1" strokeDasharray="3 2" style={{ opacity: 0 }} />
-        <circle ref={dotHRef} r="2.4" fill="#00D4AA" style={{ opacity: 0 }} />
+        <line
+          ref={lineHRef}
+          stroke={isRulerFixed ? '#00D4AA' : '#FF6B35'}
+          strokeOpacity="0.65"
+          strokeWidth="1"
+          strokeDasharray="3 2"
+          style={{ opacity: 0 }}
+        />
+        <circle ref={dotHRef} r="2.4" fill={isRulerFixed ? '#00D4AA' : '#FF6B35'} style={{ opacity: 0 }} />
 
         <line ref={lineSetSquareRef} stroke="#00D4AA" strokeOpacity="0.5" strokeWidth="1" strokeDasharray="3 2" style={{ opacity: 0 }} />
         <circle ref={dotSetSquareRef} r="2.2" fill="#00D4AA" style={{ opacity: 0 }} />
@@ -1026,25 +1063,49 @@ export default function RampBench3D({
         <line ref={lineSRef} stroke="#00D4AA" strokeOpacity="0.6" strokeWidth="1" strokeDasharray="3 2" style={{ opacity: 0 }} />
         <circle ref={dotSRef} r="2.3" fill="#00D4AA" style={{ opacity: 0 }} />
 
-        <line ref={lineEyeRef} stroke="#A79BFF" strokeOpacity="0.65" strokeWidth="1" strokeDasharray="3 2" style={{ opacity: 0 }} />
-        <circle ref={dotEyeRef} r="2.3" fill="#A79BFF" style={{ opacity: 0 }} />
+        <line
+          ref={lineEyeRef}
+          stroke={isEyeFixed ? '#A79BFF' : '#FF6B35'}
+          strokeOpacity="0.7"
+          strokeWidth="1"
+          strokeDasharray="3 2"
+          style={{ opacity: 0 }}
+        />
+        <circle ref={dotEyeRef} r="2.3" fill={isEyeFixed ? '#A79BFF' : '#FF6B35'} style={{ opacity: 0 }} />
 
         <line ref={lineCardRef} stroke="#F5F5F5" strokeOpacity="0.65" strokeWidth="1" style={{ opacity: 0 }} />
         <circle ref={dotCardRef} r="2.3" fill="#F5F5F5" stroke="#00D4AA" strokeWidth="0.9" style={{ opacity: 0 }} />
       </svg>
 
       {/* Projected 3D->2D Perimeter AO3 Measurement Labels cleanly displaced off the toy car */}
-      <div className="absolute inset-0 z-10 bg-transparent pointer-events-none overflow-hidden" aria-hidden="true">
-        <div
-          ref={labelHRef}
-          className="absolute top-0 left-0 px-2 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#00D4AA]/60 font-studio-mono text-[9.5px] text-[#00D4AA] whitespace-nowrap"
-          style={{ opacity: 0 }}
-        >
-          Height h = {rampHeightM.toFixed(2)} m
-        </div>
+      <div
+        className="absolute inset-0 z-10 bg-transparent pointer-events-none overflow-hidden"
+        aria-hidden={hasInteractiveCallout ? undefined : true}
+      >
+        {!isRulerFixed ? (
+          <button
+            ref={labelHRef}
+            type="button"
+            onClick={() => setupAudit?.onFixRuler?.()}
+            className="pointer-events-auto cursor-pointer absolute top-0 left-0 min-h-[44px] min-w-[44px] px-2.5 rounded-md bg-[#0D0D0D]/95 border border-[#FF6B35] font-studio-mono text-[10px] font-semibold text-[#FF6B35] hover:bg-[#FF6B35]/20 inline-flex items-center justify-center whitespace-nowrap transition-colors"
+            style={{ opacity: 0 }}
+          >
+            Tap to fix: Tilted ruler
+          </button>
+        ) : (
+          <div
+            ref={labelHRef}
+            aria-hidden="true"
+            className="absolute top-0 left-0 px-2 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#00D4AA]/60 font-studio-mono text-[9.5px] text-[#00D4AA] whitespace-nowrap"
+            style={{ opacity: 0 }}
+          >
+            Height h = {rampHeightM.toFixed(2)} m{isAuditMode ? ' ✓' : ''}
+          </div>
+        )}
 
         <div
           ref={labelSetSquareRef}
+          aria-hidden="true"
           className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#00D4AA]/45 font-studio-mono text-[9px] text-[#00D4AA] whitespace-nowrap"
           style={{ opacity: 0 }}
         >
@@ -1053,6 +1114,7 @@ export default function RampBench3D({
 
         <div
           ref={labelStartRef}
+          aria-hidden="true"
           className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#00D4AA] font-studio-mono text-[9px] font-semibold text-[#00D4AA] whitespace-nowrap"
           style={{ opacity: 0 }}
         >
@@ -1061,6 +1123,7 @@ export default function RampBench3D({
 
         <div
           ref={labelFinishRef}
+          aria-hidden="true"
           className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#FF6B35] font-studio-mono text-[9px] font-semibold text-[#FF6B35] whitespace-nowrap"
           style={{ opacity: 0 }}
         >
@@ -1069,26 +1132,43 @@ export default function RampBench3D({
 
         <div
           ref={labelSRef}
+          aria-hidden="true"
           className="absolute top-0 left-0 px-2 py-0.5 rounded bg-[#050505]/94 border border-[#00D4AA]/55 font-studio-mono text-[9.5px] text-[#F5F5F5] whitespace-nowrap"
           style={{ opacity: 0 }}
         >
           Distance s = {trackDistanceM.toFixed(2)} m
         </div>
 
-        <div
-          ref={labelEyeRef}
-          className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/94 border border-[#A79BFF]/55 font-studio-mono text-[9px] text-[#C4B5FD] inline-flex items-center gap-1 whitespace-nowrap"
-          style={{ opacity: 0 }}
-        >
-          <Eye
-            className="text-[#A79BFF] shrink-0"
-            style={{ width: 11, height: 11 }}
-          />
-          <span>Read ruler at eye level</span>
-        </div>
+        {!isEyeFixed && !isLightGates ? (
+          <button
+            ref={labelEyeRef}
+            type="button"
+            onClick={() => setupAudit?.onFixEye?.()}
+            className="pointer-events-auto cursor-pointer absolute top-0 left-0 min-h-[44px] min-w-[44px] px-2.5 rounded-md bg-[#0D0D0D]/95 border border-[#FF6B35] font-studio-mono text-[10px] font-semibold text-[#FF6B35] hover:bg-[#FF6B35]/20 inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors"
+            style={{ opacity: 0 }}
+          >
+            <Eye className="text-[#FF6B35] shrink-0" style={{ width: 11, height: 11 }} aria-hidden="true" />
+            <span>Tap to fix: Parallax</span>
+          </button>
+        ) : (
+          <div
+            ref={labelEyeRef}
+            aria-hidden="true"
+            className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/94 border border-[#A79BFF]/55 font-studio-mono text-[9px] text-[#C4B5FD] inline-flex items-center gap-1 whitespace-nowrap"
+            style={{ opacity: 0 }}
+          >
+            <Eye
+              className="text-[#A79BFF] shrink-0"
+              style={{ width: 11, height: 11 }}
+              aria-hidden="true"
+            />
+            <span>{isAuditMode ? 'Read at eye level ✓' : 'Read ruler at eye level'}</span>
+          </div>
+        )}
 
         <div
           ref={labelCardRef}
+          aria-hidden="true"
           className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#F5F5F5]/95 border border-[#00D4AA] font-studio-mono text-[9px] font-semibold text-[#050505] whitespace-nowrap"
           style={{ opacity: 0 }}
         >

@@ -1000,6 +1000,11 @@ details.studio-disclosure:not([open])::details-content {
     stroke: Highlight;
   }
 
+  .ramp-anomaly-marker:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
   .ramp-tutor-popover {
     border: 1px solid CanvasText;
   }
@@ -1029,6 +1034,12 @@ details.studio-disclosure:not([open])::details-content {
   inset-inline: 0.45rem;
   inset-block-end: 0;
   border-block-end: 3px solid #00D4AA;
+}
+
+.ramp-anomaly-marker:focus-visible {
+  outline: 2px solid #00D4AA;
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 /* Keep untouched 2D SVG and 3D WebGL ramp benches locked to Middle Stage height */

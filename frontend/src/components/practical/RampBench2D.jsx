@@ -1,8 +1,10 @@
 import React, { useMemo } from 'react';
 import {
   RAMP_LENGTH_M,
+  START_MARK_M,
   DEFAULT_CARD_LENGTH_M,
   computeRampAngleDeg,
+  computeGateInterruptState,
   roundTo,
 } from '../../lib/rampLabPhysics';
 
@@ -31,6 +33,7 @@ export default function RampBench2D({
   cardLengthM = DEFAULT_CARD_LENGTH_M,
   currentMotion,
   idealRun,
+  setupAudit = null,
 }) {
   const angleDeg = useMemo(
     () => computeRampAngleDeg(rampHeightM, rampLengthM),
@@ -51,12 +54,13 @@ export default function RampBench2D({
   const supportSpanY = Math.max(14, BENCH_Y - supportTopY);
   const singleBlockH = supportSpanY / blockCount;
 
-  const startMarkM = 0.04;
+  const startMarkM = START_MARK_M;
   const finishMarkM = Math.min(rampLengthM - 0.04, startMarkM + trackDistanceM);
   const startX = startMarkM * PX_PER_M;
   const finishX = finishMarkM * PX_PER_M;
 
-  const travelM = currentMotion?.s ?? 0;
+  // BUG-02: physicalTravelM continues coasting cleanly through FINISH / GATE 2 to the end bumper
+  const travelM = currentMotion?.physicalTravelM ?? currentMotion?.s ?? 0;
   const carFrontM = Math.min(rampLengthM - 0.03, startMarkM + travelM);
   const carFrontX = carFrontM * PX_PER_M;
   const carLenPx = 64;
@@ -65,11 +69,23 @@ export default function RampBench2D({
   const wheelDeg = ((travelM / 0.018) * 180) / Math.PI;
   const cardLenPx = cardLengthM * PX_PER_M;
 
+  const isAuditMode = Boolean(setupAudit);
+  const isRulerFixed = !isAuditMode || Boolean(setupAudit.rulerFixed);
+  const isEyeFixed = !isAuditMode || Boolean(setupAudit.eyeFixed);
+  const rulerTiltDeg = isRulerFixed ? 0 : -14;
+  const rulerAccent = isRulerFixed ? '#00D4AA' : '#FF6B35';
+  const eyeAccent = isEyeFixed ? '#A79BFF' : '#FF6B35';
+  const eyeX = isEyeFixed ? finishX : Math.max(startX + 48, finishX - 78);
+
   const isLightGates = timingMode === 'light_gates';
-  const gate1Broken =
-    isLightGates && carFrontM >= startMarkM && carFrontM - cardLengthM <= startMarkM;
-  const gate2Broken =
-    isLightGates && carFrontM >= finishMarkM && carFrontM - cardLengthM <= finishMarkM;
+  const gateState = computeGateInterruptState({
+    carFrontM,
+    startMarkM,
+    finishMarkM,
+    cardLengthM,
+  });
+  const gate1Broken = isLightGates && gateState.gate1Interrupted;
+  const gate2Broken = isLightGates && gateState.gate2Interrupted;
 
   const lightGates = [
     { id: 'gate1', x: startX, broken: gate1Broken },
@@ -107,7 +123,7 @@ export default function RampBench2D({
   const archTopY = DECK_Y - 65;
 
   return (
-    <div className="relative w-full h-full min-h-[260px] bg-[#050505] border border-[#1F1F1F] rounded-lg overflow-hidden flex items-center justify-center">
+    <div className="relative w-full h-full min-h-[210px] bg-[#050505] border border-[#1F1F1F] rounded-lg overflow-hidden flex items-center justify-center">
       <svg
         viewBox={`0 0 ${SVG_W} ${SVG_H}`}
         preserveAspectRatio="xMidYMid meet"
@@ -131,61 +147,103 @@ export default function RampBench2D({
         <rect x="0" y="0" width={SVG_W} height={BENCH_Y} fill="url(#spec15-bench-grid)" />
 
         {/* Vertical Metre Ruler + 90 degree Set-Square Perpendicular Badge */}
-        <g aria-label="Vertical metre ruler with set square">
-          {/* Horizontal alignment cue from vertical ruler to raised ramp top */}
-          <line
-            x1={verticalRulerX + 8}
-            y1={rulerTopY}
-            x2={topX}
-            y2={rulerTopY}
-            stroke="#00D4AA"
-            strokeOpacity="0.45"
-            strokeWidth="1"
-            strokeDasharray="3 3"
-          />
+        <g
+          role={!isRulerFixed ? 'button' : undefined}
+          tabIndex={!isRulerFixed ? 0 : undefined}
+          aria-label={
+            !isRulerFixed
+              ? 'Setup flaw: vertical metre ruler is tilted without a 90 degree set square. Activate to snap vertical and add set square.'
+              : 'Vertical metre ruler with set square'
+          }
+          onClick={!isRulerFixed ? () => setupAudit?.onFixRuler?.() : undefined}
+          onKeyDown={
+            !isRulerFixed
+              ? (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setupAudit?.onFixRuler?.();
+                  }
+                }
+              : undefined
+          }
+          className={!isRulerFixed ? 'cursor-pointer focus:outline-none' : undefined}
+        >
+          {!isRulerFixed && (
+            <rect
+              x={Math.max(8, verticalRulerX - 142)}
+              y={Math.max(8, rulerTopY - 14)}
+              width={194}
+              height={BENCH_Y - Math.max(8, rulerTopY - 14) + 6}
+              rx="8"
+              fill="rgba(255,107,53,0.12)"
+              stroke="#FF6B35"
+              strokeWidth="2"
+              strokeDasharray="5 3"
+            />
+          )}
 
-          <rect
-            x={verticalRulerX - 8}
-            y={rulerTopY - 4}
-            width={16}
-            height={BENCH_Y - rulerTopY + 4}
-            rx="1.5"
-            fill="#0D0F13"
-            stroke="#343A46"
-            strokeWidth="1"
-          />
-          {Array.from({ length: 7 }).map((_, idx) => {
-            const y = BENCH_Y - idx * ((BENCH_Y - rulerTopY) / 6);
-            return (
-              <line
-                key={idx}
-                x1={verticalRulerX - 8}
-                y1={y}
-                x2={verticalRulerX + (idx % 2 === 0 ? 4 : 0)}
-                y2={y}
-                stroke={idx % 2 === 0 ? '#D1D5DB' : '#6B7280'}
-                strokeWidth="1"
-              />
-            );
-          })}
+          {/* Horizontal alignment cue from vertical ruler to raised ramp top */}
+          {isRulerFixed && (
+            <line
+              x1={verticalRulerX + 8}
+              y1={rulerTopY}
+              x2={topX}
+              y2={rulerTopY}
+              stroke="#00D4AA"
+              strokeOpacity="0.45"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+          )}
+
+          <g transform={`rotate(${rulerTiltDeg} ${verticalRulerX} ${BENCH_Y})`}>
+            <rect
+              x={verticalRulerX - 8}
+              y={rulerTopY - 4}
+              width={16}
+              height={BENCH_Y - rulerTopY + 4}
+              rx="1.5"
+              fill="#0D0F13"
+              stroke={isRulerFixed ? '#343A46' : '#FF6B35'}
+              strokeWidth={isRulerFixed ? 1 : 1.5}
+            />
+            {Array.from({ length: 7 }).map((_, idx) => {
+              const y = BENCH_Y - idx * ((BENCH_Y - rulerTopY) / 6);
+              return (
+                <line
+                  key={idx}
+                  x1={verticalRulerX - 8}
+                  y1={y}
+                  x2={verticalRulerX + (idx % 2 === 0 ? 4 : 0)}
+                  y2={y}
+                  stroke={idx % 2 === 0 ? '#D1D5DB' : '#6B7280'}
+                  strokeWidth="1"
+                />
+              );
+            })}
+          </g>
 
           {/* Set-square right-angle triangle resting on bench */}
-          <polygon
-            points={`${verticalRulerX + 8},${BENCH_Y} ${verticalRulerX + 34},${BENCH_Y} ${verticalRulerX + 8},${BENCH_Y - 26}`}
-            fill="#00D4AA"
-            fillOpacity="0.16"
-            stroke="#00D4AA"
-            strokeWidth="1.2"
-          />
-          <rect
-            x={verticalRulerX + 8}
-            y={BENCH_Y - 8}
-            width={8}
-            height={8}
-            fill="none"
-            stroke="#00D4AA"
-            strokeWidth="1"
-          />
+          {isRulerFixed && (
+            <>
+              <polygon
+                points={`${verticalRulerX + 8},${BENCH_Y} ${verticalRulerX + 34},${BENCH_Y} ${verticalRulerX + 8},${BENCH_Y - 26}`}
+                fill="#00D4AA"
+                fillOpacity="0.18"
+                stroke="#00D4AA"
+                strokeWidth="1.2"
+              />
+              <rect
+                x={verticalRulerX + 8}
+                y={BENCH_Y - 8}
+                width={8}
+                height={8}
+                fill="none"
+                stroke="#00D4AA"
+                strokeWidth="1"
+              />
+            </>
+          )}
 
           {/* Height label positioned cleanly left of the vertical ruler */}
           <line
@@ -193,7 +251,7 @@ export default function RampBench2D({
             y1={hBadgeY + 11}
             x2={verticalRulerX - 8}
             y2={hBadgeY + 11}
-            stroke="#00D4AA"
+            stroke={rulerAccent}
             strokeOpacity="0.6"
             strokeWidth="1"
           />
@@ -204,18 +262,20 @@ export default function RampBench2D({
             height={22}
             rx="4"
             fill="#0D0D0D"
-            stroke="#00D4AA"
-            strokeOpacity="0.55"
+            stroke={rulerAccent}
+            strokeOpacity={isRulerFixed ? 0.55 : 0.95}
           />
           <text
             x={Math.max(74, verticalRulerX - 78)}
             y={hBadgeY + 14.5}
             textAnchor="middle"
-            fill="#00D4AA"
+            fill={rulerAccent}
             fontSize="9.5"
             fontFamily="JetBrains Mono, monospace"
           >
-            Height h = {rampHeightM.toFixed(2)} m
+            {isRulerFixed
+              ? `Height h = ${rampHeightM.toFixed(2)} m`
+              : `h = ${(rampHeightM + 0.02).toFixed(2)} m (tilted)`}
           </text>
         </g>
 
@@ -626,14 +686,48 @@ export default function RampBench2D({
           </g>
 
           {/* Eye-level Sightline Cue at Finish Mark (auto-flips text side to never clip right edge) */}
-          <g transform={`translate(${finishX}, ${DECK_Y - 104})`}>
+          <g
+            transform={`translate(${eyeX}, ${DECK_Y - 104})`}
+            role={!isEyeFixed ? 'button' : undefined}
+            tabIndex={!isEyeFixed ? 0 : undefined}
+            aria-label={
+              !isEyeFixed
+                ? 'Setup flaw: parallax sightline is offset behind FINISH. Activate to align directly over FINISH at eye level.'
+                : 'Read ruler at eye level'
+            }
+            onClick={!isEyeFixed ? () => setupAudit?.onFixEye?.() : undefined}
+            onKeyDown={
+              !isEyeFixed
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setupAudit?.onFixEye?.();
+                    }
+                  }
+                : undefined
+            }
+            className={!isEyeFixed ? 'cursor-pointer focus:outline-none' : undefined}
+          >
+            {!isEyeFixed && (
+              <rect
+                x={eyeLabelLeft ? -156 : -20}
+                y={-18}
+                width={178}
+                height={48}
+                rx="6"
+                fill="rgba(255,107,53,0.12)"
+                stroke="#FF6B35"
+                strokeWidth="1.4"
+                strokeDasharray="4 2"
+              />
+            )}
             <line
               x1={0}
               y1={9}
-              x2={0}
+              x2={finishX - eyeX}
               y2={20}
-              stroke="#A79BFF"
-              strokeWidth="1.2"
+              stroke={eyeAccent}
+              strokeWidth={isEyeFixed ? 1.2 : 1.6}
               strokeDasharray="3 2"
             />
             <ellipse
@@ -642,19 +736,24 @@ export default function RampBench2D({
               rx="8.5"
               ry="4.2"
               fill="#0D0D0D"
-              stroke="#A79BFF"
-              strokeWidth="1.2"
+              stroke={eyeAccent}
+              strokeWidth={isEyeFixed ? 1.2 : 1.6}
             />
-            <circle cx="0" cy="4" r="2" fill="#A79BFF" />
+            <circle cx="0" cy="4" r="2" fill={eyeAccent} />
             <text
               x={eyeLabelLeft ? -13 : 13}
               y="7"
               textAnchor={eyeLabelLeft ? 'end' : 'start'}
-              fill="#C4B5FD"
+              fill={isEyeFixed ? '#C4B5FD' : '#FF6B35'}
               fontSize="9"
+              fontWeight={isEyeFixed ? '400' : '700'}
               fontFamily="JetBrains Mono, monospace"
             >
-              Read at eye level
+              {!isEyeFixed
+                ? 'TAP TO FIX: PARALLAX'
+                : isAuditMode
+                  ? 'Read at eye level ✓'
+                  : 'Read at eye level'}
             </text>
           </g>
         </g>

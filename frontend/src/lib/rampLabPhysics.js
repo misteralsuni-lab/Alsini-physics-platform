@@ -12,6 +12,8 @@
 
 export const RAMP_LENGTH_M = 1.2;
 export const DEFAULT_CARD_LENGTH_M = 0.1;
+export const START_MARK_M = 0.04;
+export const BUMPER_STOP_MARGIN_M = 0.03;
 
 export const RAMP_HEIGHT_PRESETS_M = Object.freeze([0.1, 0.15, 0.2, 0.25, 0.3]);
 export const TRACK_DISTANCE_PRESETS_M = Object.freeze([0.4, 0.6, 0.8, 1.0, 1.2]);
@@ -134,6 +136,109 @@ export function sampleInstantMotion(distanceM, acceleration, elapsedS) {
     progress: ideal.totalTimeS > EPSILON ? clamp(tClamped / ideal.totalTimeS, 0, 1) : 0,
     totalTimeS: ideal.totalTimeS,
     isFinished,
+  };
+}
+
+/**
+ * Compute uniform-acceleration coast-through run parameters (BUG-02):
+ * Decouples the timed interval [0, totalTimeS] over track distanceM (where the
+ * stopwatch/light-gate logger and live graph lock) from the physical travel of
+ * the car continuing smoothly past FINISH / GATE 2 until its front bumper hits
+ * the end-stop cushion at the bottom of the 1.20 m runway.
+ */
+export function computeCoastThroughRun(
+  distanceM,
+  acceleration,
+  rampLengthM = RAMP_LENGTH_M,
+  cardLengthM = DEFAULT_CARD_LENGTH_M
+) {
+  const safeL = Number.isFinite(rampLengthM) && rampLengthM > EPSILON ? rampLengthM : RAMP_LENGTH_M;
+  const safeAcc = Number.isFinite(acceleration) && acceleration > EPSILON ? acceleration : 0.45;
+  const ideal = computeIdealRun(distanceM, safeAcc, cardLengthM);
+
+  const maxPhysicalTravelM = Math.max(0.05, safeL - START_MARK_M - BUMPER_STOP_MARGIN_M);
+  const rawBumperTimeS = Math.sqrt((2 * maxPhysicalTravelM) / safeAcc);
+  const bumperTimeS = Math.max(ideal.totalTimeS, rawBumperTimeS);
+
+  return {
+    ...ideal,
+    maxPhysicalTravelM: roundTo(maxPhysicalTravelM, 4),
+    bumperTimeS: roundTo(bumperTimeS, 4),
+    totalVisualTimeS: roundTo(bumperTimeS, 4),
+  };
+}
+
+/**
+ * Pure optical light-gate beam interruption state helper (BUG-02).
+ * Returns clear -> interrupted -> clear transitions as the 0.10 m interrupt card
+ * enters and fully exits Gate 1 (Start) and Gate 2 (Finish).
+ */
+export function computeGateInterruptState({
+  carFrontM = START_MARK_M,
+  startMarkM = START_MARK_M,
+  finishMarkM = 0.84,
+  cardLengthM = DEFAULT_CARD_LENGTH_M,
+} = {}) {
+  const safeFront = Number.isFinite(carFrontM) ? carFrontM : startMarkM;
+  const safeCard = clamp(Number(cardLengthM) || DEFAULT_CARD_LENGTH_M, 0.02, 0.3);
+  const cardRearM = safeFront - safeCard;
+
+  const gate1Interrupted = safeFront >= startMarkM - 1e-6 && cardRearM <= startMarkM + 1e-6;
+  const gate2Interrupted = safeFront >= finishMarkM - 1e-6 && cardRearM <= finishMarkM + 1e-6;
+
+  return {
+    gate1Interrupted,
+    gate2Interrupted,
+    gate1State: gate1Interrupted ? 'interrupted' : 'clear',
+    gate2State: gate2Interrupted ? 'interrupted' : 'clear',
+  };
+}
+
+/**
+ * Sample synchronized timed telemetry AND physical coast-through position at elapsedS.
+ * - `t`, `s`, `v`, and `progress` lock cleanly once the car crosses FINISH / GATE 2
+ *   so stopwatch/light-gate readouts and d-t / v-t graphs stay exam-accurate.
+ * - `physicalTravelM` continues accelerating smoothly until bumper contact (`hasHitBumper`),
+ *   allowing the 0.10 m interrupt card to pass completely through Gate 2 (#00D4AA -> #FF6B35 -> #00D4AA).
+ */
+export function sampleCoastThroughMotion(
+  distanceM,
+  acceleration,
+  elapsedS,
+  rampLengthM = RAMP_LENGTH_M
+) {
+  const safeAcc = Number.isFinite(acceleration) && acceleration > EPSILON ? acceleration : 0.45;
+  const run = computeCoastThroughRun(distanceM, safeAcc, rampLengthM);
+  const elapsedClamped = clamp(Number(elapsedS) || 0, 0, run.bumperTimeS);
+
+  const hasCrossedFinish = elapsedClamped >= run.totalTimeS - 1e-6;
+  const hasHitBumper = elapsedClamped >= run.bumperTimeS - 1e-6;
+
+  const tTimed = Math.min(elapsedClamped, run.totalTimeS);
+  const sTimed = hasCrossedFinish
+    ? distanceM
+    : Math.min(distanceM, 0.5 * safeAcc * tTimed * tTimed);
+  const vTimed = hasCrossedFinish ? run.finalSpeedMs : safeAcc * tTimed;
+
+  const physicalTravelM = hasHitBumper
+    ? run.maxPhysicalTravelM
+    : Math.min(run.maxPhysicalTravelM, 0.5 * safeAcc * elapsedClamped * elapsedClamped);
+  const benchSpeedMs = hasHitBumper ? 0 : safeAcc * elapsedClamped;
+
+  return {
+    t: roundTo(tTimed, 4),
+    s: roundTo(sTimed, 4),
+    v: roundTo(vTimed, 4),
+    benchSpeedMs: roundTo(benchSpeedMs, 4),
+    physicalTravelM: roundTo(physicalTravelM, 4),
+    progress: run.totalTimeS > EPSILON ? clamp(tTimed / run.totalTimeS, 0, 1) : 0,
+    bumperProgress: run.bumperTimeS > EPSILON ? clamp(elapsedClamped / run.bumperTimeS, 0, 1) : 0,
+    totalTimeS: run.totalTimeS,
+    bumperTimeS: run.bumperTimeS,
+    totalVisualTimeS: run.totalVisualTimeS,
+    hasCrossedFinish,
+    hasHitBumper,
+    isFinished: hasHitBumper,
   };
 }
 
@@ -542,6 +647,44 @@ export function buildVmrTutorContext(state = {}) {
 
   const rampAngleDeg = computeRampAngleDeg(rampHeightM, rampLengthM);
 
+  const rawAudit = state.auditState && typeof state.auditState === 'object' ? state.auditState : null;
+  const auditEnabled = Boolean(rawAudit?.enabled);
+  const auditRulerFixed = !auditEnabled || Boolean(rawAudit?.rulerFixed);
+  const auditEyeFixed = !auditEnabled || Boolean(rawAudit?.eyeFixed);
+  const auditStage2RunCompleted = Boolean(rawAudit?.stage2RunCompleted);
+  const auditAnomalyCircled = Boolean(rawAudit?.anomalyCircled);
+  const auditStage = !auditEnabled
+    ? 'disabled'
+    : !auditRulerFixed || !auditEyeFixed
+      ? 'stage1_apparatus'
+      : !auditStage2RunCompleted
+        ? 'stage1_ready'
+        : !auditAnomalyCircled
+          ? 'stage2_anomaly'
+          : 'complete';
+
+  const auditSummary = auditEnabled
+    ? {
+        enabled: true,
+        stage: auditStage,
+        rulerFixed: auditRulerFixed,
+        eyeFixed: auditEyeFixed,
+        stage2RunCompleted: auditStage2RunCompleted,
+        anomalyCircled: auditAnomalyCircled,
+      }
+    : {
+        enabled: false,
+        stage: 'disabled',
+        rulerFixed: true,
+        eyeFixed: true,
+        stage2RunCompleted: false,
+        anomalyCircled: false,
+      };
+
+  const unfixedFlaws = [];
+  if (auditEnabled && !auditRulerFixed) unfixedFlaws.push('tilted vertical ruler missing 90 deg set square');
+  if (auditEnabled && !auditEyeFixed) unfixedFlaws.push('off-angle parallax sightline');
+
   const ALLOWED_FORMULA_REFS = new Set([
     'ch1.average_speed',
     'ch1.acceleration',
@@ -554,6 +697,24 @@ export function buildVmrTutorContext(state = {}) {
   const resolvedFormulaRef = ALLOWED_FORMULA_REFS.has(state.formulaRef)
     ? state.formulaRef
     : defaultFormulaRef;
+
+  const baseMeasureStr =
+    timingMode === 'light_gates'
+      ? 'Metre ruler at eye level and light gates with 0.10 m card strip'
+      : 'Metre ruler at eye level with set square and handheld stopwatch';
+  const auditMeasureStr = auditEnabled
+    ? unfixedFlaws.length > 0
+      ? `Spot the Error Stage 1: unfixed ${unfixedFlaws.join(' and ')}`
+      : `Spot the Error: vertical ruler + set square and eye-level sightline fixed (${timingMode === 'light_gates' ? 'light gates' : 'stopwatch'})`
+    : baseMeasureStr;
+
+  const auditRepeatStr = auditEnabled
+    ? auditStage === 'stage2_anomaly'
+      ? `Stage 2 post-run audit: ${flatTrials.length} trial(s), circle off-curve stopwatch anomaly on graph`
+      : auditStage === 'complete'
+        ? `Spot the Error audit complete: setup fixed and anomaly circled (${flatTrials.length} trial(s))`
+        : `Spot the Error Stage 1 (${2 - unfixedFlaws.length}/2 setup checks fixed), ${flatTrials.length} trial(s)`
+    : `${flatTrials.length} trial(s) recorded, ${flaggedAnomalies.length} anomaly flag(s), repeat 3 times and average`;
 
   const interactiveState = {
     mode: 'practical_sim',
@@ -571,22 +732,20 @@ export function buildVmrTutorContext(state = {}) {
       trials: flatTrials,
       vmr: {
         vary: ivLabel.slice(0, 160),
-        measure: (
-          timingMode === 'light_gates'
-            ? 'Metre ruler at eye level and light gates with 0.10 m card strip'
-            : 'Metre ruler at eye level with set square and handheld stopwatch'
-        ).slice(0, 160),
-        repeat: `${flatTrials.length} trial(s) recorded, ${flaggedAnomalies.length} anomaly flag(s), repeat 3 times and average`.slice(
-          0,
-          160
-        ),
+        measure: auditMeasureStr.slice(0, 160),
+        repeat: auditRepeatStr.slice(0, 160),
         control_variables: controls.map((c) => c.slice(0, 80)),
       },
     },
   };
 
-  const suggestedPrompt =
-    flaggedAnomalies.length > 0
+  const suggestedPrompt = auditEnabled
+    ? auditStage === 'stage1_apparatus'
+      ? `I am in Spot the Error Stage 1 auditing my Spec 1.5 ramp setup (unfixed: ${unfixedFlaws.join(', ')}). Explain why these apparatus errors distort measurements before I release the car.`
+      : auditStage === 'stage2_anomaly'
+        ? 'I fixed both Stage 1 apparatus checks and ran the car to the end stop, logging an off-curve stopwatch anomaly. Guide me on circling and omitting it to recalculate the mean.'
+        : 'I completed the Spot the Error two-stage AO3 audit (vertical ruler with 90 degree set square, eye-level sightline, and circling the stopwatch anomaly). Debrief my Spec 1.5 marks.'
+    : flaggedAnomalies.length > 0
       ? `Guide me through a Vary, Measure, Repeat debrief on my Spec 1.5 ramp investigation (${ivMode === 'height' ? 'varying ramp height' : 'varying track distance'} with ${timingMode === 'light_gates' ? 'light gates' : 'a stopwatch'}), including how to handle my flagged anomaly.`
       : `Guide me through a Vary, Measure, Repeat (VMR) debrief for my Spec 1.5 ramp practical using ${timingMode === 'light_gates' ? 'light gates and a 0.10 m card strip' : 'a metre ruler and stopwatch'}.`;
 
@@ -598,6 +757,7 @@ export function buildVmrTutorContext(state = {}) {
     activeGraph,
     recordedRows,
     flaggedAnomalies,
+    auditState: auditSummary,
     interactiveState,
     suggestedPrompt,
   };

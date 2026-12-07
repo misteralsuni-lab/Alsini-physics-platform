@@ -27,6 +27,8 @@ import {
   ChevronDown,
   Maximize2,
   Minimize2,
+  ShieldAlert,
+  FlaskConical,
 } from 'lucide-react';
 import RampBench2D from './RampBench2D';
 import RampLabGraphs from './RampLabGraphs';
@@ -41,8 +43,9 @@ import {
   CONTROL_VARIABLES_BASE,
   computeAcceleration,
   computeIdealRun,
+  computeCoastThroughRun,
   sampleRunTelemetry,
-  sampleInstantMotion,
+  sampleCoastThroughMotion,
   simulateTrialTiming,
   computeTrialRowStats,
   buildGraphPlotModel,
@@ -64,13 +67,19 @@ function createInitialRows(ivMode) {
   }));
 }
 
-function createZeroMotion(totalTimeS = 1) {
+function createZeroMotion(totalTimeS = 1, bumperTimeS = totalTimeS) {
   return {
     t: 0,
     s: 0,
     v: 0,
+    benchSpeedMs: 0,
+    physicalTravelM: 0,
     progress: 0,
+    bumperProgress: 0,
     totalTimeS,
+    bumperTimeS,
+    hasCrossedFinish: false,
+    hasHitBumper: false,
     isFinished: false,
   };
 }
@@ -101,8 +110,11 @@ function ThreeFallback() {
 export default function RampLabPrototype({ session = null }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialVariant = (searchParams.get('variant') || 'a').toLowerCase() === 'b' ? 'b' : 'a';
+  const rawModeParam = (searchParams.get('mode') || 'guided').toLowerCase();
+  const initialLabMode = rawModeParam === 'audit' ? 'audit' : 'guided';
 
   const [variant, setVariant] = useState(initialVariant);
+  const [labMode, setLabMode] = useState(initialLabMode); // 'guided' | 'audit'
   const [ivMode, setIvMode] = useState('height'); // 'height' | 'distance'
   const [rampHeightM, setRampHeightM] = useState(0.2);
   const [trackDistanceM, setTrackDistanceM] = useState(0.8);
@@ -110,6 +122,11 @@ export default function RampLabPrototype({ session = null }) {
   const [injectAnomalyNext, setInjectAnomalyNext] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1); // 1 | 0.5
   const [activeGraph, setActiveGraph] = useState('d-t'); // 'd-t' | 'v-t'
+
+  // Optional Two-Stage "Spot the Error" AO3 Audit state (UX-01)
+  const [auditSetupFixed, setAuditSetupFixed] = useState({ ruler: false, eye: false });
+  const [auditStage2RunCompleted, setAuditStage2RunCompleted] = useState(false);
+  const [auditAnomalyCircled, setAuditAnomalyCircled] = useState(false);
 
   const [rows, setRows] = useState(() => createInitialRows('height'));
   const [confirmClear, setConfirmClear] = useState(false);
@@ -259,9 +276,78 @@ export default function RampLabPrototype({ session = null }) {
     (next) => {
       const safe = next === 'b' ? 'b' : 'a';
       setVariant(safe);
-      setSearchParams({ variant: safe }, { replace: true });
+      const nextParams = { variant: safe };
+      if (labMode === 'audit') nextParams.mode = 'audit';
+      setSearchParams(nextParams, { replace: true });
     },
-    [setSearchParams]
+    [labMode, setSearchParams]
+  );
+
+  const handleSwitchLabMode = useCallback(
+    (nextMode) => {
+      const safeMode = nextMode === 'audit' ? 'audit' : 'guided';
+      if (safeMode === labMode) return;
+      stopAnimation();
+      setLabMode(safeMode);
+      const nextParams = { variant };
+      if (safeMode === 'audit') nextParams.mode = 'audit';
+      setSearchParams(nextParams, { replace: true });
+
+      const runInfo = computeCoastThroughRun(
+        trackDistanceM,
+        acceleration,
+        RAMP_LENGTH_M,
+        DEFAULT_CARD_LENGTH_M
+      );
+      const zero = createZeroMotion(runInfo.totalTimeS, runInfo.totalVisualTimeS);
+      motionRef.current = zero;
+      setCurrentMotion(zero);
+
+      if (safeMode === 'audit') {
+        setTimingMode('stopwatch');
+        setAuditSetupFixed({ ruler: false, eye: false });
+        setAuditStage2RunCompleted(false);
+        setAuditAnomalyCircled(false);
+        setGraphFeedback(null);
+        // Ensure active row has 2 clean baseline repeat trials so the Stage 2 stopwatch outlier stands out clearly
+        const currentRow = rowsRef.current.find((r) => Math.abs(r.ivValue - activeIvValue) < 1e-4);
+        if (!currentRow || currentRow.trials.length < 2) {
+          const baseT1 = simulateTrialTiming({
+            idealTimeS: runInfo.totalTimeS,
+            timingMode: 'stopwatch',
+            seed: 101,
+          });
+          const baseT2 = simulateTrialTiming({
+            idealTimeS: runInfo.totalTimeS,
+            timingMode: 'stopwatch',
+            seed: 102,
+          });
+          setRows((prev) => {
+            const nextRows = prev.map((row) =>
+              Math.abs(row.ivValue - activeIvValue) < 1e-4 && row.trials.length < 2
+                ? { ...row, trials: [baseT1, baseT2], excludedIndices: [] }
+                : row
+            );
+            rowsRef.current = nextRows;
+            return nextRows;
+          });
+        }
+        setStatusNote(
+          'Spot the Error Stage 1: Fix the tilted metre ruler (+ 90 deg set square) and off-angle parallax sightline to unlock Release Car.'
+        );
+      } else {
+        setStatusNote('Guided Lab active: pick a preset and tap Release Car.');
+      }
+    },
+    [
+      labMode,
+      variant,
+      trackDistanceM,
+      acceleration,
+      activeIvValue,
+      stopAnimation,
+      setSearchParams,
+    ]
   );
 
   const handleSwitchIvMode = useCallback(
@@ -388,23 +474,95 @@ export default function RampLabPrototype({ session = null }) {
     [ivMode, scrollRowIntoTableView]
   );
 
+  // Two-Stage "Spot the Error" Audit helpers (Part C)
+  const isAuditMode = labMode === 'audit';
+  const auditSetupValid = auditSetupFixed.ruler && auditSetupFixed.eye;
+  const auditSetupFixedCount = (auditSetupFixed.ruler ? 1 : 0) + (auditSetupFixed.eye ? 1 : 0);
+
+  const handleFixAuditSetup = useCallback((key) => {
+    setAuditSetupFixed((prev) => {
+      if (prev[key]) return prev;
+      const next = { ...prev, [key]: true };
+      const bothFixed = next.ruler && next.eye;
+      setStatusNote(
+        bothFixed
+          ? 'Stage 1 complete: ruler vertical with 90 deg set square and eye-level sightline aligned. Press Release Car for Stage 2.'
+          : key === 'ruler'
+            ? 'Fixed vertical ruler + 90 deg set square! Next, align the off-angle parallax sightline over FINISH.'
+            : 'Fixed eye-level sightline over FINISH! Next, snap the vertical ruler and place the 90 deg set square flush on the bench.'
+      );
+      return next;
+    });
+  }, []);
+
+  const handleResetAudit = useCallback(() => {
+    stopAnimation();
+    setTimingMode('stopwatch');
+    setAuditSetupFixed({ ruler: false, eye: false });
+    setAuditStage2RunCompleted(false);
+    setAuditAnomalyCircled(false);
+    setGraphFeedback(null);
+    const runInfo = computeCoastThroughRun(
+      trackDistanceM,
+      acceleration,
+      RAMP_LENGTH_M,
+      DEFAULT_CARD_LENGTH_M
+    );
+    const zero = createZeroMotion(runInfo.totalTimeS, runInfo.totalVisualTimeS);
+    motionRef.current = zero;
+    setCurrentMotion(zero);
+    setStatusNote(
+      'Spot the Error reset. Stage 1: Fix the tilted metre ruler and parallax sightline to unlock Release Car.'
+    );
+  }, [stopAnimation, trackDistanceM, acceleration]);
+
+  const auditSetupProp = useMemo(
+    () =>
+      isAuditMode
+        ? {
+            rulerFixed: auditSetupFixed.ruler,
+            eyeFixed: auditSetupFixed.eye,
+            onFixRuler: () => handleFixAuditSetup('ruler'),
+            onFixEye: () => handleFixAuditSetup('eye'),
+          }
+        : null,
+    [isAuditMode, auditSetupFixed.ruler, auditSetupFixed.eye, handleFixAuditSetup]
+  );
+
   /**
-   * Imperative requestAnimationFrame physics run loop.
-   * Never skips or teleports on prefers-reduced-motion; captures startTimeRef
-   * strictly inside the first rAF callback and records the trial ONLY when
-   * elapsedS >= idealRun.totalTimeS.
+   * Imperative requestAnimationFrame physics run loop with BUG-02 end-stop coast-through.
+   * - Freezes stopwatch/data-logger readout, graph trace, and table logging cleanly at
+   *   `elapsedS >= runInfo.totalTimeS` (s = trackDistanceM), identically at 1x and 0.5x.
+   * - Continues physical car motion smoothly past FINISH / GATE 2 (flashing Gate 2
+   *   #00D4AA -> #FF6B35 -> #00D4AA) until the nose reaches the end stop (`totalVisualTimeS`).
    */
   const handleReleaseCar = useCallback(() => {
+    if (isAuditMode && !auditSetupValid) {
+      setStatusNote(
+        `Stage 1 gate active: fix ${2 - auditSetupFixedCount} remaining apparatus flaw${2 - auditSetupFixedCount === 1 ? '' : 's'} before releasing the car.`
+      );
+      return;
+    }
+
     stopAnimation();
     const runDist = trackDistanceM;
     const runAcc = acceleration;
-    const runIdeal = idealRun;
+    const runInfo = computeCoastThroughRun(
+      runDist,
+      runAcc,
+      RAMP_LENGTH_M,
+      DEFAULT_CARD_LENGTH_M
+    );
     const targetIv = activeIvValue;
-    const mode = timingMode;
-    const injectNow = mode === 'stopwatch' && injectAnomalyNext;
+    const runAuditStage2 = isAuditMode && auditSetupValid;
+    const mode = runAuditStage2 ? 'stopwatch' : timingMode;
+    if (runAuditStage2 && timingMode !== 'stopwatch') {
+      setTimingMode('stopwatch');
+    }
+    const injectNow = runAuditStage2 || (mode === 'stopwatch' && injectAnomalyNext);
     const runRate = playbackRate;
 
-    const zero = createZeroMotion(runIdeal.totalTimeS);
+    const zero = createZeroMotion(runInfo.totalTimeS, runInfo.totalVisualTimeS);
     motionRef.current = zero;
     setCurrentMotion(zero);
     setHighlightedIvValue(targetIv);
@@ -412,27 +570,43 @@ export default function RampLabPrototype({ session = null }) {
     setStatusNote(
       runRate < 1
         ? `Running at ${runRate}x slow motion (real-time physics coordinates preserved)...`
-        : 'Car released from rest at fiducial mark...'
+        : runAuditStage2
+          ? 'Stage 2 run released: timer locks at FINISH while car coasts to the end stop...'
+          : 'Car released from rest at fiducial mark...'
     );
 
     startTimeRef.current = null;
+    let hasLoggedTiming = false;
 
     const step = (frameTime) => {
       if (startTimeRef.current === null) {
         startTimeRef.current = frameTime;
       }
       const elapsedS = ((frameTime - startTimeRef.current) / 1000) * runRate;
-      const t = Math.min(elapsedS, runIdeal.totalTimeS);
-      const sample = sampleInstantMotion(runDist, runAcc, t);
+      const sample = sampleCoastThroughMotion(runDist, runAcc, elapsedS, RAMP_LENGTH_M);
 
       motionRef.current = sample;
       setCurrentMotion(sample);
 
-      if (elapsedS >= runIdeal.totalTimeS) {
+      // Freeze timer/graph and log table trial at exact crossing moment s = trackDistanceM
+      if (!hasLoggedTiming && elapsedS >= runInfo.totalTimeS) {
+        hasLoggedTiming = true;
+        logTrialIntoActiveRow(targetIv, runInfo.totalTimeS, mode, injectNow);
+        if (runAuditStage2) {
+          setAuditStage2RunCompleted(true);
+          setAuditAnomalyCircled(false);
+        }
+      }
+
+      if (elapsedS >= runInfo.totalVisualTimeS) {
         rafRef.current = 0;
         startTimeRef.current = null;
         setIsRunning(false);
-        logTrialIntoActiveRow(targetIv, runIdeal.totalTimeS, mode, injectNow);
+        if (runAuditStage2) {
+          setStatusNote(
+            'Stage 2: Car hit end stop and logged a late/early stopwatch outlier. Tap the orange off-curve x on the graph to circle and omit it.'
+          );
+        }
         return;
       }
 
@@ -441,10 +615,12 @@ export default function RampLabPrototype({ session = null }) {
 
     rafRef.current = requestAnimationFrame(step);
   }, [
+    isAuditMode,
+    auditSetupValid,
+    auditSetupFixedCount,
     stopAnimation,
     trackDistanceM,
     acceleration,
-    idealRun,
     activeIvValue,
     timingMode,
     injectAnomalyNext,
@@ -497,16 +673,25 @@ export default function RampLabPrototype({ session = null }) {
 
       if (!wasExcluded) {
         const prefix = source === 'graph' ? 'Circled anomaly on graph' : 'Circled anomaly';
-        const pill = `${prefix} (${trialLabel} = ${trial.timeS.toFixed(dp)} s) - Mean updated to ${meanText} - Tap again to restore`;
+        const pill =
+          isAuditMode && auditStage2RunCompleted
+            ? `AO3 Audit Complete: circled ${trialLabel} = ${trial.timeS.toFixed(dp)} s and recalculated mean to ${meanText}.`
+            : `${prefix} (${trialLabel} = ${trial.timeS.toFixed(dp)} s) - Mean updated to ${meanText} - Tap again to restore`;
+        if (isAuditMode && auditStage2RunCompleted) {
+          setAuditAnomalyCircled(true);
+        }
         setGraphFeedback(pill);
         setStatusNote(pill);
       } else {
         const pill = `Restored ${trialLabel} = ${trial.timeS.toFixed(dp)} s - Mean updated to ${meanText}`;
+        if (isAuditMode) {
+          setAuditAnomalyCircled(false);
+        }
         setGraphFeedback(pill);
         setStatusNote(pill);
       }
     },
-    [rows, ivMode, trackDistanceM, timingMode]
+    [rows, ivMode, trackDistanceM, timingMode, isAuditMode, auditStage2RunCompleted]
   );
 
   const rowStatsList = useMemo(
@@ -566,8 +751,28 @@ export default function RampLabPrototype({ session = null }) {
         cardLengthM: DEFAULT_CARD_LENGTH_M,
         rows,
         formulaRef: activeTutorTrigger?.formulaRef,
+        auditState: {
+          enabled: isAuditMode,
+          rulerFixed: auditSetupFixed.ruler,
+          eyeFixed: auditSetupFixed.eye,
+          stage2RunCompleted: auditStage2RunCompleted,
+          anomalyCircled: auditAnomalyCircled,
+        },
       }),
-    [ivMode, timingMode, activeGraph, rampHeightM, trackDistanceM, rows, activeTutorTrigger]
+    [
+      ivMode,
+      timingMode,
+      activeGraph,
+      rampHeightM,
+      trackDistanceM,
+      rows,
+      activeTutorTrigger,
+      isAuditMode,
+      auditSetupFixed.ruler,
+      auditSetupFixed.eye,
+      auditStage2RunCompleted,
+      auditAnomalyCircled,
+    ]
   );
 
   const handleActivateTutorTrigger = useCallback(
@@ -614,6 +819,46 @@ export default function RampLabPrototype({ session = null }) {
             <h1 className="font-studio-display text-sm font-semibold text-[#FFFFFF] whitespace-nowrap">
               Spec 1.5 Ramp Lab
             </h1>
+
+            {/* Mode Switch in Top Bar: Guided Lab (default) | Spot the Error (UX-01) */}
+            <div
+              role="tablist"
+              aria-label="Practical mode"
+              className="flex items-center bg-[#0D0D0D] border border-[#1F1F1F] rounded-md p-0.5 gap-0.5"
+            >
+              <button
+                type="button"
+                id="mode-tab-guided"
+                role="tab"
+                aria-selected={!isAuditMode}
+                onClick={() => handleSwitchLabMode('guided')}
+                className={[
+                  'ramp-lab-tab min-h-[44px] px-2.5 rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap',
+                  !isAuditMode
+                    ? 'bg-[#141414] text-[#FFFFFF]'
+                    : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
+                ].join(' ')}
+              >
+                <FlaskConical className="w-3.5 h-3.5 text-[#00D4AA]" aria-hidden="true" />
+                <span>Guided Lab</span>
+              </button>
+              <button
+                type="button"
+                id="mode-tab-audit"
+                role="tab"
+                aria-selected={isAuditMode}
+                onClick={() => handleSwitchLabMode('audit')}
+                className={[
+                  'ramp-lab-tab min-h-[44px] px-2.5 rounded text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap',
+                  isAuditMode
+                    ? 'bg-[#141414] text-[#FFFFFF]'
+                    : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
+                ].join(' ')}
+              >
+                <ShieldAlert className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
+                <span>Spot the Error</span>
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -816,11 +1061,74 @@ export default function RampLabPrototype({ session = null }) {
       <div className="flex-1 min-h-0 w-full max-w-[1480px] mx-auto px-3 lg:px-4 py-2 flex flex-col lg:flex-row gap-2.5 items-stretch lg:overflow-hidden">
         {/* Main Lab Workspace */}
         <main className="flex-1 min-w-0 min-h-0 flex flex-col gap-2 lg:overflow-hidden">
-          {/* Compact Control Ribbon (<= 52px on lg+) */}
+          {/* Compact Control Ribbon (<= 52px on lg+ in Guided Lab; adds concise Spot the Error bar when active) */}
           <section
             aria-label="Experiment controls and run actions"
             className="shrink-0 bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg overflow-hidden"
           >
+            {isAuditMode && (
+              <div className="px-2.5 py-1 border-b border-[#1F1F1F] bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={[
+                      'px-2 py-0.5 rounded-full font-studio-mono text-[10.5px] font-bold border',
+                      !auditSetupValid
+                        ? 'bg-[#FF6B35]/16 border-[#FF6B35] text-[#FF6B35]'
+                        : !auditStage2RunCompleted
+                          ? 'bg-[#A79BFF]/16 border-[#A79BFF] text-[#C4B5FD]'
+                          : !auditAnomalyCircled
+                            ? 'bg-[#FF6B35]/16 border-[#FF6B35] text-[#FF6B35]'
+                            : 'bg-[#00D4AA]/16 border-[#00D4AA] text-[#00D4AA]',
+                    ].join(' ')}
+                  >
+                    {!auditSetupValid
+                      ? `Stage 1: ${auditSetupFixedCount}/2 Apparatus Flaws Fixed`
+                      : !auditStage2RunCompleted
+                        ? 'Stage 1 Fixed · Press Release Car'
+                        : !auditAnomalyCircled
+                          ? 'Stage 2: Circle Off-Curve Anomaly on Graph'
+                          : 'AO3 Audit Complete ✓'}
+                  </span>
+
+                  <button
+                    type="button"
+                    aria-pressed={auditSetupFixed.ruler}
+                    onClick={() => handleFixAuditSetup('ruler')}
+                    className={[
+                      'min-h-[44px] px-2 rounded-md border font-studio-mono text-[10.5px] font-semibold transition-colors',
+                      auditSetupFixed.ruler
+                        ? 'bg-[#00D4AA]/12 border-[#00D4AA]/50 text-[#00D4AA]'
+                        : 'bg-[#FF6B35]/12 border-[#FF6B35]/60 text-[#FF6B35] hover:bg-[#FF6B35]/20',
+                    ].join(' ')}
+                  >
+                    {auditSetupFixed.ruler ? '1. Ruler + 90° Set Square ✓' : 'Fix 1: Tilted Ruler'}
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={auditSetupFixed.eye}
+                    onClick={() => handleFixAuditSetup('eye')}
+                    className={[
+                      'min-h-[44px] px-2 rounded-md border font-studio-mono text-[10.5px] font-semibold transition-colors',
+                      auditSetupFixed.eye
+                        ? 'bg-[#00D4AA]/12 border-[#00D4AA]/50 text-[#00D4AA]'
+                        : 'bg-[#FF6B35]/12 border-[#FF6B35]/60 text-[#FF6B35] hover:bg-[#FF6B35]/20',
+                    ].join(' ')}
+                  >
+                    {auditSetupFixed.eye ? '2. Eye-Level Sightline ✓' : 'Fix 2: Parallax'}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleResetAudit}
+                  className="min-h-[44px] px-2 rounded-md bg-[#141414] hover:bg-[#1C1C1C] border border-[#24262B] text-[11px] font-medium text-[#E5E7EB] inline-flex items-center gap-1 transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Reset Audit</span>
+                </button>
+              </div>
+            )}
             <div className="px-2.5 py-1 flex flex-wrap items-center justify-between gap-1.5">
               {/* 5 Inline IV Preset Pills */}
               <div className="flex items-center gap-1" role="group" aria-label="Preset IV values">
@@ -947,11 +1255,17 @@ export default function RampLabPrototype({ session = null }) {
                 <button
                   type="button"
                   onClick={handleReleaseCar}
-                  disabled={isRunning}
-                  className="min-h-[44px] px-3.5 rounded-md bg-[#00D4AA] hover:bg-[#00E5B8] disabled:opacity-55 text-[#050505] font-studio-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  disabled={isRunning || (isAuditMode && !auditSetupValid)}
+                  className="min-h-[44px] px-3.5 rounded-md bg-[#00D4AA] hover:bg-[#00E5B8] disabled:opacity-45 disabled:cursor-not-allowed text-[#050505] font-studio-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                  <span>{isRunning ? 'Running...' : 'Release Car'}</span>
+                  <span>
+                    {isRunning
+                      ? 'Running...'
+                      : isAuditMode && !auditSetupValid
+                        ? `Fix ${2 - auditSetupFixedCount} Flaw${2 - auditSetupFixedCount === 1 ? '' : 's'} First`
+                        : 'Release Car'}
+                  </span>
                 </button>
 
                 <button
@@ -1049,7 +1363,7 @@ export default function RampLabPrototype({ session = null }) {
                   cardLengthM={DEFAULT_CARD_LENGTH_M}
                   currentMotion={currentMotion}
                   idealRun={idealRun}
-                  reducedMotion={false}
+                  setupAudit={auditSetupProp}
                 />
               ) : (
                 <Suspense fallback={<ThreeFallback />}>
@@ -1062,6 +1376,7 @@ export default function RampLabPrototype({ session = null }) {
                     currentMotion={currentMotion}
                     motionRef={motionRef}
                     onFallbackTo2D={() => handleSwitchVariant('a')}
+                    setupAudit={auditSetupProp}
                   />
                 </Suspense>
               )}

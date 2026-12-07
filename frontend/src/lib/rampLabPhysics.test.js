@@ -2,14 +2,19 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RAMP_LENGTH_M,
+  START_MARK_M,
+  BUMPER_STOP_MARGIN_M,
   RAMP_HEIGHT_PRESETS_M,
   TRACK_DISTANCE_PRESETS_M,
   DEFAULT_CARD_LENGTH_M,
   computeAcceleration,
   computeRampAngleDeg,
   computeIdealRun,
+  computeCoastThroughRun,
+  computeGateInterruptState,
   sampleRunTelemetry,
   sampleInstantMotion,
+  sampleCoastThroughMotion,
   simulateTrialTiming,
   computeTrialRowStats,
   buildGraphPlotModel,
@@ -70,6 +75,74 @@ describe('rampLabPhysics', () => {
     assert.ok(Math.abs(mid.s - dist / 4) < 1e-3);
     assert.ok(Math.abs(mid.progress - 0.5) < 1e-3);
     assert.equal(mid.isFinished, false);
+  });
+
+  it('decouples timer lock at FINISH/GATE 2 from physical coast-through to end bumper (BUG-02)', () => {
+    const a = computeAcceleration(0.2, RAMP_LENGTH_M); // 0.9 m/s^2
+    const dist = 0.8;
+    const run = computeCoastThroughRun(dist, a, RAMP_LENGTH_M, DEFAULT_CARD_LENGTH_M);
+
+    assert.equal(run.maxPhysicalTravelM, 1.13);
+    assert.ok(run.bumperTimeS > run.totalTimeS, 'Car must continue rolling after crossing FINISH / GATE 2');
+
+    // Exactly at FINISH / GATE 2 crossing: timer locks, car nose is at 0.84 m (Gate 2 broken)
+    const atFinish = sampleCoastThroughMotion(dist, a, run.totalTimeS, RAMP_LENGTH_M);
+    assert.equal(atFinish.hasCrossedFinish, true);
+    assert.equal(atFinish.hasHitBumper, false);
+    assert.equal(atFinish.t, run.totalTimeS);
+    assert.equal(atFinish.s, dist);
+    assert.equal(atFinish.v, run.finalSpeedMs);
+    assert.ok(Math.abs(atFinish.physicalTravelM - dist) < 1e-3);
+
+    // Mid-coast past Gate 2: timer & timed s stay locked while car clears 0.10 m interrupt card past Gate 2
+    const midCoastT = (run.totalTimeS + run.bumperTimeS) / 2;
+    const midCoast = sampleCoastThroughMotion(dist, a, midCoastT, RAMP_LENGTH_M);
+    assert.equal(midCoast.t, run.totalTimeS);
+    assert.equal(midCoast.s, dist);
+    assert.equal(midCoast.v, run.finalSpeedMs);
+    assert.ok(midCoast.physicalTravelM > dist + DEFAULT_CARD_LENGTH_M, 'Interrupt card clears Gate 2 during coast');
+    assert.ok(midCoast.benchSpeedMs > 0);
+
+    // On end-stop bumper contact: physical travel reaches 1.13 m (carFront = 1.17 m), benchSpeedMs = 0
+    const atBumper = sampleCoastThroughMotion(dist, a, run.bumperTimeS, RAMP_LENGTH_M);
+    assert.equal(atBumper.hasHitBumper, true);
+    assert.equal(atBumper.isFinished, true);
+    assert.equal(atBumper.t, run.totalTimeS);
+    assert.equal(atBumper.s, dist);
+    assert.equal(atBumper.v, run.finalSpeedMs);
+    assert.equal(atBumper.physicalTravelM, RAMP_LENGTH_M - START_MARK_M - BUMPER_STOP_MARGIN_M);
+    assert.equal(atBumper.benchSpeedMs, 0);
+
+    // Edge case: trackDistanceM = 1.20 m still reaches totalTimeS without NaN or clipping past bumper
+    const fullTrack = sampleCoastThroughMotion(1.2, a, 5.0, RAMP_LENGTH_M);
+    assert.equal(fullTrack.hasHitBumper, true);
+    assert.equal(fullTrack.s, 1.2);
+    assert.equal(fullTrack.physicalTravelM, 1.13);
+    assert.equal(run.totalVisualTimeS, run.bumperTimeS);
+
+    // Gate 2 optical beam transitions cleanly clear -> interrupted -> clear as 0.10 m card passes completely through
+    const finishMarkM = START_MARK_M + dist; // 0.84 m
+    const beforeGate2 = computeGateInterruptState({
+      carFrontM: finishMarkM - 0.02,
+      startMarkM: START_MARK_M,
+      finishMarkM,
+      cardLengthM: DEFAULT_CARD_LENGTH_M,
+    });
+    const insideGate2 = computeGateInterruptState({
+      carFrontM: finishMarkM + 0.04,
+      startMarkM: START_MARK_M,
+      finishMarkM,
+      cardLengthM: DEFAULT_CARD_LENGTH_M,
+    });
+    const clearedGate2 = computeGateInterruptState({
+      carFrontM: finishMarkM + DEFAULT_CARD_LENGTH_M + 0.02,
+      startMarkM: START_MARK_M,
+      finishMarkM,
+      cardLengthM: DEFAULT_CARD_LENGTH_M,
+    });
+    assert.equal(beforeGate2.gate2State, 'clear');
+    assert.equal(insideGate2.gate2State, 'interrupted');
+    assert.equal(clearedGate2.gate2State, 'clear');
   });
 
   it('simulates deterministic seeded timings for stopwatch, injected anomaly, and light gates', () => {
@@ -344,6 +417,45 @@ describe('rampLabPhysics', () => {
       formulaRef: 'malicious.injection',
     });
     assert.equal(spoofedCtx.interactiveState.formula_ref, 'ch1.average_speed');
+
+    // Verify Spot the Error auditState is threaded into buildVmrTutorContext() within ADR-0005 bounds
+    const auditStage1Ctx = buildVmrTutorContext({
+      activeGraph: 'd-t',
+      timingMode: 'stopwatch',
+      auditState: {
+        enabled: true,
+        rulerFixed: false,
+        eyeFixed: true,
+        stage2RunCompleted: false,
+        anomalyCircled: false,
+      },
+    });
+    assert.equal(auditStage1Ctx.auditState.stage, 'stage1_apparatus');
+    assert.ok(auditStage1Ctx.interactiveState.practical_sim.vmr.measure.includes('tilted vertical ruler'));
+    assert.ok(auditStage1Ctx.interactiveState.practical_sim.vmr.measure.length <= 160);
+
+    const auditStage2Ctx = buildVmrTutorContext({
+      activeGraph: 'd-t',
+      timingMode: 'stopwatch',
+      auditState: {
+        enabled: true,
+        rulerFixed: true,
+        eyeFixed: true,
+        stage2RunCompleted: true,
+        anomalyCircled: false,
+      },
+    });
+    assert.equal(auditStage2Ctx.auditState.stage, 'stage2_anomaly');
+    assert.ok(auditStage2Ctx.interactiveState.practical_sim.vmr.repeat.includes('Stage 2'));
+
+    const auditSerialized = JSON.stringify([auditStage1Ctx, auditStage2Ctx]).toLowerCase();
+    for (const word of forbiddenTerms) {
+      assert.equal(
+        auditSerialized.includes(word),
+        false,
+        `Audit VMR context must never contain "${word}"`
+      );
+    }
   });
 
   it('displaces 3D projected labels cleanly off the toy car into perimeter slots with non-overlapping rects and border leader lines', () => {

@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { HelpCircle } from 'lucide-react';
 import ScannableMarkdown from '../lesson/ScannableMarkdown';
+import ExamGridPlotter from './ExamGridPlotter';
 import { roundTo } from '../../lib/rampLabPhysics';
 
 const SVG_W = 540;
@@ -41,7 +42,9 @@ export default function RampLabGraphs({
   onAskTutor = null,
   askTutorLabel = 'Ask AI Tutor about this live graph',
 }) {
+  const [graphView, setGraphView] = useState('live'); // 'live' | 'exam_grid'
   const isVT = activeGraph === 'v-t';
+  const isExamGrid = graphView === 'exam_grid';
 
   const rowMeanMarkers = useMemo(
     () => (Array.isArray(plotModel?.rowMeanMarkers) ? plotModel.rowMeanMarkers : []),
@@ -136,41 +139,110 @@ export default function RampLabGraphs({
     onToggleExcludeTrial?.(pt.ivValue, pt.trialIdx, 'graph');
   };
 
+  // Synchronized chapter-agnostic props for ExamGridPlotter (Part B.3 & B.4)
+  const examGridDataPoints = useMemo(
+    () =>
+      rowMeanMarkers.map((mp) => ({
+        key: mp.ivValue.toFixed(2),
+        ivValue: mp.ivValue,
+        x: mp.meanTimeS,
+        y: isVT ? mp.finalSpeedMs : mp.distanceM,
+        label: isVT
+          ? `Mean (${mp.meanTimeS.toFixed(mp.decimals)} s, ${mp.finalSpeedMs.toFixed(2)} m/s)`
+          : `Mean (${mp.meanTimeS.toFixed(mp.decimals)} s, ${mp.distanceM.toFixed(2)} m)`,
+      })),
+    [rowMeanMarkers, isVT]
+  );
+
+  const examGridAnomalies = useMemo(
+    () =>
+      anomalyMarkers.map((pt) => ({
+        key: pt.key,
+        rowKey: pt.ivValue.toFixed(2),
+        ivValue: pt.ivValue,
+        trialIdx: pt.trialIdx,
+        x: pt.timeS,
+        y: isVT ? pt.finalSpeedMs : pt.distanceM,
+        label: pt.trialLabel,
+        isExcluded: pt.isExcluded,
+        ariaLabel: `Anomalous reading ${pt.trialLabel} = ${pt.timeS.toFixed(pt.decimals)} s${pt.isExcluded ? ', circled and omitted from mean' : ', off best-fit curve'}. Activate to ${pt.isExcluded ? 'restore' : 'circle and omit'}.`,
+      })),
+    [anomalyMarkers, isVT]
+  );
+
+  const examGridBestFit = useMemo(
+    () => bestFitCurve.map((pt) => ({ x: pt.t, y: isVT ? pt.v : pt.s })),
+    [bestFitCurve, isVT]
+  );
+
   return (
     <section className="h-full bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg overflow-hidden flex flex-col">
-      {/* Compact Header with >= 44px Tablet Tabs + Contextual Ask Tutor Trigger */}
+      {/* Compact Header with >= 44px Tablet Tabs (d-t / v-t + Live Trace / Exam Grid) + Ask Tutor */}
       <div className="px-2 py-1 border-b border-[#1F1F1F] bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-1.5 shrink-0">
-        <div
-          role="tablist"
-          aria-label="Synchronized kinematics graph view"
-          className="flex items-center gap-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!isVT}
-            onClick={() => onSelectGraph?.('d-t')}
-            className={[
-              'ramp-lab-tab min-h-[44px] rounded-md text-xs font-medium transition-colors whitespace-nowrap',
-              compact ? 'px-2 py-1' : 'px-2.5 py-1',
-              !isVT ? 'bg-[#141414] text-[#FFFFFF]' : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
-            ].join(' ')}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <div
+            role="tablist"
+            aria-label="Synchronized kinematics graph type"
+            className="flex items-center gap-1"
           >
-            {compact ? 'd-t' : 'Distance-Time (d-t)'}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={isVT}
-            onClick={() => onSelectGraph?.('v-t')}
-            className={[
-              'ramp-lab-tab min-h-[44px] rounded-md text-xs font-medium transition-colors whitespace-nowrap',
-              compact ? 'px-2 py-1' : 'px-2.5 py-1',
-              isVT ? 'bg-[#141414] text-[#FFFFFF]' : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
-            ].join(' ')}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isVT}
+              onClick={() => onSelectGraph?.('d-t')}
+              className={[
+                'ramp-lab-tab min-h-[44px] rounded-md text-xs font-medium transition-colors whitespace-nowrap',
+                compact ? 'px-2 py-1' : 'px-2.5 py-1',
+                !isVT ? 'bg-[#141414] text-[#FFFFFF]' : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
+              ].join(' ')}
+            >
+              {compact ? 'd-t' : 'd-t'}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isVT}
+              onClick={() => onSelectGraph?.('v-t')}
+              className={[
+                'ramp-lab-tab min-h-[44px] rounded-md text-xs font-medium transition-colors whitespace-nowrap',
+                compact ? 'px-2 py-1' : 'px-2.5 py-1',
+                isVT ? 'bg-[#141414] text-[#FFFFFF]' : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
+              ].join(' ')}
+            >
+              {compact ? 'v-t' : 'v-t'}
+            </button>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Graph rendering mode"
+            className="flex items-center bg-[#050505] border border-[#1F1F1F] rounded-md p-0.5 gap-0.5"
           >
-            {compact ? 'v-t' : 'Velocity-Time (v-t)'}
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isExamGrid}
+              onClick={() => setGraphView('live')}
+              className={[
+                'ramp-lab-tab min-h-[44px] px-2 rounded text-[11px] font-medium transition-colors whitespace-nowrap',
+                !isExamGrid ? 'bg-[#141414] text-[#FFFFFF]' : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
+              ].join(' ')}
+            >
+              Live Trace
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isExamGrid}
+              onClick={() => setGraphView('exam_grid')}
+              className={[
+                'ramp-lab-tab min-h-[44px] px-2 rounded text-[11px] font-medium transition-colors whitespace-nowrap',
+                isExamGrid ? 'bg-[#141414] text-[#FFFFFF]' : 'text-[#9CA3AF] hover:text-[#F5F5F5]',
+              ].join(' ')}
+            >
+              Exam Grid
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5 min-w-0">
@@ -202,8 +274,55 @@ export default function RampLabGraphs({
         </div>
       </div>
 
-      {/* Main SVG Plot + Feedback/Formula Footer */}
+      {/* Main SVG Plot (Live Trace OR Interactive Edexcel Exam Grid) */}
       <div className="flex-1 min-h-0 p-2 flex flex-col gap-1.5">
+        {isExamGrid ? (
+          <ExamGridPlotter
+            xAxis={{
+              label: 'Time / s',
+              symbol: 't',
+              unit: 's',
+              min: 0,
+              maxData: Math.max(tMax * 0.85, idealRun?.totalTimeS || 1.35),
+            }}
+            yAxis={
+              isVT
+                ? {
+                    label: 'Velocity / m/s',
+                    symbol: 'v',
+                    unit: 'm/s',
+                    min: 0,
+                    maxData: Math.max(yMax * 0.85, idealRun?.finalSpeedMs || 1.2),
+                  }
+                : {
+                    label: 'Distance / m',
+                    symbol: 's',
+                    unit: 'm',
+                    min: 0,
+                    maxData: Math.max(yMax * 0.85, trackDistanceM),
+                  }
+            }
+            dataPoints={examGridDataPoints}
+            anomalyPoints={examGridAnomalies}
+            bestFitPoints={examGridBestFit}
+            highlightedKey={highlightedIvValue !== null ? highlightedIvValue.toFixed(2) : null}
+            onHighlightPoint={(rowKey) => {
+              const parsed = Number(rowKey);
+              if (Number.isFinite(parsed)) onHighlightRow?.(parsed);
+            }}
+            onToggleAnomaly={(anom) => {
+              onHighlightRow?.(anom.ivValue);
+              onToggleExcludeTrial?.(anom.ivValue, anom.trialIdx, 'graph');
+            }}
+            compact={compact}
+            ariaLabel={
+              isVT
+                ? 'Interactive Edexcel exam graph paper for velocity-time plotting and anomaly circling'
+                : 'Interactive Edexcel exam graph paper for distance-time plotting and anomaly circling'
+            }
+          />
+        ) : (
+          <>
         <div className="flex-1 min-h-0 bg-[#050505] border border-[#1F1F1F] rounded flex items-center justify-center overflow-hidden">
           <svg
             viewBox={`0 0 ${SVG_W} ${SVG_H}`}
@@ -593,6 +712,8 @@ export default function RampLabGraphs({
                 : `**Upward curve:** Increasing gradient shows the toy car is accelerating ($v = \\dfrac{s}{t}$).`}
             </ScannableMarkdown>
           </div>
+        )}
+          </>
         )}
       </div>
     </section>
