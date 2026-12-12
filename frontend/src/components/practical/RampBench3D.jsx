@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MEDIA_CONFIG } from '../../lib/practicalMediaConfig';
 import { Eye, AlertTriangle, Tag } from 'lucide-react';
 import {
   RAMP_LENGTH_M,
@@ -33,24 +35,32 @@ const CAMERA_PRESETS = Object.freeze([
   },
 ]);
 
-function computeFittedCamera(preset, aspect, rampHeightM) {
+function computeFittedCamera(preset, aspect, rampHeightM, boundingBox = null) {
   const safeAspect = Math.max(0.95, Number.isFinite(aspect) ? aspect : 1.9);
   const halfTanV = Math.tan((CAMERA_FOV_DEG * Math.PI) / 360);
 
-  // Full apparatus bounding box including vertical ruler (left) to bumper (right) and open arches
-  const requiredSpanW = 1.68;
-  const requiredSpanH = 0.56 + rampHeightM * 0.42;
+  let requiredSpanW = 1.68;
+  let requiredSpanH = 0.56 + rampHeightM * 0.42;
+  let boxCenterX = preset.targetOffset[0];
+  let boxCenterY = preset.targetOffset[1] + rampHeightM * 0.18;
 
-  const distForW = (requiredSpanW / 2) / (halfTanV * safeAspect);
-  const distForH = (requiredSpanH / 2) / halfTanV;
-  const fittedDist = Math.max(preset.baseDist, distForW * 1.06, distForH * 1.12);
+  if (boundingBox && !boundingBox.isEmpty()) {
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    boundingBox.getSize(size);
+    boundingBox.getCenter(center);
+    requiredSpanW = Math.max(1.35, size.x);
+    requiredSpanH = Math.max(0.48, size.y);
+    boxCenterX = center.x;
+    boxCenterY = center.y;
+  }
+
+  const distForW = (requiredSpanW / (2 * halfTanV * safeAspect)) * 1.10;
+  const distForH = (requiredSpanH / (2 * halfTanV)) * 1.10;
+  const fittedDist = Math.max(distForW, distForH, 1.38);
 
   const dirVec = new THREE.Vector3(...preset.dir).normalize();
-  const target = new THREE.Vector3(
-    preset.targetOffset[0],
-    preset.targetOffset[1] + rampHeightM * 0.18,
-    preset.targetOffset[2]
-  );
+  const target = new THREE.Vector3(boxCenterX, boxCenterY, preset.targetOffset[2]);
   const position = target.clone().addScaledVector(dirVec, fittedDist);
   return { position, target };
 }
@@ -212,6 +222,7 @@ export default function RampBench3D({
   motionRef = null,
   onFallbackTo2D,
   setupAudit = null,
+  modelVariant = 'classic',
 }) {
   const mountRef = useRef(null);
   const runtimeRef = useRef(null);
@@ -242,6 +253,8 @@ export default function RampBench3D({
   const dotCardRef = useRef(null);
 
   const [showLabels, setShowLabels] = useState(true);
+  const [showAo3Hints, setShowAo3Hints] = useState(false);
+  const [, setScultaReady] = useState(false);
 
   const propsRef = useRef({
     rampHeightM,
@@ -251,6 +264,8 @@ export default function RampBench3D({
     cardLengthM,
     currentMotion,
     showLabels: true,
+    showAo3Hints: false,
+    modelVariant,
     setupAudit,
   });
 
@@ -271,6 +286,8 @@ export default function RampBench3D({
       cardLengthM,
       currentMotion,
       showLabels,
+      showAo3Hints,
+      modelVariant,
       setupAudit,
     };
     const rt = runtimeRef.current;
@@ -281,7 +298,7 @@ export default function RampBench3D({
       rt.targetLookAt.copy(fitted.target);
       rt.isLerping = true;
     }
-  }, [rampHeightM, rampLengthM, trackDistanceM, timingMode, cardLengthM, currentMotion, showLabels, setupAudit]);
+  }, [rampHeightM, rampLengthM, trackDistanceM, timingMode, cardLengthM, currentMotion, showLabels, showAo3Hints, modelVariant, setupAudit]);
 
   const handleSelectCamera = useCallback((presetId) => {
     const preset = CAMERA_PRESETS.find((p) => p.id === presetId) || CAMERA_PRESETS[1];
@@ -389,6 +406,150 @@ export default function RampBench3D({
     gridHelper.scale.set(1, 1, 0.42);
     staticBenchGroup.add(gridHelper);
     scene.add(staticBenchGroup);
+
+    // EXP-01 Sculta CAD GLB root (articulated 12-node hierarchy matching sculta_articulation_spec.json)
+    const scultaRoot = new THREE.Group();
+    scultaRoot.visible = false;
+    scene.add(scultaRoot);
+    let scultaNodes = null;
+    let scultaBox = null;
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.load(
+      MEDIA_CONFIG.glbSculta,
+      (gltf) => {
+        const model = gltf.scene;
+        // Align Sculta bench base flush on BENCH_Y and center X/Z identically to 3D Classic (-0.04, 0, 0)
+        const rawBox = new THREE.Box3().setFromObject(model);
+        const rawCenter = new THREE.Vector3();
+        rawBox.getCenter(rawCenter);
+        model.position.set(-0.04 - rawCenter.x, BENCH_Y - rawBox.min.y, -rawCenter.z);
+        scultaRoot.add(model);
+
+        const rampPlankGroup = model.getObjectByName('ramp_plank_group');
+        const supportBlocksGroup = model.getObjectByName('support_blocks_group');
+        const verticalRulerGroup = model.getObjectByName('vertical_ruler_group');
+        const setSquareGroup = model.getObjectByName('set_square_group');
+        const toyCarGroup = model.getObjectByName('toy_car_group');
+        const cardStripMesh = model.getObjectByName('card_strip_mesh');
+        const gate1ArchGroup = model.getObjectByName('gate1_arch_group');
+        const gate1Beam = model.getObjectByName('gate1_beam');
+        const gate2ArchGroup = model.getObjectByName('gate2_arch_group');
+        const gate2Beam = model.getObjectByName('gate2_beam');
+        const endStopMesh = model.getObjectByName('end_stop_mesh');
+
+        // Clone optical beam materials so Gate 1 and Gate 2 flash independently (#00D4AA -> #FF6B35)
+        if (gate1Beam?.material) gate1Beam.material = gate1Beam.material.clone();
+        if (gate2Beam?.material) gate2Beam.material = gate2Beam.material.clone();
+
+        // Painted Start (fiducial, #00D4AA) & Finish (#FF6B35) stripes parented directly to ramp_plank_group
+        // so they articulate seamlessly with the plank at every height h (0.10 m - 0.30 m)
+        const scultaStartStripe = new THREE.Mesh(
+          new THREE.BoxGeometry(0.012, 0.0032, 0.164),
+          new THREE.MeshBasicMaterial({ color: 0x00d4aa })
+        );
+        scultaStartStripe.position.set(-RAMP_LENGTH_M, 0.0238, 0);
+
+        const scultaFinishStripe = new THREE.Mesh(
+          new THREE.BoxGeometry(0.012, 0.0032, 0.164),
+          new THREE.MeshBasicMaterial({ color: 0xff6b35 })
+        );
+        scultaFinishStripe.position.set(0.8 - RAMP_LENGTH_M, 0.0238, 0);
+
+        // Callout anchors parented directly to articulated runway nodes
+        const sAnchorStart = new THREE.Object3D();
+        sAnchorStart.position.set(-RAMP_LENGTH_M, 0.036, 0);
+        const sAnchorFinish = new THREE.Object3D();
+        sAnchorFinish.position.set(0.8 - RAMP_LENGTH_M, 0.036, 0);
+        const sAnchorS = new THREE.Object3D();
+        sAnchorS.position.set(0.4 - RAMP_LENGTH_M, 0.018, 0.10);
+
+        if (rampPlankGroup) {
+          rampPlankGroup.add(
+            scultaStartStripe,
+            scultaFinishStripe,
+            sAnchorStart,
+            sAnchorFinish,
+            sAnchorS
+          );
+        } else {
+          model.add(
+            scultaStartStripe,
+            scultaFinishStripe,
+            sAnchorStart,
+            sAnchorFinish,
+            sAnchorS
+          );
+        }
+
+        // Sculta eye-level sightline bar anchored strictly to the vertical metre ruler (x = -0.60, z = +0.155)
+        const scultaEyeSightMat = new THREE.MeshBasicMaterial({
+          color: 0xa79bff,
+          transparent: true,
+          opacity: 0.9,
+        });
+        const scultaEyeSight = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.0024, 0.0024, 0.13, 10),
+          scultaEyeSightMat
+        );
+        scultaEyeSight.rotation.z = Math.PI / 2;
+        scultaEyeSight.position.set(-0.675, 0.24, 0.155);
+        scultaEyeSight.visible = false;
+        model.add(scultaEyeSight);
+
+        const sAnchorH = new THREE.Object3D();
+        sAnchorH.position.set(0, 0.20, 0);
+        if (verticalRulerGroup) {
+          verticalRulerGroup.add(sAnchorH);
+        } else {
+          sAnchorH.position.set(-0.6, 0.24, 0.155);
+          model.add(sAnchorH);
+        }
+
+        const sAnchorSetSquare = new THREE.Object3D();
+        sAnchorSetSquare.position.set(0.035, 0.045, 0);
+        if (setSquareGroup) {
+          setSquareGroup.add(sAnchorSetSquare);
+        } else {
+          sAnchorSetSquare.position.set(-0.55, 0.085, 0.155);
+          model.add(sAnchorSetSquare);
+        }
+
+        const sAnchorEye = new THREE.Object3D();
+        sAnchorEye.position.set(-0.74, 0.24, 0.155);
+        model.add(sAnchorEye);
+
+        scultaRoot.updateMatrixWorld(true);
+        scultaBox = new THREE.Box3().setFromObject(scultaRoot);
+        scultaNodes = {
+          rampPlankGroup,
+          supportBlocksGroup,
+          verticalRulerGroup,
+          setSquareGroup,
+          toyCarGroup,
+          cardStripMesh,
+          gate1ArchGroup,
+          gate1Beam,
+          gate2ArchGroup,
+          gate2Beam,
+          endStopMesh,
+          startStripe: scultaStartStripe,
+          finishStripe: scultaFinishStripe,
+          eyeSight: scultaEyeSight,
+          eyeSightMat: scultaEyeSightMat,
+          anchors: {
+            h: sAnchorH,
+            setSquare: sAnchorSetSquare,
+            start: sAnchorStart,
+            finish: sAnchorFinish,
+            s: sAnchorS,
+            eye: sAnchorEye,
+          },
+        };
+        setScultaReady(true);
+      },
+      undefined,
+      () => {}
+    );
 
     // Vertical Metre Ruler + 90 degree Set-Square (AO3 vertical height reference)
     const verticalRulerGroup = new THREE.Group();
@@ -508,18 +669,20 @@ export default function RampBench3D({
     finishStrip.position.set(0.84, 0.002, 0.02);
     rampLocal.add(finishStrip);
 
-    // Subtle purple vertical eye-level sightline post above Finish mark (Stopwatch mode)
+    // Horizontal eye-level sightline bar anchored strictly to the Vertical Metre Ruler (height h)
     const sightlineMat = new THREE.MeshBasicMaterial({
       color: 0xa79bff,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
     });
     const sightlineMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0022, 0.0022, 0.14, 10),
+      new THREE.CylinderGeometry(0.0024, 0.0024, 0.13, 10),
       sightlineMat
     );
-    sightlineMesh.position.set(0.84, 0.175, 0);
-    rampLocal.add(sightlineMesh);
+    sightlineMesh.rotation.z = Math.PI / 2;
+    sightlineMesh.position.set(-0.085, 0.2, 0.012);
+    sightlineMesh.visible = false;
+    verticalRulerGroup.add(sightlineMesh);
 
     // Dual Inverted U-Shaped Open-Arch Light Gates (straddling outer ramp edges)
     const buildOpenArchGate = () => {
@@ -657,12 +820,12 @@ export default function RampBench3D({
       new THREE.Object3D(),
       new THREE.Object3D(),
     ];
-    rampLocal.add(anchorStart, anchorFinish, anchorS, anchorEye);
+    rampLocal.add(anchorStart, anchorFinish, anchorS);
     carGroup.add(anchorCard, ...carCornerNodes);
 
     const anchorH = new THREE.Object3D();
     const anchorSetSquare = new THREE.Object3D();
-    verticalRulerGroup.add(anchorH, anchorSetSquare);
+    verticalRulerGroup.add(anchorH, anchorSetSquare, anchorEye);
 
     const rt = {
       presetId: 'bench',
@@ -734,9 +897,10 @@ export default function RampBench3D({
       sSpanRail.position.x = (startM + finishM) / 2;
 
       const isLG = p.timingMode === 'light_gates';
+      const showEyeSightline = Boolean(p.setupAudit?.active) || Boolean(p.showAo3Hints);
       gate1.grp.visible = isLG;
       gate2.grp.visible = isLG;
-      sightlineMesh.visible = !isLG;
+      sightlineMesh.visible = showEyeSightline;
 
       const carFrontM = Math.min(RAMP_LENGTH_M - 0.025, startM + travelM);
       carGroup.position.set(carFrontM, 0, 0);
@@ -779,14 +943,15 @@ export default function RampBench3D({
 
       // Position AO3 3D anchor points directly on each physical apparatus feature
       const gateAnchorY = isLG ? 0.155 : 0.014;
-      const eyePostX = isEyeFixed ? finishM : Math.max(startM + 0.12, finishM - 0.18);
       anchorStart.position.set(startM, gateAnchorY, 0);
       anchorFinish.position.set(finishM, gateAnchorY, 0);
       anchorS.position.set((startM + finishM) / 2, 0.005, RAMP_WIDTH / 2 + 0.06);
-      sightlineMesh.position.set(eyePostX, 0.105, 0);
-      sightlineMesh.rotation.z = isEyeFixed ? 0 : -0.38;
+      // Anchor eye-level parallax sightline strictly to the vertical metre ruler at ramp height h
+      const eyeRulerY = Math.max(0.11, topWorldY);
+      sightlineMesh.position.set(-0.085, isEyeFixed ? eyeRulerY : eyeRulerY + 0.055, 0.014);
+      sightlineMesh.rotation.z = isEyeFixed ? Math.PI / 2 : Math.PI / 2 - 0.34;
       sightlineMat.color.setHex(isEyeFixed ? 0xa79bff : 0xff6b35);
-      anchorEye.position.set(eyePostX, 0.17, 0);
+      anchorEye.position.set(-0.145, isEyeFixed ? eyeRulerY : eyeRulerY + 0.072, 0.014);
 
       if (rt.isLerping) {
         camera.position.lerp(rt.targetCamPos, 0.14);
@@ -801,6 +966,125 @@ export default function RampBench3D({
           camera.lookAt(currentLookAt);
           rt.isLerping = false;
         }
+      }
+
+      const useSculta = p.modelVariant === 'sculta' && Boolean(scultaNodes);
+      staticBenchGroup.visible = !useSculta;
+      verticalRulerGroup.visible = !useSculta;
+      if (useSculta) { for (const blk of blockPool) blk.visible = false; }
+      rampPivot.visible = !useSculta;
+      scultaRoot.visible = useSculta;
+
+      if (useSculta && scultaNodes) {
+        // Exact articulated hinge kinematics per sculta_articulation_spec.json (12-node GLB)
+        const clampedH = Math.min(0.3, Math.max(0.1, p.rampHeightM));
+        const theta = Math.asin(clampedH / RAMP_LENGTH_M);
+        if (scultaNodes.rampPlankGroup) {
+          scultaNodes.rampPlankGroup.rotation.z = -theta;
+        }
+        if (scultaNodes.supportBlocksGroup) {
+          const supportH = Math.max(
+            0.04,
+            1.1 * Math.sin(theta) - 0.07 * Math.tan(theta) - 0.002
+          );
+          scultaNodes.supportBlocksGroup.scale.y = supportH / 0.18;
+          scultaNodes.supportBlocksGroup.position.x = 0.6 - 1.1 * Math.cos(theta);
+        }
+
+        // Spot the Error vertical ruler tilt (+0.22 rad) & 90 degree set square visibility
+        if (scultaNodes.verticalRulerGroup) {
+          scultaNodes.verticalRulerGroup.rotation.z = !isRulerFixed ? 0.22 : 0;
+        }
+        if (scultaNodes.setSquareGroup) {
+          scultaNodes.setSquareGroup.visible = isRulerFixed;
+        }
+
+        // Toy car moves cleanly in ramp_plank_group local X from s = 0.00 m to BUG-02 coast-through 1.17 m
+        // card_strip_mesh is a child of toy_car_group so only its visibility toggles (never double-translated)
+        const liveElapsed = live?.elapsedS ?? live?.t ?? 0;
+        const relPos = Math.max(0, carFrontM - startM);
+        const atRest = relPos <= 1e-4 && liveElapsed <= 1e-4;
+        const scultaCarPos = atRest ? 0 : Math.min(1.17, relPos);
+        if (scultaNodes.toyCarGroup) {
+          scultaNodes.toyCarGroup.position.set(scultaCarPos - RAMP_LENGTH_M, 0.022, 0);
+        }
+        if (scultaNodes.cardStripMesh) {
+          scultaNodes.cardStripMesh.visible = isLG;
+        }
+
+        // Slide Finish stripe and Gate 2 cleanly along plank local X to current trackDistanceM
+        const finishLocalX = p.trackDistanceM - RAMP_LENGTH_M;
+        scultaNodes.finishStripe.position.set(finishLocalX, 0.0238, 0);
+        if (scultaNodes.gate1ArchGroup) {
+          scultaNodes.gate1ArchGroup.visible = isLG;
+          scultaNodes.gate1ArchGroup.position.set(-RAMP_LENGTH_M, 0.022, 0);
+        }
+        if (scultaNodes.gate2ArchGroup) {
+          scultaNodes.gate2ArchGroup.visible = isLG;
+          scultaNodes.gate2ArchGroup.position.set(finishLocalX, 0.022, 0);
+        }
+
+        // Optical beams: idle #00D4AA at rest (Light-Gate Start Rule), interrupted #FF6B35 as 0.10 m card crosses
+        const g1Hit = !atRest && scultaCarPos > 0.002 && scultaCarPos <= p.cardLengthM;
+        const g2Hit = !atRest && Math.abs(scultaCarPos - p.trackDistanceM) <= p.cardLengthM / 2;
+        if (scultaNodes.gate1Beam?.material) {
+          const hex1 = g1Hit ? 0xff6b35 : 0x00d4aa;
+          scultaNodes.gate1Beam.material.color.setHex(hex1);
+          if (scultaNodes.gate1Beam.material.emissive) {
+            scultaNodes.gate1Beam.material.emissive.setHex(hex1);
+          }
+        }
+        if (scultaNodes.gate2Beam?.material) {
+          const hex2 = g2Hit ? 0xff6b35 : 0x00d4aa;
+          scultaNodes.gate2Beam.material.color.setHex(hex2);
+          if (scultaNodes.gate2Beam.material.emissive) {
+            scultaNodes.gate2Beam.material.emissive.setHex(hex2);
+          }
+        }
+
+        // Position Sculta eye-level sightline strictly at the vertical metre ruler + update callout anchors
+        const scultaRulerTopY = 0.04 + clampedH;
+        scultaNodes.eyeSight.visible = showEyeSightline;
+        scultaNodes.eyeSight.position.set(
+          -0.675,
+          isEyeFixed ? scultaRulerTopY : scultaRulerTopY + 0.055,
+          0.155
+        );
+        scultaNodes.eyeSight.rotation.z = isEyeFixed ? Math.PI / 2 : Math.PI / 2 - 0.34;
+        scultaNodes.eyeSightMat.color.setHex(isEyeFixed ? 0xa79bff : 0xff6b35);
+
+        scultaNodes.anchors.h.position.set(0, Math.max(0.11, clampedH), 0);
+        scultaNodes.anchors.start.position.set(-RAMP_LENGTH_M, isLG ? 0.168 : 0.036, 0);
+        scultaNodes.anchors.finish.position.set(finishLocalX, isLG ? 0.168 : 0.036, 0);
+        scultaNodes.anchors.s.position.set(p.trackDistanceM / 2 - RAMP_LENGTH_M, 0.018, 0.10);
+        scultaNodes.anchors.eye.position.set(
+          -0.74,
+          isEyeFixed ? scultaRulerTopY : scultaRulerTopY + 0.072,
+          0.155
+        );
+
+        scultaRoot.updateMatrixWorld(true);
+        scultaBox = new THREE.Box3().setFromObject(scultaRoot);
+        if (rt.lastFittedVariant !== 'sculta' || Math.abs((rt.lastFittedH || 0) - p.rampHeightM) > 1e-4) {
+          const activePreset = CAMERA_PRESETS.find((pr) => pr.id === rt.presetId) || CAMERA_PRESETS[1];
+          const tightFit = computeFittedCamera(activePreset, rt.width / Math.max(1, rt.height), p.rampHeightM, scultaBox);
+          rt.targetCamPos.copy(tightFit.position);
+          rt.targetLookAt.copy(tightFit.target);
+          camera.position.copy(tightFit.position);
+          currentLookAt.copy(tightFit.target);
+          camera.lookAt(currentLookAt);
+          rt.lastFittedVariant = 'sculta';
+          rt.lastFittedH = p.rampHeightM;
+        }
+      } else if (rt.lastFittedVariant === 'sculta') {
+        const activePreset = CAMERA_PRESETS.find((pr) => pr.id === rt.presetId) || CAMERA_PRESETS[1];
+        const classicFit = computeFittedCamera(activePreset, rt.width / Math.max(1, rt.height), p.rampHeightM, null);
+        rt.targetCamPos.copy(classicFit.position);
+        rt.targetLookAt.copy(classicFit.target);
+        camera.position.copy(classicFit.position);
+        currentLookAt.copy(classicFit.target);
+        camera.lookAt(currentLookAt);
+        rt.lastFittedVariant = 'classic';
       }
 
       scene.updateMatrixWorld();
@@ -850,13 +1134,24 @@ export default function RampBench3D({
         return projectWorldToScreen(tmpWorldPos, camera, w, h);
       };
 
-      const pH = projectAnchor(anchorH);
-      const pSet = projectAnchor(anchorSetSquare);
-      const pStart = projectAnchor(anchorStart);
-      const pFinish = projectAnchor(anchorFinish);
-      const pS = projectAnchor(anchorS);
-      const pEye = !isLG ? projectAnchor(anchorEye) : null;
-      const pCard = isLG ? projectAnchor(anchorCard) : null;
+      const activeAnchors = useSculta && scultaNodes?.anchors
+        ? scultaNodes.anchors
+        : {
+            h: anchorH,
+            setSquare: anchorSetSquare,
+            start: anchorStart,
+            finish: anchorFinish,
+            s: anchorS,
+            eye: anchorEye,
+          };
+      const pH = projectAnchor(activeAnchors.h);
+      const showVerboseHints = Boolean(p.setupAudit?.active) || Boolean(p.showAo3Hints);
+      const pSet = projectAnchor(activeAnchors.setSquare);
+      const pStart = projectAnchor(activeAnchors.start);
+      const pFinish = projectAnchor(activeAnchors.finish);
+      const pS = projectAnchor(activeAnchors.s);
+      const pEye = showVerboseHints ? projectAnchor(activeAnchors.eye) : null;
+      const pCard = showVerboseHints && isLG && !useSculta ? projectAnchor(anchorCard) : null;
 
       const measure = (el, fallbackW, fallbackH = 20) => ({
         width: el?.offsetWidth || fallbackW,
@@ -895,14 +1190,12 @@ export default function RampBench3D({
           },
           {
             id: 'eye',
-            zone: 'top',
+            zone: 'left',
             priority: 2,
             anchorX: pEye?.x ?? 0,
             anchorY: pEye?.y ?? 0,
-            preferredOffsetX: -54,
-            preferredOffsetY: -22,
             visible: Boolean(pEye),
-            ...measure(labelEyeRef.current, 134),
+            ...measure(labelEyeRef.current, 142),
           },
           {
             id: 'card',
@@ -1099,7 +1392,7 @@ export default function RampBench3D({
             className="absolute top-0 left-0 px-2 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#00D4AA]/60 font-studio-mono text-[9.5px] text-[#00D4AA] whitespace-nowrap"
             style={{ opacity: 0 }}
           >
-            Height h = {rampHeightM.toFixed(2)} m{isAuditMode ? ' ✓' : ''}
+            {isAuditMode || showAo3Hints ? `Height h = ${rampHeightM.toFixed(2)} m${isAuditMode ? ' ✓' : ''}` : `h = ${rampHeightM.toFixed(2)} m`}
           </div>
         )}
 
@@ -1118,7 +1411,7 @@ export default function RampBench3D({
           className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#00D4AA] font-studio-mono text-[9px] font-semibold text-[#00D4AA] whitespace-nowrap"
           style={{ opacity: 0 }}
         >
-          {isLightGates ? 'Gate 1 (Start)' : 'Start mark (fiducial)'}
+          {isLightGates ? (isAuditMode || showAo3Hints ? 'Gate 1 (Start)' : 'Gate 1') : 'Start (fiducial)'}
         </div>
 
         <div
@@ -1127,7 +1420,7 @@ export default function RampBench3D({
           className="absolute top-0 left-0 px-1.5 py-0.5 rounded bg-[#0D0D0D]/92 border border-[#FF6B35] font-studio-mono text-[9px] font-semibold text-[#FF6B35] whitespace-nowrap"
           style={{ opacity: 0 }}
         >
-          {isLightGates ? 'Gate 2 (Finish)' : 'Finish mark'}
+          {isLightGates ? (isAuditMode || showAo3Hints ? 'Gate 2 (Finish)' : 'Gate 2') : (isAuditMode || showAo3Hints ? 'Finish mark' : 'Finish')}
         </div>
 
         <div
@@ -1136,10 +1429,10 @@ export default function RampBench3D({
           className="absolute top-0 left-0 px-2 py-0.5 rounded bg-[#050505]/94 border border-[#00D4AA]/55 font-studio-mono text-[9.5px] text-[#F5F5F5] whitespace-nowrap"
           style={{ opacity: 0 }}
         >
-          Distance s = {trackDistanceM.toFixed(2)} m
+          {isAuditMode || showAo3Hints ? `Distance s = ${trackDistanceM.toFixed(2)} m` : `s = ${trackDistanceM.toFixed(2)} m`}
         </div>
 
-        {!isEyeFixed && !isLightGates ? (
+        {!isEyeFixed ? (
           <button
             ref={labelEyeRef}
             type="button"
@@ -1148,7 +1441,7 @@ export default function RampBench3D({
             style={{ opacity: 0 }}
           >
             <Eye className="text-[#FF6B35] shrink-0" style={{ width: 11, height: 11 }} aria-hidden="true" />
-            <span>Tap to fix: Parallax</span>
+            <span>Tap to fix: Ruler parallax</span>
           </button>
         ) : (
           <div
@@ -1162,7 +1455,7 @@ export default function RampBench3D({
               style={{ width: 11, height: 11 }}
               aria-hidden="true"
             />
-            <span>{isAuditMode ? 'Read at eye level ✓' : 'Read ruler at eye level'}</span>
+            <span>{isAuditMode ? 'Eye-level ruler reading ✓' : 'Read ruler at eye level'}</span>
           </div>
         )}
 
@@ -1176,10 +1469,10 @@ export default function RampBench3D({
         </div>
       </div>
 
-      {/* Top-Left Camera Presets + Labels Toggle */}
-      <div className="absolute top-2 left-2 z-20 flex flex-wrap items-center gap-1.5">
+      {/* Top-Left Camera Presets + Labels Toggle (single-row down to 1024px tablet) */}
+      <div className="absolute top-2 left-2 z-20 max-w-[calc(100%-185px)] flex flex-wrap items-center gap-1">
         <div
-          className="flex items-center gap-1.5"
+          className="flex items-center gap-1"
           role="group"
           aria-label="3D camera view presets"
         >
@@ -1192,7 +1485,7 @@ export default function RampBench3D({
                 onClick={() => handleSelectCamera(preset.id)}
                 aria-pressed={active}
                 className={[
-                  'min-h-[44px] px-2.5 py-1 rounded-md border text-[11.5px] font-medium inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors',
+                  'min-h-[32px] px-1.5 py-0.5 rounded-md border text-[10.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap backdrop-blur-sm transition-colors',
                   active
                     ? 'bg-[#00D4AA]/20 text-[#00D4AA] border-[#00D4AA]/55'
                     : 'bg-[#0D0D0D]/85 text-[#D1D5DB] border-white/[0.12] hover:bg-[#141414]',
@@ -1200,10 +1493,10 @@ export default function RampBench3D({
               >
                 <Eye
                   className="shrink-0"
-                  style={{ width: 14, height: 14 }}
+                  style={{ width: 12, height: 12 }}
                   aria-hidden="true"
                 />
-                <span>{preset.label}</span>
+                <span>{preset.id === 'eye' ? 'Eye Level' : preset.label}</span>
               </button>
             );
           })}
@@ -1215,7 +1508,7 @@ export default function RampBench3D({
           aria-pressed={showLabels}
           aria-label={showLabels ? 'Hide 3D measurement labels' : 'Show 3D measurement labels'}
           className={[
-            'min-h-[44px] px-2.5 py-1 rounded-md border text-[11.5px] font-medium inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors',
+            'min-h-[32px] px-1.5 py-0.5 rounded-md border text-[10.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap backdrop-blur-sm transition-colors',
             showLabels
               ? 'bg-[#00D4AA]/18 text-[#00D4AA] border-[#00D4AA]/50'
               : 'bg-[#0D0D0D]/85 text-[#9CA3AF] border-white/[0.12] hover:text-[#F5F5F5] hover:bg-[#141414]',
@@ -1223,11 +1516,28 @@ export default function RampBench3D({
         >
           <Tag
             className="shrink-0"
-            style={{ width: 13, height: 13 }}
+            style={{ width: 12, height: 12 }}
             aria-hidden="true"
           />
           <span>Labels</span>
         </button>
+
+        {!isAuditMode && (
+          <button
+            type="button"
+            onClick={() => setShowAo3Hints((prev) => !prev)}
+            aria-pressed={showAo3Hints}
+            aria-label={showAo3Hints ? 'Hide AO3 instructional hints' : 'Show AO3 instructional hints'}
+            className={[
+              'min-h-[32px] px-1.5 py-0.5 rounded-md border text-[10.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap backdrop-blur-sm transition-colors',
+              showAo3Hints
+                ? 'bg-[#A79BFF]/18 text-[#C4B5FD] border-[#A79BFF]/50'
+                : 'bg-[#0D0D0D]/85 text-[#9CA3AF] border-white/[0.12] hover:text-[#F5F5F5] hover:bg-[#141414]',
+            ].join(' ')}
+          >
+            <span>AO3 Hints</span>
+          </button>
+        )}
       </div>
 
       {/* Live 3D Instrument Readout Box */}
@@ -1255,7 +1565,11 @@ export default function RampBench3D({
 
       {/* Bottom AO3 Legend Strip matching Variant A */}
       <div className="absolute inset-x-0 bottom-0 z-20 px-2.5 py-1 bg-[#0D0F13]/90 border-t border-[#1F1F1F] flex items-center justify-between gap-2 pointer-events-none font-studio-mono text-[9.5px] text-[#9CA3AF]">
-        <span className="truncate">VARIANT B: 3D TOON RAMP · 90° SET SQUARE TO BENCH</span>
+        <span className="truncate">
+          {modelVariant === 'sculta'
+            ? 'VARIANT C: 3D CAD (SCULTA) · 90° SET SQUARE TO BENCH'
+            : 'VARIANT B: 3D CLASSIC RAMP · 90° SET SQUARE TO BENCH'}
+        </span>
         <span className="shrink-0">
           SLOPE {angleDeg.toFixed(1)}° · RUNWAY {rampLengthM.toFixed(2)} m
         </span>

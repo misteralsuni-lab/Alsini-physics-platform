@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   BookOpen,
   FileSpreadsheet,
@@ -23,6 +23,7 @@ import {
 } from './studio';
 import LearningBlockPlayer from './lesson/LearningBlockPlayer';
 import PracticalGuideView from './lesson/PracticalGuideView';
+const RampLabPrototype = lazy(() => import('./practical/RampLabPrototype'));
 import HybridDocumentViewer from './HybridDocumentViewer';
 import SearchPanel from './SearchPanel';
 import QuizEngine from './QuizEngine';
@@ -143,12 +144,18 @@ export const DashboardHome = ({ onOpenChapter1, totalChapters = 0 }) => (
 const VLEDashboard = ({ session }) => {
   const { unitId, chapterId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const currentUser = session?.user || null;
   const canToggleTeacherMode = canUseTeacherDevMode(currentUser, import.meta.env.DEV);
 
   // Shell UI states
-  const [activeSection, setActiveSection] = useState('lessons');
+  const [activeSection, setActiveSection] = useState(() => {
+    const requested = location.state?.section;
+    return ['lessons', 'worksheets', 'practicals', 'quiz', 'settings'].includes(requested)
+      ? requested
+      : 'lessons';
+  });
   const [isSideMenuOpen, setIsSideMenuOpen] = useState(true);
   const [isTutorOpen, setIsTutorOpen] = useState(true);
   const [tutorWidth, setTutorWidth] = useState(readInitialTutorWidth);
@@ -795,7 +802,14 @@ const VLEDashboard = ({ session }) => {
         />
       }
       topStepper={
-        chapterId && activeSection !== 'settings' ? (
+        chapterId &&
+        activeSection !== 'settings' &&
+        !(
+          activeSection === 'practicals' &&
+          (activeChapter?.slug === 'movement-and-position' ||
+            activeChapter?.chapter_number === 1 ||
+            chapterId === CHAPTER_1_ID)
+        ) ? (
           <ChapterTopStepper
             chapterTitle={activeChapter?.title || lesson?.title || 'Chapter Workspace'}
             blocks={blocks.map((b) => ({
@@ -899,15 +913,41 @@ const VLEDashboard = ({ session }) => {
           isTeacherMode={isTeacherMode}
           onSelectBlock={(blk) => setActiveBlockId(blk.id)}
           onSaveProgress={handleSaveBlockProgress}
+          onLaunchPractical={() => setActiveSection('practicals')}
           onSyncTutor={handleSyncTutor}
         />
       ) : activeSection === 'practicals' ? (
-        <PracticalGuideView
-          practicalResource={practicalResource}
-          chapterTitle={activeChapter?.title || 'Movement and Position'}
-          isTeacherMode={isTeacherMode}
-          onSyncTutor={handleSyncTutor}
-        />
+        activeChapter?.slug === 'movement-and-position' ||
+        activeChapter?.chapter_number === 1 ||
+        chapterId === CHAPTER_1_ID ? (
+          <Suspense
+            fallback={
+              <div className="h-full flex items-center justify-center text-xs font-studio-mono text-[#8A8F98]">
+                Loading Interactive Ramp Lab...
+              </div>
+            }
+          >
+            <RampLabPrototype
+              session={session}
+              embeddedInStudio={true}
+              practicalResource={practicalResource}
+              chapterTitle={activeChapter?.title || 'Movement and Position'}
+              isTeacherMode={isTeacherMode}
+              isTutorOpen={isTutorOpen}
+              onSyncTutor={handleSyncTutor}
+              onReturnToChapter={() => setActiveSection('lessons')}
+              onOpenTutor={() => setIsTutorOpen(true)}
+              onToggleTutor={() => setIsTutorOpen((prev) => !prev)}
+            />
+          </Suspense>
+        ) : (
+          <PracticalGuideView
+            practicalResource={practicalResource}
+            chapterTitle={activeChapter?.title || 'Chapter Practical'}
+            isTeacherMode={isTeacherMode}
+            onSyncTutor={handleSyncTutor}
+          />
+        )
       ) : activeSection === 'worksheets' ? (
         <div className="h-full flex flex-col min-h-0">
           <div className="px-4 py-2 border-b border-white/[0.08] bg-[#0A0A0A] flex items-center justify-between gap-2 shrink-0">

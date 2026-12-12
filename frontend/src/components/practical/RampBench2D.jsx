@@ -75,7 +75,6 @@ export default function RampBench2D({
   const rulerTiltDeg = isRulerFixed ? 0 : -14;
   const rulerAccent = isRulerFixed ? '#00D4AA' : '#FF6B35';
   const eyeAccent = isEyeFixed ? '#A79BFF' : '#FF6B35';
-  const eyeX = isEyeFixed ? finishX : Math.max(startX + 48, finishX - 78);
 
   const isLightGates = timingMode === 'light_gates';
   const gateState = computeGateInterruptState({
@@ -112,8 +111,8 @@ export default function RampBench2D({
     Math.min(BENCH_Y - 34, (rulerTopY + BENCH_Y) / 2 - 11)
   );
 
-  // Place "Read at eye level" text left of eye icon for longer distances so it never clips right edge
-  const eyeLabelLeft = finishX > 330;
+  // Anchor eye-level parallax cue strictly to the vertical metre ruler measuring height h
+  const rulerEyeY = isEyeFixed ? rulerTopY : Math.max(24, rulerTopY - 34);
 
   // Card sits vertically on car roof; open U-frame leaves clear daylight above card
   const cardTopY = DECK_Y - 46;
@@ -278,6 +277,76 @@ export default function RampBench2D({
               : `h = ${(rampHeightM + 0.02).toFixed(2)} m (tilted)`}
           </text>
         </g>
+
+        {/* Eye-Level Parallax Sightline anchored strictly to the Vertical Metre Ruler (Step 4 Spot the Error) */}
+        {isAuditMode && (
+          <g
+            transform={`translate(${Math.max(26, verticalRulerX - 74)}, ${rulerEyeY})`}
+            role={!isEyeFixed ? 'button' : undefined}
+            tabIndex={!isEyeFixed ? 0 : undefined}
+            aria-label={
+              !isEyeFixed
+                ? 'Setup flaw: eye position is above the vertical ruler mark causing parallax error. Activate to align at eye level.'
+                : 'Read vertical ruler at eye level'
+            }
+            onClick={!isEyeFixed ? () => setupAudit?.onFixEye?.() : undefined}
+            onKeyDown={
+              !isEyeFixed
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setupAudit?.onFixEye?.();
+                    }
+                  }
+                : undefined
+            }
+            className={!isEyeFixed ? 'cursor-pointer focus:outline-none' : undefined}
+          >
+            {!isEyeFixed && (
+              <rect
+                x={-16}
+                y={-22}
+                width={158}
+                height={36}
+                rx="6"
+                fill="rgba(255,107,53,0.12)"
+                stroke="#FF6B35"
+                strokeWidth="1.4"
+                strokeDasharray="4 2"
+              />
+            )}
+            <line
+              x1={10}
+              y1={0}
+              x2={verticalRulerX - Math.max(26, verticalRulerX - 74) - 8}
+              y2={rulerTopY - rulerEyeY}
+              stroke={eyeAccent}
+              strokeWidth={isEyeFixed ? 1.3 : 1.7}
+              strokeDasharray="3 2"
+            />
+            <ellipse
+              cx="0"
+              cy="0"
+              rx="8.5"
+              ry="4.2"
+              fill="#0D0D0D"
+              stroke={eyeAccent}
+              strokeWidth={isEyeFixed ? 1.2 : 1.6}
+            />
+            <circle cx="0" cy="0" r="2" fill={eyeAccent} />
+            <text
+              x={-10}
+              y={-9}
+              textAnchor="start"
+              fill={isEyeFixed ? '#C4B5FD' : '#FF6B35'}
+              fontSize="8.5"
+              fontWeight={isEyeFixed ? '500' : '700'}
+              fontFamily="JetBrains Mono, monospace"
+            >
+              {!isEyeFixed ? 'TAP TO FIX: RULER PARALLAX' : 'Eye-level ruler reading ✓'}
+            </text>
+          </g>
+        )}
 
         {/* Stackable Wooden Support Blocks */}
         <g aria-label="Stacked support blocks">
@@ -685,77 +754,7 @@ export default function RampBench2D({
             </text>
           </g>
 
-          {/* Eye-level Sightline Cue at Finish Mark (auto-flips text side to never clip right edge) */}
-          <g
-            transform={`translate(${eyeX}, ${DECK_Y - 104})`}
-            role={!isEyeFixed ? 'button' : undefined}
-            tabIndex={!isEyeFixed ? 0 : undefined}
-            aria-label={
-              !isEyeFixed
-                ? 'Setup flaw: parallax sightline is offset behind FINISH. Activate to align directly over FINISH at eye level.'
-                : 'Read ruler at eye level'
-            }
-            onClick={!isEyeFixed ? () => setupAudit?.onFixEye?.() : undefined}
-            onKeyDown={
-              !isEyeFixed
-                ? (e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setupAudit?.onFixEye?.();
-                    }
-                  }
-                : undefined
-            }
-            className={!isEyeFixed ? 'cursor-pointer focus:outline-none' : undefined}
-          >
-            {!isEyeFixed && (
-              <rect
-                x={eyeLabelLeft ? -156 : -20}
-                y={-18}
-                width={178}
-                height={48}
-                rx="6"
-                fill="rgba(255,107,53,0.12)"
-                stroke="#FF6B35"
-                strokeWidth="1.4"
-                strokeDasharray="4 2"
-              />
-            )}
-            <line
-              x1={0}
-              y1={9}
-              x2={finishX - eyeX}
-              y2={20}
-              stroke={eyeAccent}
-              strokeWidth={isEyeFixed ? 1.2 : 1.6}
-              strokeDasharray="3 2"
-            />
-            <ellipse
-              cx="0"
-              cy="4"
-              rx="8.5"
-              ry="4.2"
-              fill="#0D0D0D"
-              stroke={eyeAccent}
-              strokeWidth={isEyeFixed ? 1.2 : 1.6}
-            />
-            <circle cx="0" cy="4" r="2" fill={eyeAccent} />
-            <text
-              x={eyeLabelLeft ? -13 : 13}
-              y="7"
-              textAnchor={eyeLabelLeft ? 'end' : 'start'}
-              fill={isEyeFixed ? '#C4B5FD' : '#FF6B35'}
-              fontSize="9"
-              fontWeight={isEyeFixed ? '400' : '700'}
-              fontFamily="JetBrains Mono, monospace"
-            >
-              {!isEyeFixed
-                ? 'TAP TO FIX: PARALLAX'
-                : isAuditMode
-                  ? 'Read at eye level ✓'
-                  : 'Read at eye level'}
-            </text>
-          </g>
+          {/* Eye-level parallax sightline moved off runway finish mark onto vertical metre ruler */}
         </g>
 
         {/* Live Instrument Readout Box (Stopwatch vs Light Gate Data Logger) */}

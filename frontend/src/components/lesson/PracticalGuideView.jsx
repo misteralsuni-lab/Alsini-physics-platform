@@ -19,6 +19,7 @@ export default function PracticalGuideView({
   chapterTitle = 'Movement and Position',
   isTeacherMode = false,
   onSyncTutor,
+  hideMilestoneNotice = false,
 }) {
   const content = practicalResource?.content || null;
   const rawMethods = Array.isArray(content?.methods) ? content.methods : [];
@@ -72,8 +73,8 @@ export default function PracticalGuideView({
 
         <h2 className="font-studio-display text-[1.375rem] font-bold text-[#FFFFFF]">
           {isTeacherMode
-            ? content?.title || `Investigating Motion — ${chapterTitle}`
-            : cleanStudentHeading(content?.title || `Investigating Motion — ${chapterTitle}`)}
+            ? content?.title || `Investigating Motion: ${chapterTitle}`
+            : cleanStudentHeading(content?.title || `Investigating Motion: ${chapterTitle}`)}
         </h2>
         <p className="text-[0.96875rem] text-[#C8CDD5] leading-7">
           {formatStudentOrTeacherText(
@@ -84,18 +85,20 @@ export default function PracticalGuideView({
         </p>
       </header>
 
-      {/* Upcoming Simulation Milestone Notice (Issue #15 deferral) */}
-      <div className="p-4 rounded-lg bg-[#0D0D0D] border border-[#6C5CE7]/35 flex items-start gap-3">
-        <Clock className="w-4 h-4 text-[#A79BFF] shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
-        <div className="space-y-1 text-[0.875rem] text-[#C8CDD5]">
-          <div className="font-semibold text-[#FFFFFF]">
-            Interactive 3D Ramp, Toy Car &amp; Light Gates Lab — Next Milestone
+      {/* Upcoming Simulation Milestone Notice (for non-Ch.1 chapters without an interactive lab yet) */}
+      {!hideMilestoneNotice && (
+        <div className="p-4 rounded-lg bg-[#0D0D0D] border border-[#6C5CE7]/35 flex items-start gap-3">
+          <Clock className="w-4 h-4 text-[#A79BFF] shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
+          <div className="space-y-1 text-[0.875rem] text-[#C8CDD5]">
+            <div className="font-semibold text-[#FFFFFF]">
+              Interactive Virtual Bench Lab: Coming Soon for This Chapter
+            </div>
+            <p className="text-[#C8CDD5] leading-relaxed">
+              Use the step-by-step experimental guide below and ask the AI Tutor about controlling variables, avoiding parallax error, and improving measurement accuracy.
+            </p>
           </div>
-          <p className="text-[#C8CDD5] leading-relaxed">
-            Use the step-by-step experimental guide below and ask the AI Tutor about controlling variables, avoiding parallax error with a metre ruler, and reducing reaction-time error using light gates. The interactive virtual bench lab arrives in the next release.
-          </p>
         </div>
-      </div>
+      )}
 
       {/* Methods from Supabase Practical Resource or Clean Spec 1.5 Fallback */}
       {methods.length > 0 ? (

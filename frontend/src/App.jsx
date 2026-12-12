@@ -93,8 +93,8 @@ const AppContent = ({ session }) => {
   const isDashboard = location.pathname.startsWith('/dashboard');
   const isRampLabRoute = location.pathname === '/dev/ramp-lab';
   const isDevStudioRoute = import.meta.env.DEV && location.pathname === '/dev/studio-shell';
-  const isStudioViewport = isDashboard || isDevStudioRoute;
-  const hideGlobalNavAndFooter = isAuthPage || isStudioViewport || isRampLabRoute;
+  const isStudioViewport = isDashboard || isDevStudioRoute || isRampLabRoute;
+  const hideGlobalNavAndFooter = isAuthPage || isStudioViewport;
   const canAccessRampLab =
     session?.user?.app_metadata?.role === 'admin' || import.meta.env.DEV;
 

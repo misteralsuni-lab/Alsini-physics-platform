@@ -1199,3 +1199,19 @@ details.studio-disclosure:not([open])::details-content {
     }
   }
 }
+
+/* ==========================================================================
+   Modern Web Guidance: Native Modal <dialog> for Layer 5 Method Sheet
+   Prevents background scroll chaining via overscroll-behavior: contain
+   ========================================================================== */
+
+dialog.method-sheet-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.method-sheet-dialog::backdrop {
+  background: rgba(5, 5, 5, 0.78);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

@@ -312,6 +312,7 @@ export default function LearningBlockPlayer({
   isTeacherMode = false,
   onSelectBlock,
   onSaveProgress,
+  onLaunchPractical,
   onSyncTutor,
 }) {
   const [viewMode, setViewMode] = useState(readInitialViewMode); // 'slide' | 'page'
@@ -917,9 +918,40 @@ export default function LearningBlockPlayer({
         )}
       </div>
 
+      {/* Block 2 (Spec 1.5-1.6) End-of-Block Practical Launch CTA (final slide or page mode only) */}
+      {onLaunchPractical &&
+        (viewMode === 'page' || (slides.length > 0 && safeSlideIndex === slides.length - 1)) &&
+        (activeBlock?.block_index === 2 ||
+          (Array.isArray(activeBlock?.spec_refs) && activeBlock.spec_refs.includes('1.5'))) && (
+          <div className="w-full max-w-3xl mx-auto px-4 pb-3 shrink-0">
+            <div className="p-3.5 rounded-lg bg-[#0D0D0D] border border-[#00D4AA]/35 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="font-studio-mono text-[10.5px] uppercase tracking-wider text-[#00D4AA]">
+                  Hands-On Investigation
+                </div>
+                <div className="font-studio-display text-sm font-semibold text-white">
+                  Ready to collect your own ramp motion timings?
+                </div>
+                <p className="text-xs text-[#9CA3AF]">
+                  Launch the 4-step interactive practical (Watch &amp; Predict, Guided Lab, Exam Grid, Spot the Error).
+                </p>
+              </div>
+              <button
+                type="button"
+                id="block2-launch-ramp-lab-cta"
+                onClick={onLaunchPractical}
+                className="min-h-[44px] px-4 rounded-md bg-[#00D4AA] hover:bg-[#00E5B8] text-[#050505] font-studio-display text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              >
+                <span>Launch Interactive Ramp Lab</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
       {/* Bottom Slide-Switcher Bar (sticky inside center workspace scroll area) */}
       {viewMode === 'slide' && slides.length > 0 && (
-        <footer className="sticky bottom-0 z-20 bg-[#0A0A0A]/95 backdrop-blur-sm border-t border-white/[0.08] px-4 sm:px-6 py-3">
+      <footer className="sticky bottom-0 z-20 bg-[#0A0A0A]/95 backdrop-blur-sm border-t border-white/[0.08] px-4 sm:px-6 py-3">
           <div className="max-w-[840px] mx-auto flex items-center justify-between gap-3">
             {/* Left: Back button */}
               <button

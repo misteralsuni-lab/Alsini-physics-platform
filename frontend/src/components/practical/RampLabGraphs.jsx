@@ -41,10 +41,11 @@ export default function RampLabGraphs({
   compact = false,
   onAskTutor = null,
   askTutorLabel = 'Ask AI Tutor about this live graph',
+  hideExamGridTab = false,
 }) {
   const [graphView, setGraphView] = useState('live'); // 'live' | 'exam_grid'
   const isVT = activeGraph === 'v-t';
-  const isExamGrid = graphView === 'exam_grid';
+  const isExamGrid = !hideExamGridTab && graphView === 'exam_grid';
 
   const rowMeanMarkers = useMemo(
     () => (Array.isArray(plotModel?.rowMeanMarkers) ? plotModel.rowMeanMarkers : []),
@@ -213,6 +214,7 @@ export default function RampLabGraphs({
             </button>
           </div>
 
+          {!hideExamGridTab && (
           <div
             role="tablist"
             aria-label="Graph rendering mode"
@@ -243,6 +245,7 @@ export default function RampLabGraphs({
               Exam Grid
             </button>
           </div>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 min-w-0">
