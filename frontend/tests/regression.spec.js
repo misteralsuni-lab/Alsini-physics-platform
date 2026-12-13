@@ -1,379 +1,394 @@
 import { test, expect } from '@playwright/test';
+import {
+  CHAPTER_1_ROUTE,
+  installDiagnostics,
+  installMockStudioSession,
+  assertZeroRuntimeErrors,
+  assertNoHorizontalOverflow,
+} from './helpers/studioFixtures';
 
-/*
- * ============================================================================
- *  GOLDEN REGRESSION SUITE — Alsini Physics VLE (vertical slice)
- * ============================================================================
- *  Covers the four-level user-journey test plan:
- *    Level 1  Smoke        -> check 1 (login) + check 2 (dashboard)
- *    Level 2  Rendering    -> check 3 (PDF) + check 4 (graph image)
- *    Level 3  Sync         -> check 6 (focus state) + Tests A-D
- *    Level 4  RAG          -> check 5 (search) + check 7 (citations)
- *    Cross-cutting         -> check 8 (no broken imgs) + 9 (no JS errors)
- *                          + 10 (no failed network requests)
- *    Original-bug guard   -> "Explain Question 4 / graph / table / practical"
- * ============================================================================
- */
+const E2E_EMAIL = process.env.E2E_EMAIL || '';
+const E2E_PASSWORD = process.env.E2E_PASSWORD || '';
+const HAS_LIVE_CREDENTIALS = Boolean(E2E_EMAIL && E2E_PASSWORD);
 
-// --- Route to the Golden Dataset worksheet (Forces & Motion / Chapter 1) ---
-const UNIT_ID = '2cf312d3-0f4b-4339-84f3-97b10b2907ea';
-const CHAPTER_ID = 'b95f8fac-355e-4037-bc1f-2d3b2bf77140';
-const GOLDEN_RESOURCE_ID = '5729d034-a6c7-4f35-b81c-fcac447289c7';
-const DASHBOARD_URL = `/dashboard/unit/${UNIT_ID}/chapter/${CHAPTER_ID}`;
-const BACKEND = 'http://localhost:8000';
-const GRAPH_ASSET = 'page2_graph_0.png';
-const E2E_EMAIL = process.env.E2E_EMAIL;
-const E2E_PASSWORD = process.env.E2E_PASSWORD;
-if (!E2E_EMAIL || !E2E_PASSWORD) {
-  throw new Error('E2E_EMAIL and E2E_PASSWORD must be provided to run Playwright tests.');
-}
-
-// Collect console / page / network diagnostics for every test.
-async function installDiagnostics(page) {
-  const diag = { consoleErrors: [], pageErrors: [], failed: [] };
-  page.__diag = diag;
-  page.on('console', (m) => {
-    if (m.type() === 'error') diag.consoleErrors.push(m.text());
+// ============================================================================
+// 1. PUBLIC LANDING PAGE (/) — Desktop (1440x900), Tablet (1024x768), Mobile (390x844)
+// ============================================================================
+test.describe('Public Landing Page (/)', () => {
+  test.beforeEach(async ({ page }) => {
+    installDiagnostics(page);
   });
-  page.on('pageerror', (e) => diag.pageErrors.push(e.message));
-  page.on('requestfailed', (r) =>
-    diag.failed.push({ url: r.url(), status: r.failure()?.errorText || 'requestfailed' })
-  );
-  page.on('response', (r) => {
-    if (r.status() >= 400) diag.failed.push({ url: r.url(), status: r.status() });
+
+  test('renders uppercase EDUVLE brand, IGCSE vs A-Level cards, working Kinematics Scope toggle, and zero dead # links', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page).toHaveTitle(/EDUVLE \| Edexcel IGCSE Physics Learning Studio/);
+
+    // Uppercase EDUVLE brand in header and footer
+    await expect(page.locator('header').getByText('EDUVLE', { exact: true })).toBeVisible();
+    await expect(page.locator('footer').getByText('EDUVLE', { exact: true })).toBeVisible();
+
+    // Live IGCSE vs Coming Soon A-Level cards
+    await expect(
+      page.getByRole('heading', { level: 3, name: 'Edexcel IGCSE Physics' })
+    ).toBeVisible();
+    await expect(page.getByText(/Live Now/i).first()).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 3, name: 'Edexcel A-Level Physics' })
+    ).toBeVisible();
+    await expect(page.getByText(/Coming Soon/i).first()).toBeVisible();
+
+    // Hero Kinematics Scope interactive toggle (v-t Graph <-> d-t Graph)
+    const vtBtn = page.getByRole('button', { name: 'v-t Graph' });
+    const dtBtn = page.getByRole('button', { name: 'd-t Graph' });
+    await expect(vtBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Gradient a', { exact: true })).toBeVisible();
+
+    await dtBtn.click();
+    await expect(dtBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Gradient v', { exact: true })).toBeVisible();
+
+    await vtBtn.click();
+    await expect(vtBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Audit zero dead # links across the entire landing page
+    const deadHashLinks = await page.evaluate(() => {
+      const links = Array.from(document.querySelectorAll('a[href^="#"]'));
+      return links
+        .map((a) => ({
+          href: a.getAttribute('href'),
+          text: (a.textContent || '').trim(),
+        }))
+        .filter(({ href }) => {
+          if (!href || href === '#') return true;
+          const targetId = href.slice(1);
+          return !document.getElementById(targetId);
+        });
+    });
+    expect(deadHashLinks, `Found dead hash links: ${JSON.stringify(deadHashLinks)}`).toEqual([]);
+
+    await assertNoHorizontalOverflow(page);
+    assertZeroRuntimeErrors(page);
   });
-}
 
-// Open the Golden Dataset worksheet (Worksheet tab + PDF iframe visible).
-async function openWorksheet(page) {
-  // Land on /dashboard first so the async Supabase session is restored.
-  // (A direct deep-link to a chapter route hits the initial null-session
-  // redirect to /auth and would drop the deep link.)
-  await page.goto('/dashboard');
-  await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible({ timeout: 20_000 });
-  await page.goto(DASHBOARD_URL);
-  const worksheetTab = page.getByRole('button', { name: 'Worksheet', exact: true });
-  await expect(worksheetTab).toBeVisible({ timeout: 20_000 });
-  await worksheetTab.click();
-  await expect(page.locator('iframe[title="Original worksheet PDF"]')).toBeVisible({
-    timeout: 20_000,
+  test('reflows cleanly at mobile 390x844 with zero horizontal overflow or console errors', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+
+    await expect(page.locator('header').getByText('EDUVLE', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('footer').getByRole('link', { name: 'Privacy Policy' })).toBeVisible();
+
+    await assertNoHorizontalOverflow(page);
+    assertZeroRuntimeErrors(page);
   });
-}
+});
 
-// Open the right-hand AI Tutor drawer.
-async function openTutor(page) {
-  const fab = page.getByRole('button', { name: 'Ask Tutor' });
-  if (await fab.isVisible().catch(() => false)) await fab.click();
-  await expect(page.getByPlaceholder('Ask your tutor a question...')).toBeVisible();
-}
+// ============================================================================
+// 2. AUTH PAGE (/auth) & PRIVACY POLICY (/privacy)
+// ============================================================================
+test.describe('Auth (/auth) & Privacy Policy (/privacy)', () => {
+  test.beforeEach(async ({ page }) => {
+    installDiagnostics(page);
+  });
 
-// Send a message and resolve with the /api/tutor response body + captured
-// request so the structured LearningContext contract is verified directly.
-async function askTutor(page, text) {
-  let capturedRequest = null;
-  const onRequest = (req) => {
-    if (req.url().includes('/api/tutor') && req.method() === 'POST') {
-      try {
-        capturedRequest = req.postDataJSON();
-      } catch {
-        /* ignore */
-      }
+  test('/auth shows 1-tap Google, 6-digit OTP UI, password fallback, and working /privacy link', async ({
+    page,
+  }) => {
+    await page.goto('/auth');
+    await expect(page).toHaveTitle(/Sign In \| EDUVLE/);
+    await expect(page.getByRole('heading', { level: 1, name: /Sign in to EDUVLE/i })).toBeVisible();
+
+    // 1-tap Google button and 6-digit Email OTP flow UI
+    await expect(page.getByRole('button', { name: /Continue with Google/i })).toBeVisible();
+    await expect(page.getByLabel(/Email address/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Send 6-digit code/i })).toBeVisible();
+
+    // Subtle Password fallback toggle
+    await page.getByRole('button', { name: /Use password instead/i }).click();
+    await expect(page.getByLabel(/^Password$/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Sign in$/i })).toBeVisible();
+
+    // Quiet Privacy Policy link navigates cleanly to /privacy
+    const privacyLink = page.getByRole('link', { name: 'Privacy Policy' });
+    await expect(privacyLink).toBeVisible();
+    await privacyLink.click();
+
+    await expect(page).toHaveURL(/\/privacy$/);
+    await expect(page).toHaveTitle(/Privacy & Student Safety \| EDUVLE/);
+
+    await assertNoHorizontalOverflow(page);
+    assertZeroRuntimeErrors(page);
+  });
+
+  test('/privacy is reachable from Footer, renders accessible landmarks/headings/FAQ, and reflows at 390x844', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const footerPrivacyLink = page.locator('footer').getByRole('link', { name: 'Privacy Policy' });
+    await expect(footerPrivacyLink).toBeVisible();
+    await footerPrivacyLink.click();
+
+    await expect(page).toHaveURL(/\/privacy$/);
+    await expect(page).toHaveTitle(/Privacy & Student Safety \| EDUVLE/);
+
+    // Semantic landmarks and heading hierarchy
+    await expect(page.locator('main')).toHaveCount(1);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(
+      page.getByRole('heading', { level: 1, name: /Plain-English Privacy for Students & Parents/i })
+    ).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Privacy page navigation' })).toBeVisible();
+
+    // Zero em dashes in student/public privacy copy
+    const mainText = await page.locator('main').innerText();
+    expect(mainText).not.toContain('\u2014');
+
+    // Data map table + native <details> FAQ interaction
+    const dataTable = page.locator('table');
+    await expect(dataTable).toBeVisible();
+    await expect(dataTable.locator('caption')).toHaveCount(1);
+
+    const googleFaqSummary = page.locator('summary', {
+      hasText: /What happens if a student signs in with Google/i,
+    });
+    const googleFaqDetails = page.locator('details', { has: googleFaqSummary });
+    await expect(googleFaqDetails).not.toHaveAttribute('open', '');
+    await googleFaqSummary.click();
+    await expect(googleFaqDetails).toHaveAttribute('open', '');
+
+    // Back to EDUVLE link works cleanly
+    const backLink = page.getByRole('link', { name: /Back to EDUVLE/i });
+    await expect(backLink).toBeVisible();
+
+    await assertNoHorizontalOverflow(page);
+
+    // Mobile 390x844 check
+    await page.setViewportSize({ width: 390, height: 844 });
+    await assertNoHorizontalOverflow(page);
+
+    await backLink.click();
+    await expect(page).toHaveURL(/\/$/);
+    assertZeroRuntimeErrors(page);
+  });
+});
+
+// ============================================================================
+// 3. UNAUTHENTICATED ROUTE PROTECTION & SECURITY GUARD
+// ============================================================================
+test.describe('Unauthenticated Route Protection', () => {
+  test.beforeEach(async ({ page }) => {
+    installDiagnostics(page);
+  });
+
+  test('unauthenticated /dashboard, deep chapter route, and /dev/ramp-lab redirect cleanly to /auth', async ({
+    page,
+  }) => {
+    for (const protectedPath of ['/dashboard', CHAPTER_1_ROUTE, '/dev/ramp-lab']) {
+      await page.goto(protectedPath);
+      await expect(page).toHaveURL(/\/auth$/);
+      await expect(
+        page.getByRole('heading', { level: 1, name: /Sign in to EDUVLE/i })
+      ).toBeVisible();
+
+      // Never expose Studio, Teacher, or Admin controls when unauthenticated
+      await expect(page.getByText('Teacher / Dev')).toHaveCount(0);
+      await expect(page.getByText('Studio Settings')).toHaveCount(0);
     }
-  };
-  page.on('request', onRequest);
 
-  const [response] = await Promise.all([
-    page.waitForResponse(
-      (r) => r.url().includes('/api/tutor') && r.request().method() === 'POST',
-      { timeout: 60_000 }
-    ),
-    page.getByPlaceholder('Ask your tutor a question...').fill(text),
-    page.getByRole('button', { name: 'Send question to tutor' }).click(),
-  ]);
-
-  const body = await response.json();
-  page.off('request', onRequest);
-  return {
-    body,
-    capturedPrompt: capturedRequest?.student_prompt,
-    capturedRequest,
-  };
-}
-
-test.beforeEach(async ({ page }) => {
-  await installDiagnostics(page);
+    assertZeroRuntimeErrors(page);
+  });
 });
 
-// ---------------------------------------------------------------------------
-// CHECK 1 — Login
-// ---------------------------------------------------------------------------
-test('[1] User can log in', async ({ page }) => {
-  // The shared session is pre-authenticated via storageState, which would make
-  // /auth redirect straight to /dashboard. Clear it first to exercise the real
-  // login flow.
-  await page.goto('/');
-  await page.evaluate(() => localStorage.clear());
-  await page.goto('/auth');
-  const passwordToggle = page.getByRole('button', { name: /Use password instead/i });
-  await expect(passwordToggle).toBeVisible({ timeout: 20_000 });
-  await passwordToggle.click();
-  await expect(page.getByLabel(/Email address/i)).toBeVisible({ timeout: 20_000 });
-  await page.getByLabel(/Email address/i).fill(E2E_EMAIL);
-  await page.getByLabel(/^Password$/i).fill(E2E_PASSWORD);
-  await page.getByRole('button', { name: /^Sign in$/i }).click();
-  await page.waitForURL('**/dashboard**', { timeout: 20_000 });
-  await expect(page).toHaveURL(/\/dashboard/);
-});
-
-// ---------------------------------------------------------------------------
-// CHECK 2 — Dashboard loads
-// ---------------------------------------------------------------------------
-test('[2] Dashboard loads after login', async ({ page }) => {
-  await page.goto('/dashboard');
-  await expect(page.getByRole('heading', { name: /Welcome to your Dashboard/i })).toBeVisible();
-  // Sidebar nav must be present (proves the VLE shell mounted).
-  await expect(page.getByText(/Select a unit from the sidebar/i)).toBeVisible();
-});
-
-// ---------------------------------------------------------------------------
-// CHECK 3 — Original PDF renders
-// ---------------------------------------------------------------------------
-test('[3] Original worksheet PDF renders (HTTP 200)', async ({ page }) => {
-  let pdfStatus = null;
-  page.on('response', (r) => {
-    if (r.url().includes('original.pdf')) pdfStatus = r.status();
+// ============================================================================
+// 4. STUDIO SHELL, CHAPTER 1 LEARNING BLOCKS & SPEC 1.5 RAMP LAB (Deterministic)
+//    Runs on both desktop (1440x900) and tablet (1024x768) projects
+// ============================================================================
+test.describe('Studio Shell, Chapter 1 Learning Blocks & Spec 1.5 Ramp Lab', () => {
+  test.beforeEach(async ({ page }) => {
+    installDiagnostics(page);
+    await installMockStudioSession(page);
   });
 
-  await openWorksheet(page);
+  test('Studio Shell mounts cleanly with Command Palette, Tutor dock toggle, and Settings', async ({
+    page,
+  }) => {
+    await page.goto('/dashboard');
+    await expect(page).toHaveTitle(/Physics Studio \| EDUVLE/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: /Welcome to your Dashboard/i })
+    ).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Primary studio navigation' })).toBeVisible();
 
-  const iframe = page.locator('iframe[title="Original worksheet PDF"]');
-  await expect(iframe).toBeVisible();
-  const src = await iframe.getAttribute('src');
-  expect(src).toContain(`resource-assets/${GOLDEN_RESOURCE_ID}/original.pdf`);
-  // The browser actually fetched the PDF from Supabase Storage.
-  await expect
-    .poll(() => pdfStatus, { timeout: 20_000 })
-    .toBe(200);
-});
+    // Enter Chapter 1 from Dashboard Home
+    await page.getByRole('button', { name: /Open Movement and Position/i }).click();
+    await expect(page).toHaveURL(new RegExp(CHAPTER_1_ROUTE));
 
-// ---------------------------------------------------------------------------
-// CHECK 4 — Graph image loads (HTTP 200)
-// ---------------------------------------------------------------------------
-test('[4] Graph image loads (HTTP 200)', async ({ page }) => {
-  let graphStatus = null;
-  page.on('response', (r) => {
-    if (r.url().includes(GRAPH_ASSET)) graphStatus = r.status();
+    // Command Palette opens via button and Ctrl+K
+    await page.getByRole('button', { name: 'Open quick jump command palette' }).click();
+    const palette = page.getByRole('dialog', { name: 'Quick Jump Command Palette' });
+    await expect(palette).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(palette).toBeHidden();
+
+    // Tutor dock toggles via TopBar button
+    const tutorAside = page.getByRole('complementary', { name: 'AI Physics Tutor dock' });
+    await expect(tutorAside).toBeVisible();
+    await page.getByRole('button', { name: 'Close AI Tutor dock' }).click();
+    await expect(tutorAside).toBeHidden();
+    await page.getByRole('button', { name: 'Open AI Tutor dock' }).click();
+    await expect(tutorAside).toBeVisible();
+
+    // Student Mode strictly hides Teacher / Dev controls in production preview build
+    await expect(page.getByText('Teacher / Dev')).toHaveCount(0);
+
+    // IconRail switches to Settings and back to Lessons
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Studio Settings' })).toBeVisible();
+    await page.getByRole('button', { name: 'Lessons', exact: true }).click();
+    await expect(page.getByRole('tablist', { name: 'Chapter learning sequence' })).toBeVisible();
+
+    await assertNoHorizontalOverflow(page);
+    assertZeroRuntimeErrors(page);
   });
 
-  await openWorksheet(page);
+  test('Chapter 1 Block 1 renders ScannableMarkdown & KaTeX stacked fractions, switches blocks, and hides internal IDs', async ({
+    page,
+  }) => {
+    await page.goto(CHAPTER_1_ROUTE);
 
-  const graphImg = page.locator(`img[src*="${GRAPH_ASSET}"]`);
-  await expect(graphImg).toBeVisible({ timeout: 20_000 });
-  await expect
-    .poll(() => graphStatus, { timeout: 20_000 })
-    .toBe(200);
-  // The image decoded successfully (not a broken image icon).
-  expect(await graphImg.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0);
+    await expect(page.getByText('Part 1 of 4')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 2, name: /Distance-Time Graphs & Average Speed/i })
+    ).toBeVisible();
+
+    // ScannableMarkdown & KaTeX \dfrac stacked fraction renders cleanly
+    await expect(page.locator('.eduvle-markdown').first()).toBeVisible();
+    await expect(page.locator('.katex .mfrac').first()).toBeVisible();
+
+    // Student Mode hides internal citation codes and spec tags
+    const mainText = await page.locator('main').innerText();
+    expect(mainText).not.toMatch(/\[BLK-01\]/);
+    expect(mainText).not.toMatch(/Spec 1\.3/);
+
+    // Toggle View as Page <-> View as Slides and expand Guided Steps disclosure
+    await page.getByRole('button', { name: /View as Page/i }).click();
+    await expect(page.getByRole('navigation', { name: 'Block stages' })).toBeVisible();
+
+    const guidedSummary = page.locator('summary', { hasText: 'Reveal Guided Steps' });
+    const guidedDetails = page.locator('details', { has: guidedSummary });
+    await guidedSummary.scrollIntoViewIfNeeded();
+    await guidedSummary.click();
+    await expect(guidedDetails).toHaveAttribute('open', '');
+
+    // Switch through Parts 2, 3, 4 via ChapterTopStepper
+    const stepper = page.getByRole('tablist', { name: 'Chapter learning sequence' });
+    await stepper.getByRole('tab', { name: /Investigating Motion/i }).click();
+    await expect(page.getByText('Part 2 of 4')).toBeVisible();
+    await stepper.getByRole('tab', { name: /Velocity-Time Graphs/i }).click();
+    await expect(page.getByText('Part 3 of 4')).toBeVisible();
+    await stepper.getByRole('tab', { name: /Uniform Acceleration/i }).click();
+    await expect(page.getByText('Part 4 of 4')).toBeVisible();
+
+    await assertNoHorizontalOverflow(page);
+    assertZeroRuntimeErrors(page);
+  });
+
+  test('Practical tab loads embedded Spec 1.5 Ramp Lab, runs a 2D SVG trial into Results Table, and opens Method Sheet', async ({
+    page,
+  }) => {
+    await page.goto(CHAPTER_1_ROUTE);
+
+    // Collapse syllabus & tutor on tablet-width viewports for maximum cockpit room, then open Practical
+    const stepper = page.getByRole('tablist', { name: 'Chapter learning sequence' });
+    await stepper.getByRole('tab', { name: /Practical/i }).click();
+
+    await expect(page.getByRole('navigation', { name: 'Practical 4-step workflow' })).toBeVisible();
+    await expect(page.locator('#practical-step-2')).toHaveAttribute('aria-current', 'step');
+
+    // Switch to 2D SVG bench (deterministic in headless Chromium)
+    await page.locator('#variant-tab-a').click();
+    await expect(page.locator('#variant-tab-a')).toHaveAttribute('aria-selected', 'true');
+
+    // Switch to Light Gates, select 0.25m preset, release car, and verify reading in Edexcel Results Table
+    await page.getByRole('button', { name: 'Light Gates' }).click();
+    await page.getByRole('button', { name: '0.25m' }).click();
+    const releaseBtn = page.getByRole('button', { name: /Release Car/i });
+    await releaseBtn.click();
+    await expect(releaseBtn).toBeEnabled({ timeout: 15_000 });
+
+    const resultsRegion = page.getByRole('region', { name: /Edexcel Results Table|Results Table/i });
+    await resultsRegion.scrollIntoViewIfNeeded();
+    const row025 = resultsRegion.locator('tbody tr', { hasText: '0.25' });
+    await expect(row025.locator('td button').first()).toContainText(/\d+\.\d+/);
+
+    // Step 3 Exam Grid renders Master Plotting Equation
+    await page.locator('#practical-step-3').click();
+    await expect(page.locator('#step3-exam-grid-host')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Master Plotting Equation' })).toBeVisible();
+
+    // Step 4 AO3 Spot the Error Audit unlocks Release Car once both flaws are fixed
+    await page.locator('#practical-step-4').click();
+    const auditRelease = page.getByRole('button', { name: /Fix 2 Flaws First|Release Car/i });
+    await expect(auditRelease).toBeDisabled();
+    await page.getByRole('button', { name: /Fix 1: Tilted Vertical Ruler/i }).click();
+    await page.getByRole('button', { name: /Fix 2: Eye-Level Ruler Reading/i }).click();
+    await expect(page.getByRole('button', { name: 'Release Car' })).toBeEnabled();
+
+    // Method Sheet modal opens & closes with Escape
+    await page.locator('#open-method-sheet-btn').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    await assertNoHorizontalOverflow(page);
+    assertZeroRuntimeErrors(page);
+  });
 });
 
-// ---------------------------------------------------------------------------
-// CHECK 5 — Search returns results
-// ---------------------------------------------------------------------------
-test('[5] Knowledge search returns results', async ({ page }) => {
-  await openWorksheet(page);
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
+// ============================================================================
+// 5. LIVE AUTHENTICATED SMOKE SUITE (Skipped gracefully unless E2E_EMAIL & E2E_PASSWORD are set)
+// ============================================================================
+test.describe('Live Authenticated Smoke Suite (Supabase)', () => {
+  test.skip(
+    !HAS_LIVE_CREDENTIALS,
+    'Skipping live Supabase smoke suite: set E2E_EMAIL and E2E_PASSWORD to enable.'
+  );
 
-  const [resp] = await Promise.all([
-    page.waitForResponse(
-      (r) => r.url().includes('/api/search/hybrid') && r.request().method() === 'POST'
-    ),
-    page.getByPlaceholder('Search concepts, formulas...').fill('velocity'),
-    page.keyboard.press('Enter'),
-  ]);
+  test.beforeEach(async ({ page }) => {
+    installDiagnostics(page);
+  });
 
-  const data = await resp.json();
-  expect(data.count).toBeGreaterThan(0);
-  expect(data.search_type).toBe('hybrid');
+  test('live login -> Studio Shell -> Block 1 KaTeX \\dfrac & Student Mode -> Practical Ramp Lab', async ({
+    page,
+  }) => {
+    await page.goto('/auth');
+    await page.getByRole('button', { name: /Use password instead/i }).click();
+    await page.getByLabel(/Email address/i).fill(E2E_EMAIL);
+    await page.getByLabel(/^Password$/i).fill(E2E_PASSWORD);
+    await page.getByRole('button', { name: /^Sign in$/i }).click();
 
-  // The UI renders at least one result button (carries a similarity %).
-  await expect(page.locator('button', { hasText: /%/ }).first()).toBeVisible({ timeout: 15_000 });
-});
+    await page.waitForURL('**/dashboard**', { timeout: 25_000 });
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible();
 
-// ---------------------------------------------------------------------------
-// CHECK 6 — Clicking a search result updates the focus state  (Sync Test C)
-// ---------------------------------------------------------------------------
-test('[6] Clicking a search result updates focus (context chip)', async ({ page }) => {
-  await openWorksheet(page);
-  await openTutor(page);
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.goto(CHAPTER_1_ROUTE);
+    await expect(page.locator('.eduvle-markdown').first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.katex .mfrac').first()).toBeVisible({ timeout: 20_000 });
 
-  await page.getByPlaceholder('Search concepts, formulas...').fill('velocity');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('button', { hasText: /%/ }).first()).toBeVisible({ timeout: 15_000 });
+    // Student Mode hides internal citation codes
+    const mainText = await page.locator('main').innerText();
+    expect(mainText).not.toMatch(/\[(?:BLK|EXM|SRC|FIG)-/);
 
-  // Click the top result -> onNavigate sets focus -> context chip appears.
-  await page.locator('button', { hasText: /%/ }).first().click();
+    // Practical tab loads Spec 1.5 Ramp Lab
+    const stepper = page.getByRole('tablist', { name: 'Chapter learning sequence' });
+    await stepper.getByRole('tab', { name: /Practical/i }).click();
+    await expect(page.getByRole('navigation', { name: 'Practical 4-step workflow' })).toBeVisible();
 
-  const chip = page.getByText(/Viewing/i).or(page.getByText(/Concept:/i)).first();
-  await expect(chip).toBeVisible({ timeout: 10_000 });
-});
-
-// ---------------------------------------------------------------------------
-// SYNC TEST A — Click concept -> focus chip -> chat
-// ---------------------------------------------------------------------------
-test('[A] Click concept sets focus and is consumed by the tutor', async ({ page }) => {
-  await openWorksheet(page);
-  await openTutor(page);
-
-  // Switch to Interactive Knowledge mode.
-  await page.getByRole('button', { name: 'Interactive Tutor' }).click();
-  // Click the first concept card (the one rendered with an emerald concept label).
-  const conceptCard = page.locator('div').filter({ hasText: /Velocity|Displacement|Speed/ }).first();
-  await expect(conceptCard).toBeVisible({ timeout: 10_000 });
-
-  // Context chip appears in the chat input.
-  await expect(page.getByText(/Context/i)).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByText(/Concept:/i)).toBeVisible({ timeout: 10_000 });
-});
-
-// ---------------------------------------------------------------------------
-// SYNC TEST B — Click graph -> focus -> next prompt contains graph context
-// ---------------------------------------------------------------------------
-test('[B] Clicking the graph injects graph context into the next prompt', async ({ page }) => {
-  await openWorksheet(page);
-  await openTutor(page);
-
-  // Click the graph asset card (document mode) -> focus type 'asset'.
-  const graphCard = page.locator(`img[src*="${GRAPH_ASSET}"]`).first();
-  await expect(graphCard).toBeVisible({ timeout: 15_000 });
-  await graphCard.click();
-
-  await expect(page.getByText(/Viewing/i)).toBeVisible({ timeout: 10_000 });
-
-  const { capturedRequest } = await askTutor(page, 'What does it show?');
-  expect(capturedRequest.learning_context.focused_asset).toBeTruthy();
-  expect(capturedRequest.learning_context.focused_asset_type).toMatch(/graph|figure/i);
-  expect(capturedRequest.learning_context.focused_asset_label).toMatch(/^FIG-/);
-});
-
-// ---------------------------------------------------------------------------
-// SYNC TEST D — "Explain this graph" uses the focused graph
-// ---------------------------------------------------------------------------
-test('[D] Tutor grounds "Explain this graph" in the focused graph', async ({ page }) => {
-  await openWorksheet(page);
-  await openTutor(page);
-
-  const graphCard = page.locator(`img[src*="${GRAPH_ASSET}"]`).first();
-  await graphCard.click();
-  await expect(page.getByText(/Viewing/i)).toBeVisible();
-
-  const { body, capturedRequest } = await askTutor(page, 'Explain this graph.');
-  expect(capturedRequest.learning_context.focused_asset).toBeTruthy();
-  expect(capturedRequest.learning_context.focused_asset_label).toMatch(/^FIG-/);
-  expect(body.sources.length).toBeGreaterThan(0);
-  // The UI must expose the grounded source as an expandable citation chip.
-  const lastMsg = page.locator('.space-y-6 > div').last();
-  await expect(lastMsg.getByRole('button', { name: /Citation/i }).first()).toBeVisible({ timeout: 15_000 });
-});
-
-// ---------------------------------------------------------------------------
-// CHECK 7 — "Explain the graph" returns citations
-// ---------------------------------------------------------------------------
-test('[7] Tutor returns RAG citations for "Explain the graph"', async ({ page }) => {
-  await openWorksheet(page);
-  await openTutor(page);
-
-  const { body } = await askTutor(page, 'Explain the graph.');
-  expect(Array.isArray(body.sources)).toBe(true);
-  expect(body.sources.length).toBeGreaterThan(0);
-  expect(body.response.length).toBeGreaterThan(0);
-
-  // The UI renders citation chips under the latest AI message.
-  const lastMsg = page.locator('.space-y-6 > div').last();
-  await expect(lastMsg.getByRole('button', { name: /Citation/i }).first()).toBeVisible({ timeout: 15_000 });
-});
-
-// ---------------------------------------------------------------------------
-// CHECK 8 — No broken images
-// ---------------------------------------------------------------------------
-test('[8] No broken images in the worksheet', async ({ page }) => {
-  await openWorksheet(page);
-
-  // Wait for images to settle, then assert none failed to load.
-  const imgs = page.locator('img');
-  const count = await imgs.count();
-  expect(count).toBeGreaterThan(0);
-
-  for (let i = 0; i < count; i++) {
-    const el = imgs.nth(i);
-    const ok = await el.evaluate((n) => n.complete && n.naturalWidth > 0).catch(() => false);
-    expect(ok, `image #${i} failed to decode`).toBe(true);
-  }
-  // Explicit "Failed to load asset" retry state must never appear.
-  await expect(page.getByText(/Failed to load asset/i)).toHaveCount(0);
-});
-
-// ---------------------------------------------------------------------------
-// CHECK 9 — No JavaScript errors
-// ---------------------------------------------------------------------------
-test('[9] No JavaScript / console errors during the journey', async ({ page }) => {
-  await openWorksheet(page);
-  await openTutor(page);
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
-  await page.getByPlaceholder('Search concepts, formulas...').fill('velocity');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('button', { hasText: /%/ }).first()).toBeVisible({ timeout: 15_000 });
-  await askTutor(page, 'What is velocity?');
-
-  const benign = (s) =>
-    /favicon\.ico/i.test(s) || /Download the React DevTools/i.test(s);
-  const realConsole = page.__diag.consoleErrors.filter((s) => !benign(s));
-  const realPage = page.__diag.pageErrors.filter((s) => !benign(s));
-
-  expect(realPage, `pageErrors: ${JSON.stringify(realPage)}`).toEqual([]);
-  expect(realConsole, `consoleErrors: ${JSON.stringify(realConsole)}`).toEqual([]);
-});
-
-// ---------------------------------------------------------------------------
-// CHECK 10 — No failed network requests
-// ---------------------------------------------------------------------------
-test('[10] No failed network requests', async ({ page }) => {
-  await openWorksheet(page);
-  await openTutor(page);
-  await askTutor(page, 'What is displacement?');
-
-  const benign = (f) => /favicon\.ico/i.test(f.url);
-  const real = page.__diag.failed.filter((f) => !benign(f));
-  expect(real, `failed requests: ${JSON.stringify(real, null, 2)}`).toEqual([]);
-});
-
-// ---------------------------------------------------------------------------
-// ORIGINAL-BUG GUARD — Golden Dataset repeat (visual stays on screen)
-// ---------------------------------------------------------------------------
-test('[GOLDEN] Explain Q4 / graph / table / practical with visuals on screen', async ({
-  page,
-}) => {
-  await openWorksheet(page);
-  await openTutor(page);
-
-  // The visual elements must remain on screen for every question.
-  const pdf = page.locator('iframe[title="Original worksheet PDF"]');
-  const graph = page.locator(`img[src*="${GRAPH_ASSET}"]`).first();
-  await expect(pdf).toBeVisible();
-  await expect(graph).toBeVisible();
-
-  const prompts = [
-    'Explain Question 4.',
-    'Explain the graph.',
-    'Explain the table.',
-    'Explain the practical investigation.',
-  ];
-
-  for (const p of prompts) {
-    const { body } = await askTutor(page, p);
-    expect(body.sources.length, `No RAG sources for "${p}"`).toBeGreaterThan(0);
-    // Visuals still visible while the answer is shown.
-    await expect(pdf).toBeVisible();
-    await expect(graph).toBeVisible();
-  }
+    await assertNoHorizontalOverflow(page);
+    assertZeroRuntimeErrors(page);
+  });
 });

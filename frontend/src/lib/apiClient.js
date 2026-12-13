@@ -186,7 +186,7 @@ export function formatApiError(error) {
   if (error instanceof TypeError) {
     return {
       message:
-        'Network error: Could not reach the backend server. It may be waking up or your connection was interrupted—please try again.',
+        'Network error: Could not reach the backend server. It may be waking up or your connection was interrupted: please try again.',
       status: null,
       code: 'NETWORK_ERROR',
       isAuthError: false,
@@ -301,7 +301,7 @@ async function fetchAttempt(url, fetchInit, timeoutMs, externalSignal, slowThres
       );
     }
     throw new ApiError(
-      'Network error: Could not reach the backend server. It may be waking up or your connection was interrupted—please try again.',
+      'Network error: Could not reach the backend server. It may be waking up or your connection was interrupted: please try again.',
       { code: 'NETWORK_ERROR', isNetworkError: true }
     );
   } finally {

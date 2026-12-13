@@ -16,7 +16,7 @@ import { usePopoverFallback } from '../lib/usePopoverFallback';
 const INITIAL_MESSAGE = {
   id: 1,
   role: 'ai',
-  text: 'Hello! I am your AI Physics Tutor. Click any graph point, worked example, or question—or ask me anything below—and we will work through it step by step.',
+  text: 'Hello! I am your AI Physics Tutor. Click any graph point, worked example, or question, or ask me anything below, and we will work through it step by step.',
 };
 
 // Maps chunk_type -> compact prefix when server citation_label / asset_label is absent.
@@ -137,9 +137,9 @@ const CitationChip = ({ src, index }) => {
               </div>
             )}
             <div className="pt-1 border-t border-white/[0.06] text-[0.625rem] text-[#8F97A5] space-y-0.5">
-              <div>chunk_id: {src.chunk_id || '—'}</div>
+              <div>chunk_id: {src.chunk_id || '--'}</div>
               <div>
-                similarity: {src.similarity != null ? src.similarity.toFixed(4) : '—'}
+                similarity: {src.similarity != null ? src.similarity.toFixed(4) : '--'}
               </div>
               {src.embedding_model && <div>model: {src.embedding_model}</div>}
             </div>
@@ -512,7 +512,7 @@ export function TutorChatPanel({
               </div>
               <p role="status" aria-live="polite" className="text-[0.8125rem] text-[#A1A9B7]">
                 {loadingPhase === 'retrying'
-                  ? 'Server is waking up — retrying connection…'
+                  ? 'Server is waking up, retrying connection…'
                   : loadingPhase === 'waking'
                     ? 'Waking up the AI Tutor server (first request may take ~30s)…'
                     : 'Thinking through your physics context…'}

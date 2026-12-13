@@ -84,7 +84,7 @@ const GRAPH_POINTS = [
     t: 0.0,
     d: 0.0,
     segmentGradient: 'Start (t = 0.0 s)',
-    interpretation: 'Origin — toy car at rest at reference mark d = 0.0 m.',
+    interpretation: 'Origin: toy car at rest at reference mark d = 0.0 m.',
     specRef: '1.3',
     tutorReply:
       'At P0 (0.0 s, 0.0 m) the car is at the starting line. Always check whether a d-t graph begins at the origin before computing total distance.',
@@ -94,7 +94,7 @@ const GRAPH_POINTS = [
     t: 4.0,
     d: 6.0,
     segmentGradient: '1.5 m/s (P0 → P1)',
-    interpretation: 'Constant positive gradient — steady speed of 1.5 m/s.',
+    interpretation: 'Constant positive gradient: steady speed of 1.5 m/s.',
     specRef: '1.3',
     tutorReply:
       'From P0 to P1, Δd = 6.0 m and Δt = 4.0 s, so the gradient is 6.0 / 4.0 = 1.5 m/s. A straight sloped line on a d-t graph always means constant speed.',
@@ -104,7 +104,7 @@ const GRAPH_POINTS = [
     t: 7.0,
     d: 6.0,
     segmentGradient: '0.0 m/s (P1 → P2)',
-    interpretation: 'Zero gradient (horizontal) — stationary for 3.0 s.',
+    interpretation: 'Zero gradient (horizontal): stationary for 3.0 s.',
     specRef: '1.3',
     tutorReply:
       'Between P1 and P2, distance stays at 6.0 m while time advances from 4.0 s to 7.0 s. Zero gradient on a d-t graph means zero speed (at rest).',
@@ -114,7 +114,7 @@ const GRAPH_POINTS = [
     t: 10.0,
     d: 12.0,
     segmentGradient: '2.0 m/s (P2 → P3)',
-    interpretation: 'Steeper straight line — faster steady speed of 2.0 m/s.',
+    interpretation: 'Steeper straight line: faster steady speed of 2.0 m/s.',
     specRef: '1.4',
     tutorReply:
       'From P2 to P3, Δd = 6.0 m in Δt = 3.0 s, giving a steeper gradient of 2.0 m/s. Notice overall average speed is 12.0 m / 10.0 s = 1.2 m/s.',
@@ -233,7 +233,7 @@ export default function StudioShellPreview() {
     setSelectedPointId(pt.id);
     setFocusedContext({
       label: `d-t Graph · ${pt.id} (${pt.t.toFixed(1)} s, ${pt.d.toFixed(1)} m)`,
-      detail: `${pt.segmentGradient} — ${pt.interpretation}`,
+      detail: `${pt.segmentGradient}: ${pt.interpretation}`,
       specRef: pt.specRef,
       citation: 'FIG-01',
       tutorReply: pt.tutorReply,
@@ -352,7 +352,7 @@ export default function StudioShellPreview() {
       {
         id: 'cmd-worksheets',
         group: 'Chapter Surfaces',
-        title: 'Worksheet 1 — Movement and Position',
+        title: 'Worksheet 1: Movement and Position',
         subtitle: 'PDF + OpenKB practice surface (Q1–Q6)',
         specBadge: 'Worksheet',
         icon: FileSpreadsheet,
@@ -362,17 +362,17 @@ export default function StudioShellPreview() {
       {
         id: 'cmd-practicals',
         group: 'Chapter Surfaces',
-        title: 'Practical — Ramp, Trolley & 50 Hz Ticker-Timer',
+        title: 'Practical: Ramp, Toy Car & Light Gates',
         subtitle: 'Interactive Simulation + VMR AO3 debrief',
         specBadge: '1.5',
         icon: FlaskConical,
-        keywords: 'practical simulation ticker timer ramp',
+        keywords: 'practical simulation light gates ramp',
         action: () => setActiveSection('practicals'),
       },
       {
         id: 'cmd-quiz',
         group: 'Chapter Surfaces',
-        title: 'Chapter 1 Quiz — MCQ 1 Set',
+        title: 'Chapter 1 Quiz: MCQ 1 Set',
         subtitle: 'Edexcel 4XPH1 exam-style retrieval check',
         specBadge: '1.3–1.10',
         icon: CheckSquare,
@@ -382,7 +382,7 @@ export default function StudioShellPreview() {
       {
         id: 'cmd-var-a',
         group: 'Shell Layout Variants',
-        title: 'Switch to Variant A — Classic Supabase Studio',
+        title: 'Switch to Variant A: Classic Supabase Studio',
         subtitle: '48px icon rail + collapsible 232px syllabus tree',
         specBadge: 'Variant A',
         icon: Sliders,
@@ -392,7 +392,7 @@ export default function StudioShellPreview() {
       {
         id: 'cmd-var-b',
         group: 'Shell Layout Variants',
-        title: 'Switch to Variant B — Ultra-Calm Focus',
+        title: 'Switch to Variant B: Ultra-Calm Focus',
         subtitle: 'Single unified sidebar (auto-tucks when Tutor > 440px)',
         specBadge: 'Variant B',
         icon: Sliders,
@@ -402,7 +402,7 @@ export default function StudioShellPreview() {
       {
         id: 'cmd-var-c',
         group: 'Shell Layout Variants',
-        title: 'Switch to Variant C — Studio Rail + Top Block Stepper',
+        title: 'Switch to Variant C: Studio Rail + Top Block Stepper',
         subtitle: '48px icon rail + horizontal block stepper bar',
         specBadge: 'Variant C',
         icon: Sliders,
@@ -1011,7 +1011,7 @@ export default function StudioShellPreview() {
                 {selfCheckStatus === 'remediate' && (
                   <div className="flex items-center gap-2 text-[13px] text-[#FF6B35]">
                     <span>
-                      Not quite — recall <code className="font-studio-mono">v = s / t</code> with <code className="font-studio-mono">s = 4.5 m</code>, <code className="font-studio-mono">t = 3.0 s</code>. You can still browse freely.
+                      Not quite: recall <code className="font-studio-mono">v = s / t</code> with <code className="font-studio-mono">s = 4.5 m</code>, <code className="font-studio-mono">t = 3.0 s</code>. You can still browse freely.
                     </span>
                   </div>
                 )}
@@ -1056,9 +1056,9 @@ export default function StudioShellPreview() {
               {activeSection === 'practicals'
                 ? 'Practical: Motion Lab & Simulation (Spec 1.5)'
                 : activeSection === 'worksheets'
-                  ? 'Worksheet 1 — Movement and Position'
+                  ? 'Worksheet 1: Movement and Position'
                   : activeSection === 'quiz'
-                    ? 'Chapter 1 Quiz — MCQ 1'
+                    ? 'Chapter 1 Quiz: MCQ 1'
                     : 'Studio Preferences'}
             </h1>
             <p className="text-[14.5px] leading-relaxed text-[#9CA3AF]">

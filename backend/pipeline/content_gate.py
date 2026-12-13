@@ -10,7 +10,7 @@ Layers enforced in deterministic order:
   3. `student_scannability` — Student Scannability Standard (ADR-0006): paragraphs
      <= 35 words and <= 2 sentences, bullets <= 28 prose words (LaTeX masked as
      1 token), <= 6 consecutive bullets per list, optional bullet requirement for
-     long exposition, Markdown table & verbatim blockquote exemptions.
+     long exposition, zero em dashes ('\u2014'), Markdown table & blockquote exemptions.
   4. `hygiene_and_safety` — Rejects classroom/teacher choreography leaks, raw HTML
      comments, local repo paths (`inputs/edexcel/...`), XSS sinks, and prompt
      injection directives; fails closed on null/empty/malformed payloads.
@@ -372,6 +372,14 @@ def _check_layer3_scannability(
     require_bullets: bool,
     violations: list[GateViolation],
 ) -> None:
+    em_dash_idx = text.find("\u2014")
+    if em_dash_idx != -1:
+        violations.append(GateViolation(
+            layer=3, layer_name="student_scannability", rule_id="L3-EM-DASH", location=location,
+            message="Em dash ('\u2014') is disallowed in student-facing copy (ADR-0006). Use a colon, comma, period, or bullet anchor.",
+            snippet=_snippet(text, em_dash_idx, em_dash_idx + 1),
+        ))
+
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     para_lines: list[str] = []
     consecutive_bullets = 0
@@ -1117,9 +1125,26 @@ def validate_tutor_response_scannability(
     )
 
 
-# ---------------------------------------------------------------------------
-# CLI Entry Point
-# ---------------------------------------------------------------------------
+def validate_quiz_questions(
+    questions: Sequence[Any], *, chapter_number: int = 1, fail_closed: bool = True
+) -> ContentGateReport:
+    """Validate a sequence of Deep Quiz questions across all 4 Content Gate layers."""
+    try:
+        from backend.pipeline.content_gate_quiz import collect_quiz_question_violations
+    except ImportError:
+        from pipeline.content_gate_quiz import collect_quiz_question_violations  # type: ignore[no-redef]
+    violations, checked_items = collect_quiz_question_violations(
+        questions,
+        chapter_number=chapter_number,
+        get_attr=_get_attr,
+        check_spec_refs=_check_spec_refs,
+        run_text_item=_run_text_item,
+        make_empty_violation=lambda: GateViolation(
+            layer=4, layer_name="hygiene_and_safety", rule_id="L4-EMPTY-QUIZ-BANK",
+            location="QuizBank", message="Quiz question bank cannot be empty.",
+        ),
+    )
+    return _finalize_report(violations, checked_items, fail_closed=fail_closed)
 
 
 def _resolve_parse_marp_lesson():
@@ -1134,68 +1159,52 @@ def _resolve_parse_marp_lesson():
         return parse_marp_lesson
 
 
+def _resolve_chapter1_quiz_bank():
+    backend_dir = str(Path(__file__).resolve().parents[1])
+    if backend_dir not in sys.path:
+        sys.path.insert(0, backend_dir)
+    try:
+        from quiz_subsystem import CHAPTER1_QUIZ_BANK
+        return CHAPTER1_QUIZ_BANK
+    except ImportError:
+        from backend.quiz_subsystem import CHAPTER1_QUIZ_BANK  # type: ignore[no-redef]
+        return CHAPTER1_QUIZ_BANK
+
+
 def build_cli_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="Run the fail-closed 4-layer Content Gate on a Marp Markdown lesson file."
-    )
-    parser.add_argument(
-        "--source",
-        type=str,
-        default="content/lessons/G9-T1-W1-movement-and-position-slides.md",
-        help="Path to the Marp Markdown lesson file.",
-    )
-    parser.add_argument(
-        "--chapter",
-        type=int,
-        default=1,
-        help="Target chapter number (default: 1).",
-    )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        dest="json_output",
-        help="Emit the validation report as JSON.",
-    )
+    parser = argparse.ArgumentParser(description="Run the fail-closed 4-layer Content Gate on a Marp lesson or Quiz Bank.")
+    parser.add_argument("--source", type=str, default="content/lessons/G9-T1-W1-movement-and-position-slides.md", help="Path to the Marp Markdown lesson file.")
+    parser.add_argument("--chapter", type=int, default=1, help="Target chapter number (default: 1).")
+    parser.add_argument("--check-quiz-bank", action="store_true", dest="check_quiz_bank", help="Also validate the Chapter 1 Deep Quiz Subsystem question bank.")
+    parser.add_argument("--json", action="store_true", dest="json_output", help="Emit the validation report as JSON.")
     return parser
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = build_cli_parser()
-    args = parser.parse_args(argv)
-
+    args = build_cli_parser().parse_args(argv)
     source_path = Path(args.source)
     if not source_path.is_file():
         repo_candidate = Path(__file__).resolve().parents[2] / source_path
         if repo_candidate.is_file():
             source_path = repo_candidate
-
     try:
-        parse_marp_lesson = _resolve_parse_marp_lesson()
-        lesson = parse_marp_lesson(source_path, enforce_chapter1_boundary=(args.chapter == 1))
+        lesson = _resolve_parse_marp_lesson()(source_path, enforce_chapter1_boundary=(args.chapter == 1))
         report = validate_parsed_lesson(lesson, chapter_number=args.chapter, fail_closed=False)
+        if args.check_quiz_bank:
+            quiz_report = validate_quiz_questions(_resolve_chapter1_quiz_bank(), chapter_number=args.chapter, fail_closed=False)
+            combined = report.violations + quiz_report.violations
+            report = ContentGateReport(passed=(len(combined) == 0), layers_checked=LAYERS, violations=combined, checked_items=report.checked_items + quiz_report.checked_items)
     except Exception as exc:
         report = ContentGateReport(
-            passed=False,
-            layers_checked=LAYERS,
-            violations=(
-                GateViolation(
-                    layer=4,
-                    layer_name="hygiene_and_safety",
-                    rule_id="L4-PARSE-FAILURE",
-                    location=str(source_path),
-                    message=str(exc),
-                ),
-            ),
-            checked_items=0,
+            passed=False, layers_checked=LAYERS, checked_items=0,
+            violations=(GateViolation(layer=4, layer_name="hygiene_and_safety", rule_id="L4-PARSE-FAILURE", location=str(source_path), message=str(exc)),),
         )
-
     if args.json_output:
         print(json.dumps(report.to_dict(), indent=2))
     else:
         print(report.summary())
         for v in report.violations:
             print(f"  [L{v.layer}:{v.rule_id}] {v.location} — {v.message}")
-
     return 0 if report.passed else 1
 
 

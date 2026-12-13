@@ -80,7 +80,7 @@ const STUDIO_PILLARS = [
     highlights: [
       'Step-by-step ramp, toy car & light gates / motion timer investigation method',
       'Original PDF worksheets paired with instant concept & formula search',
-      'Low-stakes Self-Checks with calm review prompts — zero countdown pressure',
+      'Low-stakes Self-Checks with calm review prompts and zero countdown pressure',
     ],
   },
 ];
@@ -104,7 +104,7 @@ export default function Features() {
             className="font-display font-semibold text-[#F5F5F5] tracking-[-0.02em] leading-[1.15] text-balance"
             style={{ fontSize: 'clamp(1.75rem, 1.2rem + 2vw, 2.75rem)' }}
           >
-            Unit 1 · Chapter 1: Movement and Position — live inside the studio.
+            Unit 1 · Chapter 1: Movement and Position, live inside the studio.
           </h2>
           <p className="text-[#9CA3AF] text-base leading-relaxed max-w-[62ch] text-pretty">
             Everything shown here is ready to study in EDUVLE today: four structured Learning Blocks, touchable motion graphs, Guided Practice, a motion Practical Guide, past-paper Worksheets, and your docked AI Physics Tutor.
@@ -197,7 +197,7 @@ export default function Features() {
                         style={{ color: pillar.accent }}
                         aria-hidden="true"
                       >
-                        —
+                        •
                       </span>
                       <span>{item}</span>
                     </li>

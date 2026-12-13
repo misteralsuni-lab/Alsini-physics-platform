@@ -11,10 +11,9 @@
 
 - **Target Chapter:** Unit 1 (*Forces and motion*, `2cf312d3-0f4b-4339-84f3-97b10b2907ea`) → Chapter 1 (*Movement and position*, `b95f8fac-355e-4037-bc1f-2d3b2bf77140`).
 - **Specification Boundary:** Strictly **Edexcel International GCSE Physics (Modular) 4XPH1 specs `1.3–1.10`** per `SOW.md` and the Marp slide deck.
-- **Explicit Deferrals:**
-  - Spec `1.1` remains the legacy worksheet anchor on `5729d034-a6c7-4f35-b81c-fcac447289c7` and is excluded from Learning Block 1.
-  - Migrating `/api/grade` to Unified RAG and replacing hardcoded `/api/question` with a Chapter 1 exam question bank are deferred to a separate follow-up ticket.
-  - Refactoring legacy VLE chrome (`Sidebar.jsx`, `QuizEngine.jsx`) to `DESIGN.md` is deferred.
+- **Explicit Deferrals & Track 3 Resolutions:**
+  - Spec `1.1` remains the legacy worksheet anchor on `5729d034-a6c7-4f35-b81c-fcac447289c7` and is excluded from Learning Block 1 and the Chapter 1 Quiz Bank.
+  - **Resolved in Track 3 (`#35` / [ADR-0007](../adr/0007-shallow-module-audit-and-deep-quiz-subsystem.md)):** Migrated `/api/grade` to Unified RAG + `backend/quiz_subsystem.py`, replaced hardcoded `/api/question` with the 12-question Chapter 1 Edexcel 4PH1/4XPH1 exam bank (`1.3–1.10`), deleted dead legacy `Sidebar.jsx` / `NoiseOverlay.jsx` / `backend/server.js`, and modernized `QuizEngine.jsx` to `DESIGN.md` (see [track-3-shallow-module-audit-and-deep-quiz.md](./track-3-shallow-module-audit-and-deep-quiz.md)).
 
 ---
 

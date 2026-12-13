@@ -454,7 +454,7 @@ export function buildSafeInteractiveState({
 export const CHAPTER1_GRAPH_PRESETS = Object.freeze({
   1: {
     id: 'ch1-block1-dt',
-    title: 'Toy Car Journey — Distance-Time Graph',
+    title: 'Toy Car Journey: Distance-Time Graph',
     subtitle: 'Scrub time, drag the gradient calipers, or match each segment to its motion story.',
     defaultGraphMode: 'd-t',
     allowSyncedToggle: true,
@@ -497,7 +497,7 @@ export const CHAPTER1_GRAPH_PRESETS = Object.freeze({
   },
   2: {
     id: 'ch1-block2-vt-accel',
-    title: 'Ball Rolling Down a Slope — Acceleration',
+    title: 'Ball Rolling Down a Slope: Acceleration',
     subtitle: 'Observe velocity rising from 1.0 m/s to 6.0 m/s in 2.5 s and measure the gradient.',
     defaultGraphMode: 'v-t',
     allowSyncedToggle: true,
@@ -528,7 +528,7 @@ export const CHAPTER1_GRAPH_PRESETS = Object.freeze({
   },
   3: {
     id: 'ch1-block3-synced',
-    title: 'Cyclist Journey — Synchronized d-t & v-t Graphs',
+    title: 'Cyclist Journey: Synchronized d-t & v-t Graphs',
     subtitle: 'Compare gradient (acceleration) and shaded area (rectangle + triangle = distance travelled).',
     defaultGraphMode: 'synced',
     allowSyncedToggle: true,
@@ -563,7 +563,7 @@ export const CHAPTER1_GRAPH_PRESETS = Object.freeze({
   },
   4: {
     id: 'ch1-block4-uniform-accel',
-    title: 'Uniform Acceleration — Linking u, v, a, and s',
+    title: 'Uniform Acceleration: Linking u, v, a, and s',
     subtitle: 'Cyclist accelerates uniformly from 4.0 m/s to 12.0 m/s over 80 m (10 s) at 0.80 m/s².',
     defaultGraphMode: 'synced',
     allowSyncedToggle: true,

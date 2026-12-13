@@ -121,11 +121,11 @@ A modern, open-access physics education VLE with an AI tutor, RAG-powered retrie
 
 - ✅ CORS allowlist locked down (`FRONTEND_URL` / `CORS_ORIGINS` env vars in `backend/main.py`, no wildcard)
 - Rate limiting on `/api/tutor` (`slowapi` for FastAPI)
-- Automated tests: `vitest` for citation chips & pure kinematics/physics math, `pytest` for retrieval
-- Remove/archive Express `server.js` (port 5000 dead code)
+- ✅ Automated tests: `node --test` for pure kinematics/physics/quiz logic & `pytest` for retrieval, content gate, and Deep Quiz Subsystem
+- ✅ Removed dead legacy Express `server.js`, `Sidebar.jsx`, `NoiseOverlay.jsx`, `resource_ingestion.py`, and `scripts/ingest_pipeline.js` (`#35` / [ADR-0007](../adr/0007-shallow-module-audit-and-deep-quiz-subsystem.md))
 - Populate `resource_assets.linked_question_id` from semantic JSON
-- Chapter 1 Vertical Slice (`1.3–1.10`) — Wayfinder issues `#13` (Marp parser + schema + unified RAG), `#14` (Learning Block player + touchable graphs), `#15` (Spec 1.5 simulation + VMR debrief)
-- Quiz experience expansion (`/api/grade` RAG migration + `/api/question` Chapter 1 bank — deferred follow-up)
+- ✅ Chapter 1 Vertical Slice (`1.3–1.10`) — Wayfinder issues `#13` (Marp parser + schema + unified RAG), `#14` (Learning Block player + touchable graphs), `#15` / `#26`–`#32` (Spec 1.5 PGCEi Ramp Lab)
+- ✅ Track 3 Deep Quiz Subsystem (`#35` — `/api/grade` Unified RAG + deterministic A1 accuracy ceiling, `/api/quiz/questions` 12-question Chapter 1 bank, `mig_9` hardened `quiz_attempts`, and `DESIGN.md` `QuizEngine.jsx`)
 
 ---
 

@@ -36,6 +36,13 @@ try:
         tokenize_lexical_query,
         verify_response_citations,
     )
+    from backend.quiz_subsystem import (
+        QuizGradeSubmission,
+        get_chapter_quiz_catalog,
+        get_single_quiz_question,
+        grade_quiz_submission,
+        list_student_quiz_attempts,
+    )
 except ImportError:
     from chapter_context import (  # type: ignore[no-redef]
         ACTIVE_EMBEDDING_MODEL,
@@ -55,6 +62,13 @@ except ImportError:
         resolve_formula_ref,
         tokenize_lexical_query,
         verify_response_citations,
+    )
+    from quiz_subsystem import (  # type: ignore[no-redef]
+        QuizGradeSubmission,
+        get_chapter_quiz_catalog,
+        get_single_quiz_question,
+        grade_quiz_submission,
+        list_student_quiz_attempts,
     )
 
 # Load environment variables
@@ -181,7 +195,7 @@ def _safe_json_list(resp: requests.Response) -> list[dict]:
 @app.middleware("http")
 async def safe_error_middleware(request: Request, call_next):
     try:
-        return await call_next(request)
+        response = await call_next(request)
     except Exception as exc:
         logger.error(
             "Unhandled error on %s %s: %s",
@@ -189,10 +203,17 @@ async def safe_error_middleware(request: Request, call_next):
             request.url.path,
             _sanitize_error_text(exc),
         )
-        return JSONResponse(
+        response = JSONResponse(
             status_code=500,
             content={"detail": "An internal server error occurred."},
         )
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
 
 
 # Configure CORS for the known frontend origins. The API carries privileged
@@ -400,23 +421,28 @@ class TutorResponse(BaseModel):
 
 class GradeRequest(BaseModel):
     student_id: str
+    chapter_id: Optional[str] = None
     resource_id: Optional[str] = None
-    question_index: int
+    question_id: Optional[str] = None
+    question_index: int = 1
     student_answer: str
-    max_score: int
-    question_text: str
+    max_score: int = 1
+    question_text: str = ""
 
 class GradeResponse(BaseModel):
+    question_id: Optional[str] = None
+    question_index: int = 1
     marks_awarded: int
     total_marks: int
     explanation: str
+    grading_mode: str = "deterministic"
+    model_used: str = "DETERMINISTIC"
+    criteria_breakdown: List[dict] = Field(default_factory=list)
+    model_solution: Optional[str] = None
+    sources: List[TutorSource] = Field(default_factory=list)
+    attempt_saved: bool = False
 
 # Constants
-# NOTE: TARGET_RESOURCE_ID is retained ONLY for /api/grade's legacy
-# full-context fetch (fetch_forces_and_motion_data). The RAG /api/tutor
-# endpoint no longer uses this — it receives resource_id dynamically
-# from the frontend. Do NOT add new uses of this constant.
-TARGET_RESOURCE_ID = "5729d034-a6c7-4f35-b81c-fcac447289c7" # Forces and Motion Resource
 TUTOR_CHUNK_COUNT = 5  # top-N chunks to inject as RAG context
 VECTOR_MIN_RELEVANCE = 0.15  # guard against cross-embedding-space cosine noise
 _LEXICAL_STOPWORDS = frozenset({
@@ -1193,35 +1219,6 @@ def _enrich_chunks_with_resource_meta(chunks: list[dict], resource_id: Optional[
                 (c.setdefault("source_refs", {}))["spec_point"] = ref
 
 
-# ===== retained for /api/grade compatibility (still dumps full JSON) =====
-def fetch_forces_and_motion_data():
-    """
-    Fetches the JSON OpenKB structure for the "Forces and Motion" resource
-    directly from Supabase.  NOTE: /api/tutor no longer calls this — it uses
-    RAG retrieval instead.  This helper is retained for /api/grade which
-    still requires full-spec grading context.
-    """
-    if not SUPABASE_URL or not SUPABASE_KEY:
-        logger.warning("Supabase credentials not configured for grading context.")
-        return None
-
-    try:
-        response = requests.get(
-            f"{SUPABASE_URL}/rest/v1/resources",
-            headers=_supabase_headers(),
-            params={"id": f"eq.{TARGET_RESOURCE_ID}", "select": "content"},
-            timeout=15,
-        )
-        if response.status_code == 200:
-            data = _safe_json_list(response)
-            if data:
-                return data[0].get("content")
-    except (requests.RequestException, HTTPException) as exc:
-        logger.warning("Error fetching Supabase grading context: %s", _sanitize_error_text(exc))
-
-    return None
-
-
 def _model_tag(model_name: str) -> str:
     """Normalize a model identifier into a compact uppercase badge tag."""
     return re.sub(r"[^A-Za-z0-9]+", "_", (model_name or "").upper()).strip("_")
@@ -1688,7 +1685,7 @@ def tutor_endpoint(
         "Format mathematical explanations cleanly.\n"
         "Stacked Fractions Only: Always write physics formulas and worked calculation divisions using stacked LaTeX fractions (\\dfrac{numerator}{denominator} inline or \\frac{...}{...} in $$ ... $$ display blocks), never slash notation like s/t or (v-u)/t. Keep standard Edexcel SI unit notation (m/s, m/s^2, m/s²) as written on exam papers.\n"
         "ZPD-Calibrated Socratic Hints: Start with the smallest helpful nudge rather than dumping full solutions; when a student struggles to rearrange an equation, scaffold step-by-step (identifying knowns $u, v, a, s, t$ or offering a formula-triangle cue) before revealing the final arithmetic.\n"
-        "Student Scannability Standard (Bullets & Ordered Steps Only): Never write dense paragraphs or walls of text. Start with a 1-sentence opener (<= 20 words), then present guidance as crisp bold-anchor markdown bullets (`- **Key point:** ...`, <= 25 words each, max 4 bullets) for concepts/graph features/feedback OR numbered ordered steps (`1.`, `2.`, `3.`) for worked calculations, equation rearrangements, and VMR practical plans, and finish with one short Socratic check question.\n"
+        "Student Scannability Standard (Bullets & Ordered Steps Only): Never write dense paragraphs or walls of text, and never use em dashes (—); use colons, commas, or bullet anchors. Start with a 1-sentence opener (<= 20 words), then present guidance as crisp bold-anchor markdown bullets (`- **Key point:** ...`, <= 25 words each, max 4 bullets) for concepts/graph features/feedback OR numbered ordered steps (`1.`, `2.`, `3.`) for worked calculations, equation rearrangements, and VMR practical plans, and finish with one short Socratic check question.\n"
         "Strict Specification-Boundary & Mark-Scheme Phrasing: Use exact Edexcel 4XPH1 mark-scheme phrasing (stationary/at rest, constant velocity, gradient, area between the graph and the time axis, metre ruler read at eye level, light gates to remove human reaction-time error) and never introduce out-of-spec future-unit concepts (e.g., never mention 50 Hz, frequency, or ticker-timer strips in Chapter 1).\n"
         "The UI has 4 tabs: Lesson, Worksheet, Simulation, and Quiz. If a student asks to view a resource, take a quiz, or use a simulation, you must append a navigation tag to the end of your response in the exact format: [SWITCH_TAB: TabName] (e.g., [SWITCH_TAB: Quiz]).\n"
     )
@@ -2185,107 +2182,81 @@ def hybrid_search(
     }
 
 
+@app.get("/api/quiz/questions")
+async def get_quiz_questions(
+    chapter_id: Optional[str] = None, resource_id: Optional[str] = None,
+    spec_ref: Optional[str] = None, block_index: Optional[int] = None,
+    question_type: Optional[str] = None, _user: dict = Depends(get_current_user),
+):
+    return get_chapter_quiz_catalog(
+        chapter_id=_normalize_optional_uuid(chapter_id, "chapter_id"),
+        resource_id=_normalize_optional_uuid(resource_id, "resource_id"),
+        spec_ref=spec_ref, block_index=block_index, question_type=question_type,
+    )
+
+
+@app.get("/api/quiz/attempts")
+def get_quiz_attempts(
+    chapter_id: Optional[str] = None, resource_id: Optional[str] = None,
+    limit: int = 50, _user: dict = Depends(get_current_user),
+):
+    attempts = list_student_quiz_attempts(
+        str(_user.get("id")),
+        chapter_id=_normalize_optional_uuid(chapter_id, "chapter_id"),
+        resource_id=_normalize_optional_uuid(resource_id, "resource_id"),
+        limit=limit, supabase_url=SUPABASE_URL, supabase_key=SUPABASE_KEY, requests_get_fn=requests.get,
+    )
+    return {"attempts": attempts, "count": len(attempts)}
+
+
 @app.get("/api/question")
 async def get_question(
-    resource_id: Optional[str] = None,
+    resource_id: Optional[str] = None, chapter_id: Optional[str] = None,
+    question_id: Optional[str] = None, question_index: Optional[int] = None,
     _user: dict = Depends(get_current_user),
 ):
-    # This simulates fetching a question and its examiner report hint from OpenKB
-    # based on the resource_id.
-    _normalize_optional_uuid(resource_id, "resource_id")
-    return {
-        "question_index": 1,
-        "question_text": "A car accelerates uniformly from rest to 20 m/s in 5 seconds. Calculate the acceleration of the car. Show your working. $a = \\frac{\\Delta v}{\\Delta t}$",
-        "max_score": 3,
-        "examiner_hint": "**Examiner Report Highlight:** Many students forget that 'from rest' implies an initial velocity ($u$) of 0 m/s. Ensure you state the formula clearly before substituting values. Remember $a = \\frac{v - u}{t}$."
-    }
+    return get_single_quiz_question(
+        question_id=question_id, question_index=question_index,
+        chapter_id=_normalize_optional_uuid(chapter_id, "chapter_id"),
+        resource_id=_normalize_optional_uuid(resource_id, "resource_id"),
+    )
 
 
 @app.post("/api/grade", response_model=GradeResponse)
-def grade_endpoint(
-    request: GradeRequest,
-    _user: dict = Depends(get_current_user),
-):
+def grade_endpoint(request: GradeRequest, _user: dict = Depends(get_current_user)):
     authenticated_student_id = str(_user.get("id"))
     if request.student_id != authenticated_student_id:
-        raise HTTPException(
-            status_code=403,
-            detail="student_id must match the authenticated user.",
-        )
+        raise HTTPException(status_code=403, detail="student_id must match the authenticated user.")
 
-    _normalize_optional_uuid(request.resource_id, "resource_id")
-    if request.max_score <= 0:
-        raise HTTPException(status_code=400, detail="max_score must be positive.")
+    norm_resource_id = _normalize_optional_uuid(request.resource_id, "resource_id")
+    norm_chapter_id = _normalize_optional_uuid(request.chapter_id, "chapter_id")
     if not (request.student_answer or "").strip():
         raise HTTPException(status_code=400, detail="student_answer is required.")
-    if not (request.question_text or "").strip():
-        raise HTTPException(status_code=400, detail="question_text is required.")
+    if not request.question_id and request.max_score <= 0:
+        raise HTTPException(status_code=400, detail="max_score must be positive.")
 
-    context_data = fetch_forces_and_motion_data()
-
-    system_prompt = (
-        "You are a STRICT Edexcel IGCSE Physics Examiner. Your role is to grade student answers with zero leniency.\n"
-        "You MUST respond ONLY with a valid JSON object with exactly three keys: 'marks_awarded' (integer), 'total_marks' (integer), and 'explanation' (string).\n"
-        "Do NOT include any markdown, code fences, prose, or greetings outside the JSON object.\n\n"
-
-        "=== MANDATORY GRADING PROTOCOL — FOLLOW IN STRICT ORDER ===\n\n"
-
-        "STEP 1 — INTERNAL CALCULATION (Do this BEFORE reading the student's answer):\n"
-        "  - Solve the question yourself from scratch using correct physics formulae.\n"
-        "  - Compute the exact numerical result. Record this internally as the CORRECT ANSWER.\n"
-        "  - Do NOT skip this step. Do NOT use the student's answer as a guide to what the answer should be.\n\n"
-
-        "STEP 2 — APPLY THE STANDARD 3-MARK SCHEME:\n"
-        "  - MARK 1 (Formula / Method): Award 1 mark if the student correctly states or implies the relevant formula or method (e.g. a = Δv/Δt). Penalise if the formula is wrong or missing.\n"
-        "  - MARK 2 (Substitution / Working): Award 1 mark if the student correctly substitutes the given values into the formula and shows valid working. Penalise incorrect substitutions.\n"
-        "  - MARK 3 (Accuracy / Final Answer): Award 1 mark ONLY if the student's final numerical answer EXACTLY matches your internally computed CORRECT ANSWER, to a reasonable number of significant figures (maximum 1 s.f. of rounding tolerance). The correct unit must also be present.\n\n"
-
-        "=== ABSOLUTE PROHIBITIONS ===\n"
-        "  - NEVER award MARK 3 if the student's number is mathematically wrong — even if it is 'close'.\n"
-        "  - NEVER invent or accept excuses such as 'rounding error', 'close enough', 'approximately correct', or 'within acceptable range' to justify awarding MARK 3 for an incorrect value.\n"
-        "  - NEVER give follow-through credit on MARK 3 if the formula or substitution was wrong.\n"
-        "  - NEVER award more marks than the max_score field specifies.\n\n"
-
-        "=== EXPLANATION FIELD ===\n"
-        "  Your 'explanation' must:\n"
-        "  1. State the correct answer you calculated in STEP 1.\n"
-        "  2. State which marks were awarded and the precise reason for each.\n"
-        "  3. If a mark was withheld, state the EXACT error the student made.\n"
+    submission = QuizGradeSubmission(
+        student_id=request.student_id, student_answer=request.student_answer,
+        question_id=request.question_id, question_index=request.question_index,
+        chapter_id=norm_chapter_id, resource_id=norm_resource_id,
+        client_max_score=request.max_score, client_question_text=request.question_text,
     )
-
-    if context_data:
-        system_prompt += f"\n\nContext (Forces and Motion Knowledge Graph & Mark Scheme):\n{context_data}\n"
-
-    user_prompt = (
-        f"Question: {request.question_text}\n"
-        f"Maximum marks available: {request.max_score}\n"
-        f"Student's Answer: {request.student_answer}\n"
-        "Please provide your strict JSON assessment."
-    )
-
-    def _parse_grade_reply(reply: str) -> GradeResponse:
-        try:
-            parsed_json = json.loads(reply)
-        except json.JSONDecodeError:
-            match = re.search(r"\{.*\}", reply, re.DOTALL)
-            if match:
-                parsed_json = json.loads(match.group(0))
-            else:
-                raise ValueError("Could not extract JSON from LLM response.")
-        raw_marks = int(parsed_json.get("marks_awarded", 0))
-        clamped_marks = max(0, min(request.max_score, raw_marks))
-        return GradeResponse(
-            marks_awarded=clamped_marks,
-            total_marks=request.max_score,
-            explanation=str(parsed_json.get("explanation", "No explanation provided.")),
+    try:
+        outcome = grade_quiz_submission(
+            submission, authenticated_student_id=authenticated_student_id,
+            retrieve_chunks_fn=_retrieve_relevant_chunks, call_llm_fn=_call_llm_with_fallback,
+            supabase_url=SUPABASE_URL, supabase_key=SUPABASE_KEY, requests_post_fn=requests.post,
         )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    graded, _model_used = _call_llm_with_fallback(
-        [],
-        user_prompt,
-        system_prompt,
-        temperature=0.1,
-        max_tokens=2048,
-        validator=_parse_grade_reply,
+    return GradeResponse(
+        question_id=outcome.question_id, question_index=outcome.question_index,
+        marks_awarded=outcome.marks_awarded, total_marks=outcome.total_marks,
+        explanation=outcome.explanation, grading_mode=outcome.grading_mode,
+        model_used=outcome.model_used, criteria_breakdown=outcome.criteria_breakdown,
+        model_solution=outcome.model_solution, sources=_chunks_to_sources(outcome.sources),
+        attempt_saved=outcome.attempt_saved,
     )
-    return graded

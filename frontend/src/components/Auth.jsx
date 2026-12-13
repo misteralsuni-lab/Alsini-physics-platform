@@ -519,7 +519,7 @@ const Auth = () => {
                       Email address
                     </label>
                     <p id="auth-email-hint" className="auth-hint">
-                      We’ll email a 6-digit code — no password needed.
+                      We’ll email a 6-digit code, no password needed.
                     </p>
                     <input
                       id="auth-email"
@@ -863,6 +863,18 @@ const Auth = () => {
             </div>
           </div>
         </section>
+
+        {/* Student & Parent Privacy Notice */}
+        <p className="mt-5 text-center text-xs text-[#9CA3AF] leading-relaxed">
+          No ads, no student tracking. Read our{' '}
+          <Link
+            to="/privacy"
+            className="inline-flex items-center min-h-[44px] px-1 text-[#00D4AA] hover:underline underline-offset-4 font-medium"
+          >
+            Privacy Policy
+          </Link>
+          .
+        </p>
       </div>
     </main>
   );

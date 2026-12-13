@@ -878,41 +878,35 @@ class TestCanonicalCitationPrefixes:
 # ===========================================================================
 
 
-class TestDeferralsAndHybridSearch:
-    def test_question_endpoint_remains_unchanged_hardcoded_stub(self, authed_client):
+class TestQuizUpgradeAndHybridSearch:
+    def test_question_endpoint_serves_chapter1_deep_quiz_bank(self, authed_client):
         resp = authed_client.get("/api/question")
         assert resp.status_code == 200
         data = resp.json()
         assert data["question_index"] == 1
-        assert "20 m/s in 5 seconds" in data["question_text"]
+        assert data["question_id"] == "ch1-q01"
+        assert data["max_score"] >= 1
+        assert "correct_option_id" not in data
 
-    def test_grade_endpoint_still_uses_legacy_fetch_not_unified_rag(self, authed_client):
+    def test_grade_endpoint_uses_deep_quiz_subsystem_and_unified_rag(self, authed_client):
         user_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        llm_reply = '{"marks_awarded": 4, "criteria_awarded": ["M1", "M2", "M3", "M4"], "explanation": "- **Method:** Complete ramp procedure."}'
         with (
-            patch.object(main_mod, "fetch_forces_and_motion_data", return_value={"topic": "legacy"}) as mock_legacy,
-            patch.object(main_mod, "_retrieve_chapter_chunks") as mock_chapter_rag,
-            patch.object(
-                main_mod,
-                "_call_llm_with_fallback",
-                return_value=(
-                    main_mod.GradeResponse(marks_awarded=3, total_marks=3, explanation="Correct."),
-                    "MOCK",
-                ),
-            ),
+            patch.object(main_mod, "_retrieve_relevant_chunks", return_value=[]) as mock_rag,
+            patch.object(main_mod, "_call_llm_with_fallback", side_effect=lambda *a, **kw: (kw["validator"](llm_reply) if kw.get("validator") else llm_reply, "MOCK")),
+            patch.object(main_mod.requests, "post", return_value=_mock_response(201, [{}])),
         ):
             resp = authed_client.post(
                 "/api/grade",
                 json={
-                    "student_id": user_id,
-                    "question_index": 1,
-                    "student_answer": "a = (20 - 0) / 5 = 4 m/s^2",
-                    "max_score": 3,
-                    "question_text": "Calculate acceleration.",
+                    "student_id": user_id, "chapter_id": CHAPTER_1_ID, "question_id": "ch1-q06", "question_index": 6,
+                    "student_answer": "Measure distance with a metre ruler at eye level, release from rest at constant ramp angle, time with light gates, and repeat 3 times for mean.",
+                    "max_score": 4, "question_text": "Describe a ramp method.",
                 },
             )
             assert resp.status_code == 200
-            mock_legacy.assert_called_once()
-            mock_chapter_rag.assert_not_called()
+            assert resp.json()["marks_awarded"] == 4
+            mock_rag.assert_called_once()
 
     def test_hybrid_search_with_chapter_id_calls_match_chapter_chunks(self, authed_client):
         rpc_calls: list[tuple[str, dict]] = []

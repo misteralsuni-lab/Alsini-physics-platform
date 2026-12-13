@@ -102,3 +102,15 @@ untracked. It is ignored via `.gitignore`; never commit `project.json`,
 directory was committed before, remove it from the index with
 `git rm -r --cached <dir>/.vercel` and commit the removal under its own tracking
 issue.
+
+## Automated Repo Guardrails
+
+Before committing or finishing any change, verify EDUVLE's fail-closed guardrails
+(custom `eduvle/*` ESLint rules, `content_gate.py` Layer 1-4 + `L3-EM-DASH`,
+security checks, file-size ratchet `scripts/guardrails-baseline.json`, and
+`.github/workflows/guardrails.yml`):
+
+- **Fast local feedback loop:** `node scripts/guardrails.mjs --fast`
+- **Full verification (with backend pytest):** `node scripts/guardrails.mjs --full`
+- **One-time clone hook setup:** `node scripts/install-hooks.mjs` (sets `core.hooksPath = .githooks`)
+- **Authoritative standards index:** [docs/STANDARDS.md](docs/STANDARDS.md) (keep `AGENTS.md` $\le 150$ lines, ADRs $\le 60$ lines, and never raise ratchet ceilings in `scripts/guardrails-baseline.json`).

@@ -9,7 +9,7 @@ const PROTOCOL_STAGES = [
     accent: '#00D4AA',
     icon: Compass,
     description:
-      'Start every block with visual simulations before equations — from walking the 24 m Classroom Loop to flipping 1D velocity vectors — paired with crystal-clear stacked equations.',
+      'Start every block with visual simulations before equations, from walking the 24 m Classroom Loop to flipping 1D velocity vectors, paired with crystal-clear stacked equations.',
     artifact: 'Classroom Loop · 1D Vector Flip · Formula Triangle',
   },
   {

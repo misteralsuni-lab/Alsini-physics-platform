@@ -196,11 +196,12 @@ export default function Navbar({ session }) {
               className="site-menu list-none"
             >
               {NAV_LINKS.map((item) => {
-                const isActiveHash = location.hash === item.href;
+                const isActiveHash = location.pathname === '/' && location.hash === item.href;
+                const resolvedHref = location.pathname === '/' ? item.href : `/${item.href}`;
                 return (
                   <li key={item.href}>
                     <a
-                      href={item.href}
+                      href={resolvedHref}
                       onClick={handleCloseMenu}
                       aria-current={isActiveHash ? 'location' : undefined}
                       className={`flex items-center min-h-[40px] px-3 py-2 rounded-md text-sm font-medium transition-colors duration-150 ${

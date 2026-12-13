@@ -17,6 +17,7 @@ Codify and enforce the **Student Scannability Standard** across all student-faci
    - Scannable bullets (max 4 bullets, $\le 25$ words each) for conceptual/graph explanations, OR numbered ordered steps (`1.`, `2.`, `3.`) for calculations, rearrangements, and VMR practical coaching.
    - One concise Socratic check question at the end.
 7. **Fail-Closed Automated Enforcement:** `backend/pipeline/content_gate.py` enforces this standard alongside Strict Specification-Boundary Fidelity ([ADR-0005](./0005-strict-specification-boundary.md)) and Edexcel Mark-Scheme Precision ([chapter1_markscheme_phrases.md](../research/chapter1_markscheme_phrases.md)) before any Chapter 1 lesson payload is persisted or embedded into Unified RAG.
+8. **Zero Em Dashes (`—`):** Never use Unicode em dashes (`—`) in student-facing UI copy, Learning Blocks, Practicals, Self-Checks, or AI Tutor replies; use colons, commas, periods, or crisp bullet anchors (enforced fail-closed by `content_gate.py` rule `L3-EM-DASH` and ESLint rule `eduvle/no-student-em-dash`).
 
 ## Considered Options
 

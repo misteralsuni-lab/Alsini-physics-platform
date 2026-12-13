@@ -562,7 +562,7 @@ export function BlindfoldDirectionDemo({ block, onSyncTutor }) {
             </span>
             <span className="text-[1rem] font-medium text-[#F8FAFC] block">5 m</span>
             <span className="text-[0.75rem] font-studio-sans text-[#A1A9B7] block">
-              Always plain magnitude — never signed.
+              Always plain magnitude, never signed.
             </span>
           </div>
 

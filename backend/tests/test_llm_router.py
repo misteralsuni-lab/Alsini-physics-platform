@@ -91,8 +91,8 @@ class TestRouterDefaultsAndDeprecationAudit:
     def test_zero_gemini_2_5_or_legacy_sdk_references_remain(self):
         files_to_check = [
             _REPO_ROOT / "backend" / "main.py",
+            _REPO_ROOT / "backend" / "quiz_subsystem.py",
             _REPO_ROOT / "backend" / "requirements.txt",
-            _REPO_ROOT / "backend" / "server.js",
             _REPO_ROOT / ".env.example",
             _REPO_ROOT / "render.yaml",
             _REPO_ROOT / "docs" / "architecture" / "SYSTEM_ARCHITECTURE.md",

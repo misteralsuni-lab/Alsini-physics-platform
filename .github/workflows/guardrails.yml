@@ -1,0 +1,55 @@
+name: EDUVLE Guardrails
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: guardrails-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  guardrails-and-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm --prefix frontend ci
+
+      - name: Run guardrails self-tests
+        run: node --test scripts/guardrails.test.mjs
+
+      - name: Run static guardrails, ESLint plugin, frontend unit tests, and build
+        run: node scripts/guardrails.mjs --ci-frontend
+
+  backend-and-content-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt pytest
+
+      - name: Verify Chapter 1 Content Gate (ADR-0005 & ADR-0006)
+        run: python backend/pipeline/content_gate.py --source content/lessons/G9-T1-W1-movement-and-position-slides.md
+
+      - name: Run backend test suite
+        run: pytest backend/tests -q

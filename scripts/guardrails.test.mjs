@@ -1,0 +1,122 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  checkTrackedArtifactsAndSecrets,
+  checkBackendSecurity,
+  checkFileSizeRatchetAndShallowFiles,
+  checkStandardsHygiene,
+} from './guardrails.mjs';
+
+function makeTempRepo(files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eduvle-guardrails-'));
+  for (const [rel, content] of Object.entries(files)) {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content, 'utf8');
+  }
+  return dir;
+}
+
+function validStandardsFiles() {
+  return {
+    'AGENTS.md': '# Agents\n',
+    'docs/STANDARDS.md': '# Standards\n',
+    'docs/adr/0005-strict-specification-boundary.md': '# ADR-0005\n',
+    'docs/adr/0006-student-scannability-standard.md': '# ADR-0006\n',
+  };
+}
+
+describe('scripts/guardrails.mjs', () => {
+  it('checkTrackedArtifactsAndSecrets passes on clean repo and fails on secret leak, debug file, or insecure render.yaml', () => {
+    const clean = makeTempRepo({
+      'render.yaml': [
+        '      - key: SUPABASE_URL',
+        '        sync: false',
+        '      - key: SUPABASE_SERVICE_ROLE_KEY',
+        '        sync: false',
+        '      - key: SUPABASE_ANON_KEY',
+        '        sync: false',
+        '      - key: NVIDIA_API_KEY',
+        '        sync: false',
+        '      - key: OPENCODE_ZEN_API_KEY',
+        '        sync: false',
+        '      - key: GEMINI_API_KEY',
+        '        sync: false',
+      ].join('\n'),
+      '.env.example': 'SUPABASE_URL=\n',
+    });
+    assert.equal(checkTrackedArtifactsAndSecrets(clean).passed, true);
+
+    const dirtySecret = makeTempRepo({
+      'frontend/src/leak.js': 'export const k = "AIzaSyD123456789012345678901234567890123";\n',
+      'frontend/dbglogin.mjs': 'console.log(1);\n',
+      'render.yaml': '      - key: GEMINI_API_KEY\n        value: "oops"\n',
+    });
+    const res = checkTrackedArtifactsAndSecrets(dirtySecret);
+    assert.equal(res.passed, false);
+    assert.ok(res.failures.some((f) => f.includes('Google API key')));
+    assert.ok(res.failures.some((f) => f.includes('dbglogin.mjs')));
+    assert.ok(res.failures.some((f) => f.includes('GEMINI_API_KEY')));
+  });
+
+  it('checkBackendSecurity blocks user_metadata, wildcard CORS, and eval/shell=True', () => {
+    const clean = makeTempRepo({
+      'backend/main.py': 'safe_error_middleware\nHTTPBearer()\nif normalized == "*": continue\n',
+    });
+    assert.equal(checkBackendSecurity(clean).passed, true);
+
+    const dirty = makeTempRepo({
+      'backend/main.py': 'allow_origins=["*"]\nrole = user.get("user_metadata")\neval("1+1")\n',
+    });
+    const res = checkBackendSecurity(dirty);
+    assert.equal(res.passed, false);
+    assert.ok(res.failures.some((f) => f.includes('user_metadata')));
+    assert.ok(res.failures.some((f) => f.includes('CORS')));
+    assert.ok(res.failures.some((f) => f.includes('Dangerous')));
+  });
+
+  it('checkFileSizeRatchetAndShallowFiles enforces default caps, baseline ratchet, and shallow wrapper detection', () => {
+    const baseline = JSON.stringify({
+      defaults: { frontendSource: 5, frontendTest: 10, backendSource: 5, backendTest: 10, adrDoc: 5, agentsDoc: 5 },
+      fileLineLimits: { 'frontend/src/OldBig.jsx': 6 },
+    });
+
+    const okDir = makeTempRepo({
+      'scripts/guardrails-baseline.json': baseline,
+      'frontend/src/OldBig.jsx': 'a\nb\nc\nd\ne\nf\n',
+      'backend/mod.py': 'a = 1\nb = 2\nc = 3\nd = 4\ne = 5\n',
+    });
+    assert.equal(checkFileSizeRatchetAndShallowFiles(okDir).passed, true);
+
+    const badDir = makeTempRepo({
+      'scripts/guardrails-baseline.json': baseline,
+      'frontend/src/OldBig.jsx': 'a\nb\nc\nd\ne\nf\ng\n',
+      'frontend/src/NewBig.jsx': 'a\nb\nc\nd\ne\nf\n',
+      'frontend/src/Wrapper.jsx': "export { default } from './Real.jsx';\n",
+      'backend/stub.py': 'x = 1\n',
+    });
+    const res = checkFileSizeRatchetAndShallowFiles(badDir);
+    assert.equal(res.passed, false);
+    assert.ok(res.failures.some((f) => f.includes('OldBig.jsx')));
+    assert.ok(res.failures.some((f) => f.includes('NewBig.jsx')));
+    assert.ok(res.failures.some((f) => f.includes('Wrapper.jsx')));
+    assert.ok(res.failures.some((f) => f.includes('stub.py')));
+  });
+
+  it('checkStandardsHygiene requires active standards and blocks unarchived handoffs', () => {
+    const clean = makeTempRepo(validStandardsFiles());
+    assert.equal(checkStandardsHygiene(clean).passed, true);
+
+    const dirty = makeTempRepo({
+      ...validStandardsFiles(),
+      'HANDOFF_SESSION_4B_FINAL.md': 'stale\n',
+      'docs/gemini.md': 'stale\n',
+    });
+    const res = checkStandardsHygiene(dirty);
+    assert.equal(res.passed, false);
+    assert.equal(res.failures.length, 2);
+  });
+});

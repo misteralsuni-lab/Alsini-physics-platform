@@ -13,6 +13,7 @@ import Footer from './components/Footer';
 // Route-level code splitting so public landing route `/` stays lean
 const Auth = lazy(() => import('./components/Auth'));
 const UpdatePassword = lazy(() => import('./components/UpdatePassword'));
+const PrivacyPolicy = lazy(() => import('./components/PrivacyPolicy'));
 const VLEDashboard = lazy(() => import('./components/VLEDashboard'));
 const RampLabPrototype = lazy(() => import('./components/practical/RampLabPrototype'));
 const StudioShellPreview = import.meta.env.DEV
@@ -108,6 +109,8 @@ const AppContent = ({ session }) => {
       document.title = 'Sign In | EDUVLE';
     } else if (location.pathname === '/update-password') {
       document.title = 'Update Password | EDUVLE';
+    } else if (location.pathname === '/privacy') {
+      document.title = 'Privacy & Student Safety | EDUVLE';
     } else {
       document.title = 'EDUVLE | Edexcel IGCSE Physics Learning Studio';
     }
@@ -136,6 +139,7 @@ const AppContent = ({ session }) => {
             }
           />
           <Route path="/update-password" element={<UpdatePassword />} />
+          <Route path="/privacy" element={<PrivacyPolicy session={session} />} />
           <Route
             path="/dashboard"
             element={

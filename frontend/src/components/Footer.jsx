@@ -1,9 +1,12 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { CheckCircle2, ExternalLink } from 'lucide-react';
 import { EduvleBrandMark } from './Navbar';
 
 export default function Footer() {
+  const location = useLocation();
+  const sectionHref = (hash) => (location.pathname === '/' ? hash : `/${hash}`);
+
   return (
     <footer className="w-full bg-[#050505] pt-16 pb-10 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto">
@@ -44,7 +47,7 @@ export default function Footer() {
             <ul className="space-y-2.5 text-sm text-[#D1D5DB] list-none p-0 m-0">
               <li>
                 <a
-                  href="#chapter-1"
+                  href={sectionHref('#chapter-1')}
                   className="inline-flex items-center min-h-[32px] hover:text-[#00D4AA] transition-colors"
                 >
                   Chapter 1 Experience
@@ -52,7 +55,7 @@ export default function Footer() {
               </li>
               <li>
                 <a
-                  href="#philosophy"
+                  href={sectionHref('#philosophy')}
                   className="inline-flex items-center min-h-[32px] hover:text-[#00D4AA] transition-colors"
                 >
                   Design Philosophy
@@ -60,7 +63,7 @@ export default function Footer() {
               </li>
               <li>
                 <a
-                  href="#protocol"
+                  href={sectionHref('#protocol')}
                   className="inline-flex items-center min-h-[32px] hover:text-[#00D4AA] transition-colors"
                 >
                   4-Stage Learning Protocol
@@ -77,12 +80,25 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Community & Roadmap Column */}
+          {/* Community & Privacy Column */}
           <div className="md:col-span-3 space-y-4">
             <h2 className="font-mono text-xs uppercase tracking-[0.1em] text-[#9CA3AF]">
-              Community &amp; Roadmap
+              Trust &amp; Community
             </h2>
-            <ul className="space-y-2.5 text-sm text-[#D1D5DB] list-none p-0 m-0">
+            <ul role="list" className="space-y-2.5 text-sm text-[#D1D5DB] list-none p-0 m-0">
+              <li>
+                <Link
+                  to="/privacy"
+                  aria-current={location.pathname === '/privacy' ? 'page' : undefined}
+                  className={`inline-flex items-center min-h-[32px] transition-colors ${
+                    location.pathname === '/privacy'
+                      ? 'text-[#00D4AA] font-medium'
+                      : 'hover:text-[#00D4AA]'
+                  }`}
+                >
+                  Privacy Policy
+                </Link>
+              </li>
               <li>
                 <a
                   href="https://t.me/+K6arhuYMZss2YzE0"
@@ -96,7 +112,7 @@ export default function Footer() {
               </li>
               <li>
                 <a
-                  href="#start"
+                  href={sectionHref('#start')}
                   className="inline-flex items-center min-h-[32px] hover:text-[#FF6B35] transition-colors"
                 >
                   A-Level Physics (Coming Soon)

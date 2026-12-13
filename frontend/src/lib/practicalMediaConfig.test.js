@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   MEDIA_CONFIG,
   STEP1_BRIEFING_MANIFEST,
@@ -28,8 +28,12 @@ describe('practicalMediaConfig', () => {
   });
 
   it('parses both bundled WebVTT subtitle files cleanly into timed cues', () => {
-    const step1Path = resolve('frontend/public/practical-media/eduvle_spec15_step1_briefing.vtt');
-    const step3Path = resolve('frontend/public/practical-media/eduvle_spec15_step3_plotting.vtt');
+    const step1Path = fileURLToPath(
+      new URL('../../public/practical-media/eduvle_spec15_step1_briefing.vtt', import.meta.url)
+    );
+    const step3Path = fileURLToPath(
+      new URL('../../public/practical-media/eduvle_spec15_step3_plotting.vtt', import.meta.url)
+    );
     const cues1 = parseVttCues(readFileSync(step1Path, 'utf8'));
     const cues3 = parseVttCues(readFileSync(step3Path, 'utf8'));
     assert.ok(cues1.length >= 8, 'Step 1 VTT should have at least 8 cues');

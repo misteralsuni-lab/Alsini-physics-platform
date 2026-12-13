@@ -494,7 +494,7 @@ def _build_worked_example_chunk_text(
     solution = str(_get_attr(example, "solution") or "").strip()
     steps = _get_attr(example, "steps") or []
 
-    header = f"[{example_id}] Worked Example ({stage}) — {title}" if title else f"[{example_id}] Worked Example ({stage})"
+    header = f"[{example_id}] Worked Example ({stage}): {title}" if title else f"[{example_id}] Worked Example ({stage})"
     parts: list[str] = [f"{header} | Block: {block_citation_id} | Specs: {', '.join(spec_refs)}"]
     if prompt:
         parts.append(f"Problem: {prompt}")
@@ -545,7 +545,7 @@ def _build_examiner_alert_chunk_text(alert: Any, spec_refs: list[str]) -> str:
         p for p in (paper_code, exam_session, question_ref) if p
     )
     return (
-        f"[{alert_id}] Edexcel Examiner Alert (Specs: {', '.join(spec_refs)}) — "
+        f"[{alert_id}] Edexcel Examiner Alert (Specs: {', '.join(spec_refs)}): "
         f"{citation_label}\n"
         f'Verbatim Examiner Report: "{verbatim_text}"'
     )
@@ -1058,7 +1058,7 @@ def build_chapter1_ingestion_bundle(
                             "citation_prefix": "PRC",
                             "practical_id": prc_citation,
                             "method": method_name,
-                            "concept": f"{prc_title} — {method_name}",
+                            "concept": f"{prc_title}: {method_name}",
                             "spec_refs": prc_specs,
                             "spec_point": ", ".join(prc_specs),
                             "slide_number": _get_attr(method, "slide_number"),
@@ -1109,7 +1109,7 @@ def build_chapter1_ingestion_bundle(
                     "citation_id": alert_id,
                     "citation_prefix": "EXM",
                     "alert_id": alert_id,
-                    "concept": f"Examiner Alert ({', '.join(a_specs)}) — {exam_session} {question_ref}".strip(),
+                    "concept": f"Examiner Alert ({', '.join(a_specs)}): {exam_session} {question_ref}".strip(),
                     "paper_code": paper_code,
                     "exam_session": exam_session,
                     "question_ref": question_ref,

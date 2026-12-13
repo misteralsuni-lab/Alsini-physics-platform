@@ -27,7 +27,7 @@ const CHAPTER1_SELF_CHECKS = {
         id: 'ch1-b1-q1',
         prompt: 'A toy car moves $4.5\\text{ m}$ in $3.0\\text{ s}$ at a steady speed. What is its average speed?',
         options: [
-          { id: 'a', label: '$0.67\\text{ m/s}$', feedback: 'Check the order of division — speed is distance divided by time, not time divided by distance.' },
+          { id: 'a', label: '$0.67\\text{ m/s}$', feedback: 'Check the order of division: speed is distance divided by time, not time divided by distance.' },
           { id: 'b', label: '$1.5\\text{ m/s}$', isCorrect: true, feedback: 'Correct: $v = \\dfrac{s}{t} = \\dfrac{4.5}{3.0} = 1.5\\text{ m/s}$.' },
           { id: 'c', label: '$7.5\\text{ m/s}$', feedback: 'You added distance and time instead of dividing distance by time.' },
           { id: 'd', label: '$13.5\\text{ m/s}$', feedback: 'Multiplying gives $s \\times t$ rather than speed. Try dividing distance by time.' },
@@ -111,7 +111,7 @@ const CHAPTER1_SELF_CHECKS = {
         prompt: 'A cyclist accelerates uniformly from rest to $8.0\\text{ m/s}$ in $4.0\\text{ s}$. What distance does she travel during these $4.0\\text{ s}$?',
         options: [
           { id: 'a', label: '$16\\text{ m}$', isCorrect: true, feedback: 'Correct: triangle area $= \\dfrac{1}{2} \\times 4.0 \\times 8.0 = 16\\text{ m}$.' },
-          { id: 'b', label: '$32\\text{ m}$', feedback: 'Because velocity increases from $0$ to $8.0\\text{ m/s}$, the shape is a triangle — remember the $\\dfrac{1}{2}$ factor.' },
+          { id: 'b', label: '$32\\text{ m}$', feedback: 'Because velocity increases from $0$ to $8.0\\text{ m/s}$, the shape is a triangle, so remember the $\\dfrac{1}{2}$ factor.' },
           { id: 'c', label: '$2.0\\text{ m}$', feedback: '$\\dfrac{8.0}{4.0} = 2.0\\text{ m/s}^2$ is the acceleration (gradient), not the distance (area).' },
         ],
         nudges: [
@@ -144,7 +144,7 @@ const CHAPTER1_SELF_CHECKS = {
         id: 'ch1-b4-q2',
         prompt: 'What physical condition MUST be true to apply $v^2 = u^2 + (2 \\times a \\times s)$?',
         options: [
-          { id: 'a', label: 'The object must start from rest', feedback: 'No — $u$ can be any initial speed (just like $4.0\\text{ m/s}$ above).' },
+          { id: 'a', label: 'The object must start from rest', feedback: 'No, $u$ can be any initial speed (just like $4.0\\text{ m/s}$ above).' },
           { id: 'b', label: 'The acceleration must be uniform (constant)', isCorrect: true, feedback: 'Correct: this equation holds only when acceleration is constant.' },
           { id: 'c', label: 'The velocity must stay constant', feedback: 'If velocity is constant, $a = 0$ and speed does not change.' },
         ],
@@ -498,7 +498,7 @@ export default function BlockSelfCheck({
           >
             <div className="flex items-center gap-2 text-[#FF6B35] text-[0.875rem] font-semibold">
               <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Quick Solo Review (Optional — you can retry or keep exploring freely)</span>
+              <span>Quick Solo Review (Optional: you can retry or keep exploring freely)</span>
             </div>
             <ScannableMarkdown variant="lesson">{parsedRemediation}</ScannableMarkdown>
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -530,7 +530,7 @@ export default function BlockSelfCheck({
           >
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0" aria-hidden="true" />
-              <span>Block complete — progress saved quietly (+{block?.xp_value || 25} XP).</span>
+              <span>Block complete: progress saved quietly (+{block?.xp_value || 25} XP).</span>
             </div>
           </div>
         )}

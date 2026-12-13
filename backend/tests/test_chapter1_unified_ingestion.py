@@ -444,7 +444,7 @@ def make_canonical_chapter1_lesson() -> ParsedLesson:
                 LearningObjective("1.10", "use the relationship between final speed, initial speed, acceleration and distance moved: $v^2 = u^2 + (2 \\times a \\times s)$"),
             ],
             vocabulary=[
-                VocabularyItem("Uniform acceleration", "Constant acceleration — the condition in which $v^2 = u^2 + (2 \\times a \\times s)$ applies.", ["1.10"]),
+                VocabularyItem("Uniform acceleration", "Constant acceleration: the condition in which $v^2 = u^2 + (2 \\times a \\times s)$ applies.", ["1.10"]),
             ],
             student_markdown=(
                 "- **Equation:** Apply $v^2 = u^2 + (2 \\times a \\times s)$ when acceleration is uniform.\n"
@@ -512,7 +512,7 @@ def make_canonical_chapter1_lesson() -> ParsedLesson:
     return ParsedLesson(
         source_path="content/lessons/G9-T1-W1-movement-and-position-slides.md",
         title="Movement and Position",
-        subtitle="IGCSE Physics — Ch. 1 — Grade 9, Term 1 Week 1",
+        subtitle="IGCSE Physics: Ch. 1 (Grade 9, Term 1 Week 1)",
         slug="movement-and-position",
         chapter_number=1,
         chapter_title="Movement and position",

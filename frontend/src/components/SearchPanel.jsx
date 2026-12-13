@@ -186,7 +186,7 @@ const SearchPanel = ({ resourceId, onNavigate }) => {
             {(loadingPhase === 'waking' || loadingPhase === 'retrying') && (
               <p role="status" aria-live="polite" className="text-[11px] text-amber-300/80 px-2">
                 {loadingPhase === 'retrying'
-                  ? 'Server is waking up — retrying search...'
+                  ? 'Server is waking up, retrying search...'
                   : 'Waking up search server (first request may take ~30s)...'}
               </p>
             )}

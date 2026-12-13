@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+set -e
+echo "[EDUVLE Guardrails] Running fast pre-commit checks..."
+node scripts/guardrails.mjs --fast

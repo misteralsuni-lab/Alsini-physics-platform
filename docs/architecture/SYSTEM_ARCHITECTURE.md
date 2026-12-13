@@ -43,22 +43,22 @@
 │  /api/tutor              → RAG retrieval + LLM (Gemini/NVIDIA)  │
 │  /api/search             → Pure vector search                    │
 │  /api/search/hybrid      → Vector + relational merge             │
-│  /api/question           → Question fetch                        │
-│  /api/grade              → Grading (legacy full-context)         │
+│  /api/quiz/questions     → Chapter 1 Spec 1.3–1.10 exam bank     │
+│  /api/quiz/attempts      → Owner-scoped attempt history          │
+│  /api/question           → Single question fetch (bank-backed)   │
+│  /api/grade              → Deep Quiz Subsystem (det. + RAG)      │
 │  /api/resources/{id}/assets → Asset metadata                    │
 │  /api/resources/{id}/assets/{type} → Filtered assets            │
 │                                                                  │
 │  RAG Pipeline:                                                   │
 │    _embed_query() → nvidia/nemotron-3.5-embed-1b (1024-dim)      │
-│    match_resource_chunks RPC → pgvector cosine + lexical fallback│
+│    match_chapter_chunks / match_resource_chunks RPC → pgvector   │
 │    _format_chunks_as_context() → compact string (~500 chars)      │
 │    _chunks_to_sources() → TutorSource[] with citations           │
 │                                                                  │
 │  Model routing: Gemini 4 Hydrogen → Gemini 3.8 Flash →           │
 │    Gemini 3.5 Flash-Lite → NVIDIA NIM → optional OpenCode Zen    │
 │  Auth & CORS: Supabase Bearer JWT + explicit origin allowlist    │
-│                                                                  │
-│  — Legacy Express server (port 5000) available but deprecated — │
 └──────────────────────────┬───────────────────────────────────────┘
                            │
                            ▼

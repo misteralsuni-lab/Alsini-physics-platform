@@ -1,0 +1,38 @@
+{
+  "policy": "Ratchet baseline for pre-existing oversized source/test files. Never raise limits; tighten whenever files are refactored.",
+  "defaults": {
+    "frontendSource": 500,
+    "frontendTest": 600,
+    "backendSource": 600,
+    "backendTest": 800,
+    "adrDoc": 60,
+    "agentsDoc": 150
+  },
+  "fileLineLimits": {
+    "backend/chapter_context.py": 911,
+    "backend/main.py": 2262,
+    "backend/pipeline/chapter1_unified_ingestion.py": 1634,
+    "backend/pipeline/content_gate.py": 1216,
+    "backend/pipeline/embedding_pipeline.py": 646,
+    "backend/pipeline/marp_parser.py": 1956,
+    "backend/tests/test_chapter1_unified_ingestion.py": 1000,
+    "backend/tests/test_learning_context_and_rag.py": 1082,
+    "frontend/src/components/Auth.jsx": 883,
+    "frontend/src/components/Hero.jsx": 543,
+    "frontend/src/components/HybridDocumentViewer.jsx": 618,
+    "frontend/src/components/InteractiveTutor.jsx": 578,
+    "frontend/src/components/VLEDashboard.jsx": 1013,
+    "frontend/src/components/lesson/BlockSelfCheck.jsx": 578,
+    "frontend/src/components/lesson/FoundationDemos.jsx": 633,
+    "frontend/src/components/lesson/InteractiveKinematicsGraph.jsx": 1069,
+    "frontend/src/components/lesson/LearningBlockPlayer.jsx": 1044,
+    "frontend/src/components/practical/ExamGridPlotter.jsx": 710,
+    "frontend/src/components/practical/RampBench2D.jsx": 827,
+    "frontend/src/components/practical/RampBench3D.jsx": 1579,
+    "frontend/src/components/practical/RampLabGraphs.jsx": 724,
+    "frontend/src/components/practical/RampLabPrototype.jsx": 2434,
+    "frontend/src/lib/kinematicsMath.js": 594,
+    "frontend/src/lib/rampLabPhysics.js": 1024,
+    "frontend/src/pages/dev/StudioShellPreview.jsx": 1083
+  }
+}

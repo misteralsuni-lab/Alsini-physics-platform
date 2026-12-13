@@ -36,6 +36,7 @@ export default function PracticalGuideView({
       label: 'Motion Investigation Practical',
       teacherLabel: 'Spec 1.5 Practical Guide · PRC-1.5',
       detail: isTeacherMode
+        // eslint-disable-next-line eduvle/no-adr0005-leaks -- Teacher/Dev Mode only (ADR-0005)
         ? 'Investigating the motion of everyday objects (ramp, trolley, stopwatch / light gates, and optional ticker-timer notes).'
         : 'Investigating the motion of everyday objects (ramp, toy car, metre ruler, and stopwatch / light gates).',
       formulaRef: 'ch1.average_speed',

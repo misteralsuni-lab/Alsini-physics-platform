@@ -1049,7 +1049,7 @@ export default function InteractiveKinematicsGraph({
               {storyResult.allMatched && (
                 <div className="px-3 py-2 rounded-md bg-[#22C55E]/10 border border-[#22C55E]/30 text-[12.5px] text-[#22C55E] flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>All segments matched cleanly — every slope matches its motion story.</span>
+                  <span>All segments matched cleanly: every slope matches its motion story.</span>
                 </div>
               )}
             </div>

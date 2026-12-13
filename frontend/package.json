@@ -9,6 +9,9 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "playwright test",
+    "test:desktop": "playwright test --project=desktop-chromium",
+    "test:tablet": "playwright test --project=tablet-chromium",
+    "test:unit": "node --test src/lib/*.test.js eslint/*.test.js",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui"
   },

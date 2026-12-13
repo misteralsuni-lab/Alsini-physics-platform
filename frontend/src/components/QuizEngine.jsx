@@ -1,90 +1,205 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useId } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { API_BASE, ApiError, authenticatedFetch, formatApiError, parseApiErrorResponse } from '../lib/apiClient';
 import {
-  API_BASE,
-  ApiError,
-  authenticatedFetch,
-  formatApiError,
-  parseApiErrorResponse,
-} from '../lib/apiClient';
-import { Send, Lightbulb, CheckCircle, AlertTriangle, Bot, Loader2 } from 'lucide-react';
+  filterQuizQuestions,
+  summarizeQuizMastery,
+  validateQuizDraftAnswer,
+  buildQuizTutorInteractiveState,
+} from '../lib/chapter1QuizLogic';
+import QuizFeedbackCard from './QuizFeedbackCard';
+import QuizHeaderNav from './QuizHeaderNav';
+import { Send, Lightbulb, Bot, Loader2, Sparkles, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 
-const QuizEngine = ({ resourceId }) => {
-  const [questionIndex, setQuestionIndex] = useState(1);
-  const [questionText, setQuestionText] = useState("Loading question...");
-  const [questionError, setQuestionError] = useState(null);
-  const [maxScore, setMaxScore] = useState(0);
-  const [examinerHint, setExaminerHint] = useState("");
-  
-  const [studentAnswer, setStudentAnswer] = useState('');
+const CHAPTER_1_ID = 'b95f8fac-355e-4037-bc1f-2d3b2bf77140';
+
+const QuizEngine = ({
+  chapterId = CHAPTER_1_ID,
+  resourceId = null,
+  isTeacherMode = false,
+  onSyncTutor,
+  onOpenTutor,
+}) => {
+  const effectiveChapterId = chapterId || CHAPTER_1_ID;
+  const answerInputId = useId();
+  const hintRegionId = useId();
+  const errorRegionId = useId();
+
+  const [questions, setQuestions] = useState([]);
+  const [isLoadingBank, setIsLoadingBank] = useState(true);
+  const [bankError, setBankError] = useState(null);
+  const [blockFilter, setBlockFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [activeQuestionId, setActiveQuestionId] = useState(null);
+
+  const [draftsByQid, setDraftsByQid] = useState({});
+  const [resultsByQid, setResultsByQid] = useState({});
+  const [attemptsByQid, setAttemptsByQid] = useState({});
+  const [hintLevelByQid, setHintLevelByQid] = useState({});
+  const [touchedByQid, setTouchedByQid] = useState({});
+
   const [isGrading, setIsGrading] = useState(false);
   const [gradingPhase, setGradingPhase] = useState(null);
-  const [correction, setCorrection] = useState(null);
-  const [hintVisible, setHintVisible] = useState(false);
+  const [liveStatus, setLiveStatus] = useState('');
   const gradeAbortRef = useRef(null);
 
-  useEffect(() => {
-    return () => {
-      if (gradeAbortRef.current) {
-        gradeAbortRef.current.abort();
-        gradeAbortRef.current = null;
-      }
-    };
+  useEffect(() => () => {
+    gradeAbortRef.current?.abort();
+    gradeAbortRef.current = null;
   }, []);
-  
+
   useEffect(() => {
     const controller = new AbortController();
-    const fetchQuestion = async () => {
-      setQuestionError(null);
+    const loadQuizBankAndAttempts = async () => {
+      setIsLoadingBank(true);
+      setBankError(null);
       try {
-        const query = resourceId ? `?resource_id=${encodeURIComponent(resourceId)}` : '';
-        const response = await authenticatedFetch(`${API_BASE}/api/question${query}`, {
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          throw await parseApiErrorResponse(response);
-        }
-        const data = await response.json();
+        const qParams = new URLSearchParams({ chapter_id: effectiveChapterId });
+        if (resourceId) qParams.set('resource_id', resourceId);
+        const bankRes = await authenticatedFetch(
+          `${API_BASE}/api/quiz/questions?${qParams.toString()}`,
+          { signal: controller.signal }
+        );
+        if (!bankRes.ok) throw await parseApiErrorResponse(bankRes);
+        const bankData = await bankRes.json();
         if (controller.signal.aborted) return;
-        setQuestionIndex(data.question_index);
-        setQuestionText(data.question_text);
-        setMaxScore(data.max_score);
-        setExaminerHint(data.examiner_hint);
+
+        const list = Array.isArray(bankData?.questions) ? bankData.questions : [];
+        setQuestions(list);
+        if (list.length > 0) {
+          setActiveQuestionId((prev) =>
+            prev && list.some((q) => q.question_id === prev) ? prev : list[0].question_id
+          );
+        }
+
+        try {
+          const attRes = await authenticatedFetch(
+            `${API_BASE}/api/quiz/attempts?chapter_id=${encodeURIComponent(effectiveChapterId)}`,
+            { signal: controller.signal }
+          );
+          if (attRes.ok && !controller.signal.aborted) {
+            const attData = await attRes.json();
+            const rows = Array.isArray(attData?.attempts) ? attData.attempts : [];
+            const bestResults = {};
+            const counts = {};
+            for (const row of rows) {
+              const qid = row.question_id || `ch1-q${String(row.question_index || 1).padStart(2, '0')}`;
+              counts[qid] = (counts[qid] || 0) + 1;
+              const score = Number(row.score ?? 0);
+              const total = Number(row.max_score ?? 1);
+              if (!bestResults[qid] || score >= bestResults[qid].marks_awarded) {
+                bestResults[qid] = {
+                  question_id: qid,
+                  question_index: Number(row.question_index || 1),
+                  marks_awarded: score,
+                  total_marks: total,
+                  explanation: row.ai_feedback || 'Saved attempt loaded.',
+                  grading_mode: row.grading_mode || 'saved',
+                  criteria_breakdown: Array.isArray(row.criteria_breakdown) ? row.criteria_breakdown : [],
+                  attempt_saved: true,
+                };
+              }
+            }
+            setResultsByQid((prev) => ({ ...bestResults, ...prev }));
+            setAttemptsByQid((prev) => ({ ...counts, ...prev }));
+          }
+        } catch {
+          // Non-fatal history load failure
+        }
       } catch (err) {
         if (err?.isAbort || controller.signal.aborted) return;
-        console.error('Failed to fetch question:', err?.status ?? err?.code ?? 'unknown');
-        const formatted = formatApiError(err);
-        setQuestionError(formatted.message);
-        setQuestionText('');
+        setBankError(formatApiError(err).message);
+      } finally {
+        if (!controller.signal.aborted) setIsLoadingBank(false);
       }
     };
-    fetchQuestion();
+    loadQuizBankAndAttempts();
     return () => controller.abort();
-  }, [resourceId]);
-  
-  const handleHint = () => {
-    setHintVisible(true);
-  };
-  
-  const handleSubmit = async () => {
-    if (!studentAnswer.trim() || isGrading) return;
+  }, [effectiveChapterId, resourceId]);
 
-    if (gradeAbortRef.current) {
-      gradeAbortRef.current.abort();
+  const filteredQuestions = useMemo(
+    () => filterQuizQuestions(questions, { blockIndex: blockFilter, typeGroup: typeFilter }),
+    [questions, blockFilter, typeFilter]
+  );
+
+  const activeQuestion = useMemo(() => {
+    if (filteredQuestions.length === 0) return null;
+    return filteredQuestions.find((q) => q.question_id === activeQuestionId) || filteredQuestions[0];
+  }, [filteredQuestions, activeQuestionId]);
+
+  const activeIndexInFiltered = useMemo(
+    () => (activeQuestion ? filteredQuestions.findIndex((q) => q.question_id === activeQuestion.question_id) : -1),
+    [filteredQuestions, activeQuestion]
+  );
+
+  const mastery = useMemo(
+    () => summarizeQuizMastery(questions, resultsByQid),
+    [questions, resultsByQid]
+  );
+
+  const activeQid = activeQuestion?.question_id || '';
+  const currentDraft = draftsByQid[activeQid] ?? '';
+  const currentResult = resultsByQid[activeQid] || null;
+  const currentHintLevel = hintLevelByQid[activeQid] || 0;
+  const currentAttemptCount = attemptsByQid[activeQid] || 0;
+  const isTouched = Boolean(touchedByQid[activeQid]);
+
+  const draftValidation = useMemo(
+    () => validateQuizDraftAnswer(activeQuestion, currentDraft),
+    [activeQuestion, currentDraft]
+  );
+  const showValidationError = isTouched && !draftValidation.valid && !currentResult;
+
+  const handleDraftChange = (val) => {
+    if (activeQid) setDraftsByQid((prev) => ({ ...prev, [activeQid]: val }));
+  };
+
+  const handleRevealNextHint = () => {
+    if (!activeQid || !activeQuestion) return;
+    const maxHintSteps = (activeQuestion.nudges?.length || 0) + 1;
+    setHintLevelByQid((prev) => ({
+      ...prev,
+      [activeQid]: Math.min(maxHintSteps, (prev[activeQid] || 0) + 1),
+    }));
+  };
+
+  const handleAskTutorAboutQuestion = () => {
+    if (!activeQuestion) return;
+    const interactiveState = buildQuizTutorInteractiveState({
+      question: activeQuestion,
+      result: currentResult,
+      attemptCount: currentAttemptCount,
+      hintLevel: currentHintLevel,
+    });
+    if (typeof onSyncTutor === 'function') {
+      onSyncTutor({
+        interactiveState,
+        prompt: `Can you guide me step by step on Question ${activeQuestion.question_index} (${activeQuestion.title}) without giving away the final answer?`,
+      });
     }
+    if (typeof onOpenTutor === 'function') onOpenTutor();
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!activeQuestion || isGrading) return;
+    setTouchedByQid((prev) => ({ ...prev, [activeQid]: true }));
+    if (!draftValidation.valid) {
+      setLiveStatus(draftValidation.message);
+      return;
+    }
+
+    if (gradeAbortRef.current) gradeAbortRef.current.abort();
     const controller = new AbortController();
     gradeAbortRef.current = controller;
-    
     setIsGrading(true);
     setGradingPhase('sending');
-    setCorrection(null);
-    setHintVisible(false);
-    
+    setLiveStatus('Submitting your answer for marking.');
+
     try {
-      // Get current user session
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.user?.id) {
         throw new ApiError(
@@ -92,62 +207,42 @@ const QuizEngine = ({ resourceId }) => {
           { status: 401, code: 'AUTH_REQUIRED' }
         );
       }
-      const studentId = session.user.id;
-      
-      const payload = {
-        student_id: studentId,
-        resource_id: resourceId || null,
-        question_index: questionIndex,
-        student_answer: studentAnswer,
-        max_score: maxScore,
-        question_text: questionText
-      };
-
       const response = await authenticatedFetch(`${API_BASE}/api/grade`, {
         method: 'POST',
         signal: controller.signal,
         onStatusChange: (phase) => {
-          if (!controller.signal.aborted) {
-            setGradingPhase(phase);
-          }
+          if (!controller.signal.aborted) setGradingPhase(phase);
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          student_id: session.user.id,
+          chapter_id: effectiveChapterId,
+          resource_id: resourceId || null,
+          question_id: activeQuestion.question_id,
+          question_index: activeQuestion.question_index,
+          student_answer: currentDraft,
+          max_score: activeQuestion.max_score,
+          question_text: activeQuestion.question_text,
+        }),
       });
-      
-      if (!response.ok) {
-        throw await parseApiErrorResponse(response);
-      }
-      
+      if (!response.ok) throw await parseApiErrorResponse(response);
       const result = await response.json();
       if (controller.signal.aborted) return;
-      setCorrection(result);
-      
-      // Save to database
-      if (session?.user?.id) {
-        await supabase.from('quiz_attempts').insert([
-          {
-            student_id: studentId,
-            resource_id: payload.resource_id,
-            question_index: questionIndex,
-            student_answer: studentAnswer,
-            score: result.marks_awarded,
-            max_score: result.total_marks,
-            ai_feedback: result.explanation,
-            last_question_index: questionIndex
-          }
-        ]);
-      }
-      
+
+      setResultsByQid((prev) => ({ ...prev, [activeQid]: result }));
+      setAttemptsByQid((prev) => ({ ...prev, [activeQid]: (prev[activeQid] || 0) + 1 }));
+      setLiveStatus(`Marked: ${result.marks_awarded} out of ${result.total_marks} marks awarded.`);
     } catch (error) {
       if (error?.isAbort || controller.signal.aborted) return;
-      console.error('Error submitting quiz:', error?.status ?? error?.code ?? 'unknown');
-      const formatted = formatApiError(error);
-      setCorrection({
-        marks_awarded: 0,
-        total_marks: maxScore,
-        explanation: formatted.message,
-        isError: true,
-      });
+      setResultsByQid((prev) => ({
+        ...prev,
+        [activeQid]: {
+          marks_awarded: 0,
+          total_marks: activeQuestion.max_score,
+          explanation: formatApiError(error).message,
+          isError: true,
+        },
+      }));
+      setLiveStatus('Grading unavailable. Please try again.');
     } finally {
       if (gradeAbortRef.current === controller) {
         gradeAbortRef.current = null;
@@ -157,80 +252,187 @@ const QuizEngine = ({ resourceId }) => {
     }
   };
 
-  return (
-    <div className="flex flex-col h-full w-full max-w-3xl mx-auto p-4 sm:p-6 text-gray-200">
-      <div className="bg-[#111] border border-white/10 rounded-2xl p-6 shadow-lg mb-6 relative overflow-hidden">
-        {/* Glow effect */}
-        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-500 via-emerald-500 to-purple-500"></div>
-        
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-medium font-drama text-white">Question {questionIndex}</h2>
-          <span className="text-xs font-mono bg-white/5 border border-white/10 px-3 py-1 rounded-full text-gray-400">
-            [{maxScore} Marks]
-          </span>
+  const handleRetryQuestion = () => {
+    if (!activeQid) return;
+    setResultsByQid((prev) => {
+      const next = { ...prev };
+      delete next[activeQid];
+      return next;
+    });
+    setTouchedByQid((prev) => ({ ...prev, [activeQid]: false }));
+  };
+
+  if (isLoadingBank) {
+    return (
+      <div className="max-w-4xl mx-auto p-6 space-y-4" aria-label="Loading Chapter 1 Quiz">
+        <div className="h-14 rounded-xl bg-[#111] border border-white/10 animate-pulse" />
+        <div className="h-64 rounded-2xl bg-[#111] border border-white/10 animate-pulse" />
+      </div>
+    );
+  }
+
+  if (bankError) {
+    return (
+      <div className="max-w-3xl mx-auto p-6">
+        <div role="alert" className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-200 text-sm">
+          {bankError}
         </div>
-        
-        {questionError ? (
-          <div role="alert" className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-200 text-sm whitespace-pre-wrap break-words">
-            {questionError}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-full w-full max-w-4xl mx-auto p-4 sm:p-6 text-gray-200 overflow-y-auto scrollbar-thin">
+      <div className="sr-only" aria-live="polite">{liveStatus}</div>
+
+      <QuizHeaderNav
+        mastery={mastery}
+        blockFilter={blockFilter}
+        typeFilter={typeFilter}
+        onBlockFilterChange={setBlockFilter}
+        onTypeFilterChange={setTypeFilter}
+        filteredQuestions={filteredQuestions}
+        activeQuestionId={activeQuestion?.question_id || null}
+        resultsByQid={resultsByQid}
+        onSelectQuestion={setActiveQuestionId}
+      />
+
+      {activeQuestion ? (
+        <form onSubmit={handleSubmit} noValidate className="bg-[#111] border border-white/10 rounded-2xl p-6 shadow-lg mb-5 relative overflow-hidden">
+          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-sky-500" />
+          <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-lg font-medium text-white">Question {activeQuestion.question_index}: {activeQuestion.title}</h2>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-gray-300 uppercase">
+                {activeQuestion.command_word}
+              </span>
+              {isTeacherMode && (
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-300">
+                  Spec {activeQuestion.spec_refs.join(', ')} ({activeQuestion.ao_tag})
+                </span>
+              )}
+            </div>
+            <span className="text-xs font-mono bg-white/5 border border-white/10 px-3 py-1 rounded-full text-gray-300">
+              [{activeQuestion.max_score} {activeQuestion.max_score === 1 ? 'Mark' : 'Marks'}]
+            </span>
           </div>
-        ) : (
-          <div className="text-gray-300 mb-6 leading-relaxed text-sm md:text-base prose prose-invert prose-emerald max-w-none">
+
+          <div className="text-gray-200 mb-5 leading-relaxed text-sm md:text-base prose prose-invert prose-emerald max-w-none">
             <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-              {questionText}
+              {activeQuestion.question_text}
             </ReactMarkdown>
           </div>
-        )}
-        
-        {hintVisible && (
-          <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/20 rounded-xl flex gap-3 text-amber-200/90 text-sm prose prose-invert prose-emerald max-w-none prose-p:my-0">
-            <Lightbulb className="w-5 h-5 shrink-0 text-amber-400 mt-1" />
-            <div className="flex-1">
-              <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                {examinerHint || "No hint available."}
-              </ReactMarkdown>
+
+          {currentHintLevel > 0 && (
+            <div className="mb-5 space-y-2">
+              {(activeQuestion.nudges || []).slice(0, currentHintLevel).map((nudge, idx) => (
+                <div key={idx} className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl flex gap-2.5 text-amber-200/90 text-sm prose prose-invert max-w-none prose-p:my-0">
+                  <Lightbulb className="w-4 h-4 shrink-0 text-amber-400 mt-1" />
+                  <div className="flex-1"><ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>{nudge}</ReactMarkdown></div>
+                </div>
+              ))}
+              {currentHintLevel > (activeQuestion.nudges?.length || 0) && activeQuestion.examiner_hint && (
+                <div className="p-3 bg-emerald-500/10 border border-emerald-500/25 rounded-xl flex gap-2.5 text-emerald-200 text-sm prose prose-invert max-w-none prose-p:my-0">
+                  <Sparkles className="w-4 h-4 shrink-0 text-emerald-400 mt-1" />
+                  <div className="flex-1"><ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>{activeQuestion.examiner_hint}</ReactMarkdown></div>
+                </div>
+              )}
             </div>
-          </div>
-        )}
-        
-        <div className="space-y-4">
-          <label className="block text-sm font-medium text-gray-400">Your Answer</label>
-          <textarea
-            value={studentAnswer}
-            onChange={(e) => setStudentAnswer(e.target.value)}
-            disabled={isGrading || correction !== null}
-            placeholder="Type your answer or paste GraphDraw JSON coordinates here..."
-            className="w-full bg-[#0A0A0A] border border-white/10 rounded-xl p-4 text-gray-200 min-h-[120px] focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 transition-all font-mono text-sm disabled:opacity-50"
-          />
-          
-          {!correction && (
-            <div className="flex items-center justify-between mt-4">
-              <button 
-                onClick={handleHint}
-                disabled={isGrading}
-                className="flex items-center gap-2 text-sm text-gray-400 hover:text-amber-400 transition-colors px-3 py-2"
-              >
-                <Lightbulb className="w-4 h-4" /> Ask the Examiner (Hint)
-              </button>
-              
+          )}
+
+          {activeQuestion.question_type === 'mcq' ? (
+            <fieldset disabled={isGrading || Boolean(currentResult)} aria-describedby={showValidationError ? errorRegionId : undefined} className="space-y-2.5 mb-4">
+              <legend className="text-sm font-medium text-gray-300 mb-2">Select one answer</legend>
+              {(activeQuestion.options || []).map((opt) => {
+                const checked = currentDraft.toLowerCase() === opt.id.toLowerCase();
+                return (
+                  <label
+                    key={opt.id}
+                    className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
+                      checked ? 'bg-emerald-500/15 border-emerald-500/50 text-white' : 'bg-[#0A0A0A] border-white/10 text-gray-300 hover:border-white/25'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name={`mcq-${activeQuestion.question_id}`}
+                      value={opt.id}
+                      checked={checked}
+                      onChange={() => handleDraftChange(opt.id)}
+                      className="mt-1 accent-emerald-500"
+                    />
+                    <span className="text-sm prose prose-invert max-w-none prose-p:my-0">
+                      <span className="font-mono font-semibold uppercase mr-2 text-emerald-400">{opt.id}.</span>
+                      <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]} components={{ p: ({ children }) => <span>{children}</span> }}>
+                        {opt.label}
+                      </ReactMarkdown>
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+          ) : (
+            <div className="space-y-2 mb-4">
+              <label htmlFor={answerInputId} className="block text-sm font-medium text-gray-300">Your Physics Working and Answer</label>
+              <p id={hintRegionId} className="text-xs text-gray-400">
+                {activeQuestion.expected_unit_hint
+                  ? `State the formula, show substitution, and include the unit (${activeQuestion.expected_unit_hint}).`
+                  : 'Write clear mark-scheme steps with apparatus, controls, or physics reasoning.'}
+              </p>
+              <textarea
+                id={answerInputId}
+                value={currentDraft}
+                onChange={(e) => handleDraftChange(e.target.value)}
+                onBlur={() => setTouchedByQid((prev) => ({ ...prev, [activeQid]: true }))}
+                disabled={isGrading || Boolean(currentResult)}
+                aria-invalid={showValidationError ? 'true' : 'false'}
+                aria-describedby={showValidationError ? `${hintRegionId} ${errorRegionId}` : hintRegionId}
+                placeholder="Write your formula, working, and final answer..."
+                className="w-full bg-[#0A0A0A] border border-white/15 rounded-xl p-4 text-gray-200 min-h-[120px] focus:outline-none focus:border-emerald-500/60 focus:ring-1 focus:ring-emerald-500/30 transition-all font-mono text-sm disabled:opacity-60"
+              />
+            </div>
+          )}
+
+          {showValidationError && (
+            <p id={errorRegionId} className="text-xs text-amber-300 mb-3">Error: {draftValidation.message}</p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
-                onClick={handleSubmit}
-                disabled={!studentAnswer.trim() || isGrading}
-                className={`flex items-center gap-2 px-6 py-2.5 rounded-xl font-medium transition-all
-                  ${!studentAnswer.trim() || isGrading 
-                    ? 'bg-emerald-500/10 text-emerald-500/50 cursor-not-allowed' 
-                    : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/30 hover:scale-[1.02] shadow-[0_0_15px_rgba(16,185,129,0.15)]'}`}
+                type="button"
+                onClick={handleRevealNextHint}
+                disabled={isGrading || currentHintLevel > (activeQuestion.nudges?.length || 0)}
+                className="flex items-center gap-1.5 text-xs text-gray-300 hover:text-amber-300 disabled:opacity-40 transition-colors px-3 py-2 rounded-lg border border-white/10 bg-[#0A0A0A]"
+              >
+                <Lightbulb className="w-3.5 h-3.5 text-amber-400" />
+                <span>
+                  {currentHintLevel === 0
+                    ? 'Show Step 1 Nudge'
+                    : currentHintLevel <= (activeQuestion.nudges?.length || 0)
+                      ? 'Show Examiner Hint'
+                      : 'All Hints Shown'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={handleAskTutorAboutQuestion}
+                className="flex items-center gap-1.5 text-xs text-sky-300 hover:text-sky-200 transition-colors px-3 py-2 rounded-lg border border-sky-500/25 bg-sky-500/10"
+              >
+                <Bot className="w-3.5 h-3.5" />
+                <span>Ask AI Tutor</span>
+              </button>
+            </div>
+
+            {!currentResult ? (
+              <button
+                type="submit"
+                disabled={isGrading}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 disabled:opacity-50 transition-all"
               >
                 {isGrading ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" /> 
-                    <span>
-                      {gradingPhase === 'retrying'
-                        ? 'Server is waking up — retrying...'
-                        : gradingPhase === 'waking'
-                          ? 'Waking up grading server...'
-                          : 'The Examiner is reviewing...'}
-                    </span>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{gradingPhase === 'retrying' ? 'Waking server, retrying...' : 'Examiner reviewing...'}</span>
                   </>
                 ) : (
                   <>
@@ -239,70 +441,44 @@ const QuizEngine = ({ resourceId }) => {
                   </>
                 )}
               </button>
-            </div>
-          )}
-        </div>
-      </div>
-      
-      {/* Correction Card */}
-      {correction && (
-        <div className="bg-[#111] border border-white/10 rounded-2xl overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,0.5)] animate-in slide-in-from-bottom-4 duration-500">
-          <div className="bg-[#050505] p-4 border-b border-white/5 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              {!correction.isError && correction.marks_awarded === maxScore ? (
-                <div className="p-1.5 bg-emerald-500/20 rounded-full">
-                  <CheckCircle className="w-5 h-5 text-emerald-400" />
-                </div>
-              ) : (
-                <div className="p-1.5 bg-amber-500/20 rounded-full">
-                  <AlertTriangle className="w-5 h-5 text-amber-400" />
-                </div>
-              )}
-              <h3 className="font-medium font-drama text-white">
-                {correction.isError ? 'Grading Unavailable' : "Examiner's Feedback"}
-              </h3>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl font-bold font-mono">
-                <span className={!correction.isError && correction.marks_awarded === maxScore ? "text-emerald-400" : "text-amber-400"}>
-                  {correction.marks_awarded}
-                </span>
-                <span className="text-gray-500">/{correction.total_marks}</span>
-              </span>
-            </div>
-          </div>
-          
-          <div className="p-6">
-            {correction.isError ? (
-              <div role="alert" className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-200 text-sm whitespace-pre-wrap break-words">
-                {correction.explanation}
-              </div>
             ) : (
-              <div className="text-gray-300 leading-relaxed text-sm md:text-base font-light prose prose-invert prose-emerald max-w-none">
-                <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                  {correction.explanation}
-                </ReactMarkdown>
-              </div>
-            )}
-            
-            <div className="mt-6 pt-4 border-t border-white/5 flex justify-between items-center">
-              <div className="bg-[#1a1a1a] border border-white/10 px-3 py-1.5 rounded-full text-[11px] text-gray-400 font-mono flex items-center gap-2 w-max cursor-default hover:bg-[#222] transition-colors">
-                <Bot className="w-3.5 h-3.5 text-blue-400" />
-                <span>Graded by Llama-3.3-70b-instruct</span>
-              </div>
-              
-              <button 
-                onClick={() => {
-                  setStudentAnswer('');
-                  setCorrection(null);
-                  setHintVisible(false);
-                }}
-                className="text-xs font-medium text-emerald-400/80 hover:text-emerald-400 transition-colors"
+              <button
+                type="button"
+                onClick={handleRetryQuestion}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium text-emerald-300 border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors"
               >
-                Try Again
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Try Again</span>
               </button>
-            </div>
+            )}
           </div>
+        </form>
+      ) : (
+        <div className="p-6 rounded-2xl bg-[#111] border border-white/10 text-sm text-gray-400">
+          No questions match the selected filters.
+        </div>
+      )}
+
+      <QuizFeedbackCard result={currentResult} isTeacherMode={isTeacherMode} />
+
+      {filteredQuestions.length > 1 && (
+        <div className="flex justify-between items-center pt-1 pb-4">
+          <button
+            type="button"
+            disabled={activeIndexInFiltered <= 0}
+            onClick={() => setActiveQuestionId(filteredQuestions[activeIndexInFiltered - 1].question_id)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border border-white/10 bg-[#111] text-gray-300 disabled:opacity-40 hover:text-white"
+          >
+            <ChevronLeft className="w-4 h-4" /> Previous
+          </button>
+          <button
+            type="button"
+            disabled={activeIndexInFiltered >= filteredQuestions.length - 1}
+            onClick={() => setActiveQuestionId(filteredQuestions[activeIndexInFiltered + 1].question_id)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border border-white/10 bg-[#111] text-gray-300 disabled:opacity-40 hover:text-white"
+          >
+            Next <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
       )}
     </div>

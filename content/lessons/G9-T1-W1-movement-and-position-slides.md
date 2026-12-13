@@ -2,13 +2,13 @@
 marp: true
 theme: default
 paginate: true
-header: "Mr. Mahmoud Alsini — IGCSE Physics"
+header: "Mr. Mahmoud Alsini: IGCSE Physics"
 footer: "Grade 9 Term 1 Week 1 | Ch. 1 | 4XPH1 Unit 1"
 size: 16:9
 ---
 
 # Movement and Position
-## IGCSE Physics — Ch. 1 — Grade 9, Term 1 Week 1
+## IGCSE Physics: Ch. 1 (Grade 9, Term 1 Week 1)
 **Duration:** 60 min | **Spec:** Pearson Edexcel International GCSE Physics (Modular) 4XPH1 objectives 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10
 
 ---
@@ -28,7 +28,7 @@ size: 16:9
 | **1.9** | determine the distance travelled from the area between a velocity-time graph and the time axis |
 | **1.10** | use the relationship between final speed, initial speed, acceleration and distance moved: $v^2 = u^2 + (2 \times a \times s)$ |
 
-### 📖 Book Map — Textbook Cross-Reference (ch. 1)
+### 📖 Book Map: Textbook Cross-Reference (ch. 1)
 
 | Slides | Focus | Textbook pages | Topic |
 |---|---|---|---|
@@ -48,7 +48,7 @@ size: 16:9
 | **Acceleration, $a$** | Change in velocity divided by time taken: $a = \dfrac{v - u}{t}$; unit $\text{m/s}^2$. |
 | **Gradient** | Graph steepness: distance-time gradient equals speed; velocity-time gradient equals acceleration. |
 | **Area under a v-t graph** | Distance travelled between the graph line and the time axis. |
-| **Uniform acceleration** | Constant acceleration — the condition where $v^2 = u^2 + (2 \times a \times s)$ applies. |
+| **Uniform acceleration** | Constant acceleration: the condition where $v^2 = u^2 + (2 \times a \times s)$ applies. |
 
 ---
 
@@ -62,7 +62,7 @@ size: 16:9
 
 ---
 
-# Theory Chunk 1 — Distance-time graphs and average speed (1.3, 1.4)
+# Theory Chunk 1: Distance-time graphs and average speed (1.3, 1.4)
 
 > 📖 **Textbook:** ch. 1, pp. 5–8
 
@@ -84,12 +84,12 @@ Build a clear picture of four motion quantities before reading graphs:
 - **d-t downward slope:** Object returns toward the start at constant speed.
 - **Average speed (1.4):** Use $v = \dfrac{s}{t}$ ($\text{m/s}$); convert distances and times to $\text{m}$ and $\text{s}$ first.
 - **Gradient formula:** Calculate $\text{speed} = \text{gradient} = \dfrac{\Delta d}{\Delta t}$ using two clear points.
-- **MWB Check (1 min) — Chunk 1 close:** "A toy car moves 4.5 m in 3.0 s at steady speed. Write its average speed." Answer: $1.5$ m/s.
+- **MWB Check (1 min) - Chunk 1 close:** "A toy car moves 4.5 m in 3.0 s at steady speed. Write its average speed." Answer: $1.5$ m/s.
 - **Decision gate**: <80% correct → re-teach gradient reading with a second graph; ≥80% → Chunk 2.
 
 ---
 
-# MWB Check (2 min) — Chunk 1
+# MWB Check (2 min): Chunk 1
 
 "A toy car moves 4.5 m in 3.0 s at steady speed. Write its average speed." Answer: $1.5$ m/s.
 
@@ -97,19 +97,19 @@ Build a clear picture of four motion quantities before reading graphs:
 
 ---
 
-# Theory Chunk 2 — Motion practical and acceleration (1.5, 1.6)
+# Theory Chunk 2: Motion practical and acceleration (1.5, 1.6)
 
 > 📖 **Textbook:** ch. 1, pp. 9–12
 
 - **Ramp measurement:** Release a toy car from rest at the same mark; measure with a **metre ruler** and stopwatch (or **light gates**) for $v = \dfrac{s}{t}$.
 - **Acceleration (1.6):** Rate of change of velocity, $a = \dfrac{v - u}{t}$ ($\text{m/s}^2$); negative means **deceleration**.
 - **Initial & final states:** "From rest" means $u = 0\text{ m/s}$; "stops" means $v = 0\text{ m/s}$.
-- **MWB Check (2 min) — Chunk 2 close:** "A ball rolling down a slope gains speed from 1.0 m/s to 6.0 m/s in 2.5 s. Write its acceleration." Answer: $2.0$ $m/s^2$.
+- **MWB Check (2 min) - Chunk 2 close:** "A ball rolling down a slope gains speed from 1.0 m/s to 6.0 m/s in 2.5 s. Write its acceleration." Answer: $2.0$ $m/s^2$.
 - **Decision gate**: <80% → pair-reteach using the formula triangle; ≥80% → Chunk 3.
 
 ---
 
-# MWB Check (2 min) — Chunk 2
+# MWB Check (2 min): Chunk 2
 
 "A ball rolling down a slope gains speed from 1.0 m/s to 6.0 m/s in 2.5 s. Write its acceleration." Answer: $2.0$ $m/s^2$.
 
@@ -129,7 +129,7 @@ Build a clear picture of four motion quantities before reading graphs:
 
 ---
 
-# Modelling Band — I Do: Teacher Models (1.3, 1.4, 1.5)
+# Modelling Band - I Do: Teacher Models (1.3, 1.4, 1.5)
 
 > 📖 **Textbook:** ch. 1, pp. 13–17
 
@@ -141,7 +141,7 @@ Build a clear picture of four motion quantities before reading graphs:
 
 ---
 
-# Modelling Band — We Do: Class Completes Together
+# Modelling Band - We Do: Class Completes Together
 
 1. Read two points $(t_1, d_1)$ and $(t_2, d_2)$ off a straight $d$-$t$ graph segment.
 2. Compute $\Delta d = d_2 - d_1$ and $\Delta t = t_2 - t_1$.
@@ -149,7 +149,7 @@ Build a clear picture of four motion quantities before reading graphs:
 
 ---
 
-# Modelling Band — You Do: Paired Practice
+# Modelling Band - You Do: Paired Practice
 
 > 📖 **Textbook:** ch. 1, pp. 13–17
 
@@ -159,7 +159,7 @@ Build a clear picture of four motion quantities before reading graphs:
 
 ---
 
-# Modelling Band — You Do: Independent Exam-Style Q
+# Modelling Band - You Do: Independent Exam-Style Q
 
 > 📖 **Textbook:** ch. 1, pp. 13–17
 
@@ -169,7 +169,7 @@ Build a clear picture of four motion quantities before reading graphs:
 
 ---
 
-# Theory Chunk 3 — Velocity-Time Graphs & Check (1.7, 1.8, 1.9)
+# Theory Chunk 3: Velocity-Time Graphs & Check (1.7, 1.8, 1.9)
 
 - **v-t horizontal line:** Zero gradient shows **constant velocity** (zero acceleration); on the time axis means **stationary**.
 - **v-t straight slope:** Constant gradient shows **uniform acceleration**; steeper slope means greater acceleration.
@@ -179,7 +179,7 @@ Build a clear picture of four motion quantities before reading graphs:
 
 ---
 
-# MWB Check (2 min) — After Modelling
+# MWB Check (2 min): After Modelling
 
 "Sketch a v-t graph for a cyclist who speeds up steadily then cruises. Mark which feature gives acceleration and which gives distance."
 
@@ -187,7 +187,7 @@ Build a clear picture of four motion quantities before reading graphs:
 
 ---
 
-# Split-Layout Assessment — Slide 15
+# Split-Layout Assessment: Slide 15
 
 > 📖 **Textbook:** ch. 1, pp. 13–17
 
@@ -197,7 +197,7 @@ Build a clear picture of four motion quantities before reading graphs:
 
 ---
 
-# Split-Layout Assessment — Slide 16
+# Split-Layout Assessment: Slide 16
 
 > 📖 **Textbook:** ch. 1, pp. 13–17
 
@@ -207,17 +207,17 @@ Build a clear picture of four motion quantities before reading graphs:
 
 ---
 
-# Split-Layout Assessment — Slide 17
+# Split-Layout Assessment: Slide 17
 
 > 📖 **Textbook:** ch. 1, pp. 13–17
 
 | Worked Example (Left) | Exam-Style Question (Right) |
 |---|---|
-| **Graph/table read:** Use gradient ($\dfrac{\Delta v}{\Delta t}$) for acceleration and area under the $v$-$t$ line for distance. | **Examiner alert (1.6):** *"About a third of candidates scored no marks, yet could have scored something by stating the correct formula relating acceleration, change in velocity and time taken and substituting in the given values."* — answer accordingly. |
+| **Graph/table read:** Use gradient ($\dfrac{\Delta v}{\Delta t}$) for acceleration and area under the $v$-$t$ line for distance. | **Examiner alert (1.6):** *"About a third of candidates scored no marks, yet could have scored something by stating the correct formula relating acceleration, change in velocity and time taken and substituting in the given values."* Answer accordingly. |
 
 ---
 
-# Split-Layout Assessment — Slide 19
+# Split-Layout Assessment: Slide 19
 
 > 📖 **Textbook:** ch. 1, pp. 13–17
 
@@ -227,7 +227,7 @@ Build a clear picture of four motion quantities before reading graphs:
 
 ---
 
-# MWB Check (2 min) — Mid Split-Layout
+# MWB Check (2 min): Mid Split-Layout
 
 > 📖 **Textbook:** ch. 1, pp. 13–17
 
@@ -270,7 +270,7 @@ Build a clear picture of four motion quantities before reading graphs:
 This slide deck compresses the matching daily lesson plan; sources below follow `inputs/INDEX.md`.
 
 ### Syllabus alignment
-- **Qualification:** Pearson Edexcel International GCSE Physics (Modular) 4XPH1 — Unit 1 (paper 4WPH1/11).
+- **Qualification:** Pearson Edexcel International GCSE Physics (Modular) 4XPH1, Unit 1 (paper 4WPH1/11).
 - Spec points covered: 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10
 - **Scope authority:** Ch. 1 range per `inputs/edexcel/SOW.md`; weekly placement per the Curriculum Pathway overlay.
 
@@ -280,7 +280,7 @@ This slide deck compresses the matching daily lesson plan; sources below follow 
 |---|---|---|
 | Daily lesson plan (content source) | `outputs/edexcel/daily/G9-T1-W1-movement-and-position.md` | All slide content, compressed verbatim |
 | Modular specification (Unit 1 statement list) | `inputs/edexcel/international-gcse-physics-modular-specification.pdf` | Verbatim objective wording |
-| Edexcel IGCSE Physics SOW | `inputs/edexcel/SOW.md` — crosswalk + chapter range rows | Scope law; unit-paper examinability |
+| Edexcel IGCSE Physics SOW | `inputs/edexcel/SOW.md`: crosswalk + chapter range rows | Scope law; unit-paper examinability |
 | Yearly plan (Curriculum Pathway overlay) | `outputs/edexcel/yearly/yearly-plan-pathway-2026-2027.md` | Schedule, practical, assessment slot |
 | Pearson Student Book ch. 1 "Movement and Position" | `inputs/edexcel/textbook/Edexcel International GCSE (9-1) Physics Student Book.pdf` | pp. 3–17 (whole chapter) |
 

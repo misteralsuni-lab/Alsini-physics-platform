@@ -135,8 +135,8 @@ export default function StudioTopBar({
             aria-pressed={effectiveTeacherMode}
             title={
               effectiveTeacherMode
-                ? 'Teacher/Dev Mode active — click for clean Student Mode'
-                : 'Student Mode active — click for Teacher/Dev Mode (spec codes & provenance)'
+                ? 'Teacher/Dev Mode active: click for clean Student Mode'
+                : 'Student Mode active: click for Teacher/Dev Mode (spec codes & provenance)'
             }
             className={[
               'h-7 px-2 rounded-md border text-[11.5px] font-medium flex items-center gap-1.5 transition-all duration-150 ease-out focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60',

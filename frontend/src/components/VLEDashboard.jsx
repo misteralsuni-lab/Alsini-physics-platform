@@ -134,7 +134,7 @@ export const DashboardHome = ({ onOpenChapter1, totalChapters = 0 }) => (
           Calm Self-Checks
         </div>
         <p className="text-[13px] text-[#9CA3AF] leading-relaxed">
-          Untimed retrieval checks with gentle hints and quiet progress tracking — no timers or streaks.
+          Untimed retrieval checks with gentle hints and quiet progress tracking: no timers or streaks.
         </p>
       </div>
     </div>
@@ -508,7 +508,7 @@ const VLEDashboard = ({ session }) => {
       setTutorContextUi({
         label,
         teacherLabel: label,
-        detail: 'Focused from worksheet viewer — ask your tutor to explain or guide.',
+        detail: 'Focused from worksheet viewer: ask your tutor to explain or guide.',
       });
       setIsTutorOpen(true);
     } else {
@@ -997,7 +997,13 @@ const VLEDashboard = ({ session }) => {
         </div>
       ) : activeSection === 'quiz' ? (
         <div className="h-full">
-          <QuizEngine resourceId={worksheetResource?.id} />
+          <QuizEngine
+            chapterId={chapterId}
+            resourceId={worksheetResource?.id}
+            isTeacherMode={isTeacherMode}
+            onSyncTutor={handleSyncTutor}
+            onOpenTutor={() => setIsTutorOpen(true)}
+          />
         </div>
       ) : null}
     </StudioShell>

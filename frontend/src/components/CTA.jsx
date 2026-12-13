@@ -59,7 +59,7 @@ export default function CTA() {
                   Edexcel IGCSE Physics
                 </h3>
                 <p className="text-sm text-[#9CA3AF] leading-relaxed">
-                  Chapter 1: Movement and Position — interactive lessons, graphs, practical guide, and worksheets ready for study right now.
+                  Chapter 1: Movement and Position. Interactive lessons, graphs, practical guide, and worksheets ready for study right now.
                 </p>
               </div>
 
@@ -105,7 +105,7 @@ export default function CTA() {
                   Edexcel A-Level Physics
                 </h3>
                 <p className="text-sm text-[#9CA3AF] leading-relaxed">
-                  A-Level modules are not live yet — currently in development alongside our upcoming 3D Ramp, Toy Car &amp; Light Gates virtual lab. Join Telegram for release alerts and syllabus voting.
+                  A-Level modules are not live yet, currently in development alongside our upcoming 3D Ramp, Toy Car &amp; Light Gates virtual lab. Join Telegram for release alerts and syllabus voting.
                 </p>
               </div>
 

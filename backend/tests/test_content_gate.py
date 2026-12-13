@@ -244,7 +244,7 @@ class TestLayer3StudentScannability:
 
     def test_validate_tutor_response_scannability_accepts_bullets_and_rejects_wall(self):
         good_reply = (
-            "Good start — let's check the velocity-time graph together.\n\n"
+            "Good start: let's check the velocity-time graph together.\n\n"
             "- **Horizontal line above zero:** Constant velocity, not stationary.\n"
             "- **Gradient:** Acceleration $a = \\dfrac{\\Delta v}{\\Delta t}$.\n\n"
             "What is the change in velocity between $2\\text{ s}$ and $6\\text{ s}$?"
@@ -259,6 +259,31 @@ class TestLayer3StudentScannability:
         bad_report = validate_tutor_response_scannability(wall_reply, fail_closed=False)
         assert bad_report.passed is False
         assert any(v.layer_name == "student_scannability" for v in bad_report.violations)
+
+    def test_rejects_em_dash_in_student_copy_and_tutor_replies(self):
+        bad_student = "- **Rule:** Speed is distance divided by time \u2014 never reverse the ratio."
+        report = validate_student_text(bad_student, spec_refs=["1.4"], fail_closed=False)
+        assert report.passed is False
+        assert any(v.rule_id == "L3-EM-DASH" for v in report.violations)
+
+        bad_tutor = (
+            "Good start \u2014 check the gradient.\n\n"
+            "- **Slope:** Gradient equals acceleration."
+        )
+        tutor_report = validate_tutor_response_scannability(bad_tutor, fail_closed=False)
+        assert tutor_report.passed is False
+        assert any(v.rule_id == "L3-EM-DASH" for v in tutor_report.violations)
+
+    def test_exempts_em_dash_inside_verbatim_examiner_quote(self):
+        quote = '> *"State the formula \u2014 then substitute values."*'
+        report = validate_student_text(
+            quote,
+            spec_refs=["1.6"],
+            allow_scannability_exempt=True,
+            is_examiner_quote=True,
+            fail_closed=True,
+        )
+        assert report.passed is True
 
 
 # ---------------------------------------------------------------------------
