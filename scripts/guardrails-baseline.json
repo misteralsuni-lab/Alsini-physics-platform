@@ -30,7 +30,7 @@
     "frontend/src/components/practical/RampBench2D.jsx": 827,
     "frontend/src/components/practical/RampBench3D.jsx": 1579,
     "frontend/src/components/practical/RampLabGraphs.jsx": 724,
-    "frontend/src/components/practical/RampLabPrototype.jsx": 2434,
+    "frontend/src/components/practical/RampLabPrototype.jsx": 2040,
     "frontend/src/lib/kinematicsMath.js": 594,
     "frontend/src/lib/rampLabPhysics.js": 1024,
     "frontend/src/pages/dev/StudioShellPreview.jsx": 1083

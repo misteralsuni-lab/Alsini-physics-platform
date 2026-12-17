@@ -1321,13 +1321,102 @@ export default function RampBench3D({
   const hasInteractiveCallout = !isRulerFixed || (!isEyeFixed && !isLightGates);
 
   return (
-    <div className="relative w-full h-full min-h-[210px] bg-[#07090D] border border-[#1F1F1F] rounded-lg overflow-hidden">
-      <div
-        ref={mountRef}
-        className="absolute inset-0 z-0 w-full h-full"
-        role="img"
-        aria-label={`Procedural 3D ramp bench showing toy car at height ${rampHeightM.toFixed(2)} m over distance ${trackDistanceM.toFixed(2)} m with 90 degree set square, vertical metre ruler, and AO3 measurement labels`}
-      />
+    <div className="w-full h-full min-h-[210px] bg-[#07090D] overflow-hidden flex flex-col">
+      {/* Slim Non-Overlapping Top Bar: Camera Presets, Labels, AO3 Hints + Live Readout (0 floating buttons over 3D canvas) */}
+      <div className="shrink-0 px-2 py-1 bg-[#0A0A0A] border-b border-[#1F1F1F] flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
+          <div
+            className="flex items-center gap-1"
+            role="group"
+            aria-label="3D camera view presets"
+          >
+            {CAMERA_PRESETS.map((preset) => {
+              const active = cameraPreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleSelectCamera(preset.id)}
+                  aria-pressed={active}
+                  className={[
+                    'min-h-[28px] px-1.5 py-0.5 rounded border text-[10.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors',
+                    active
+                      ? 'bg-[#00D4AA]/20 text-[#00D4AA] border-[#00D4AA]/55'
+                      : 'bg-[#0D0D0D] text-[#D1D5DB] border-white/[0.12] hover:bg-[#141414]',
+                  ].join(' ')}
+                >
+                  <Eye
+                    className="shrink-0"
+                    style={{ width: 11, height: 11 }}
+                    aria-hidden="true"
+                  />
+                  <span>{preset.id === 'eye' ? 'Eye Level' : preset.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowLabels((prev) => !prev)}
+            aria-pressed={showLabels}
+            aria-label={showLabels ? 'Hide 3D measurement labels' : 'Show 3D measurement labels'}
+            className={[
+              'min-h-[28px] px-1.5 py-0.5 rounded border text-[10.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors',
+              showLabels
+                ? 'bg-[#00D4AA]/18 text-[#00D4AA] border-[#00D4AA]/50'
+                : 'bg-[#0D0D0D] text-[#9CA3AF] border-white/[0.12] hover:text-[#F5F5F5] hover:bg-[#141414]',
+            ].join(' ')}
+          >
+            <Tag className="shrink-0" style={{ width: 11, height: 11 }} aria-hidden="true" />
+            <span>Labels</span>
+          </button>
+
+          {!isAuditMode && (
+            <button
+              type="button"
+              onClick={() => setShowAo3Hints((prev) => !prev)}
+              aria-pressed={showAo3Hints}
+              aria-label={showAo3Hints ? 'Hide AO3 instructional hints' : 'Show AO3 instructional hints'}
+              className={[
+                'min-h-[28px] px-1.5 py-0.5 rounded border text-[10.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors',
+                showAo3Hints
+                  ? 'bg-[#A79BFF]/18 text-[#C4B5FD] border-[#A79BFF]/50'
+                  : 'bg-[#0D0D0D] text-[#9CA3AF] border-white/[0.12] hover:text-[#F5F5F5] hover:bg-[#141414]',
+              ].join(' ')}
+            >
+              <span>AO3 Hints</span>
+            </button>
+          )}
+        </div>
+
+        {/* Live 3D Instrument Readout (non-overlapping in top bar) */}
+        <div
+          className={[
+            'font-studio-mono tabular-nums text-[10.5px] flex items-center gap-2 px-2 py-0.5 rounded bg-[#050505] border shrink-0',
+            isLightGates ? 'border-[#00D4AA]/45' : 'border-[#1F1F1F]',
+          ].join(' ')}
+        >
+          <span className="text-[#00D4AA] font-semibold">
+            t = {(currentMotion?.t ?? 0).toFixed(isLightGates ? 3 : 2)} s
+          </span>
+          <span className="text-[#F5F5F5]">
+            v = {(currentMotion?.v ?? 0).toFixed(2)} m/s
+          </span>
+          <span className="hidden sm:inline text-[#9CA3AF]">
+            s = {(currentMotion?.s ?? 0).toFixed(2)} m
+          </span>
+        </div>
+      </div>
+
+      {/* 3D WebGL2 Canvas Stage (zero floating toolbar buttons over canvas) */}
+      <div className="relative flex-1 min-h-0 w-full overflow-hidden">
+        <div
+          ref={mountRef}
+          className="absolute inset-0 z-0 w-full h-full"
+          role="img"
+          aria-label={`Procedural 3D ramp bench showing toy car at height ${rampHeightM.toFixed(2)} m over distance ${trackDistanceM.toFixed(2)} m with 90 degree set square, vertical metre ruler, and AO3 measurement labels`}
+        />
 
       {/* Crisp 1px SVG Leader Lines + Anchor Dots connecting 3D apparatus features to Perimeter Callout Pills */}
       <svg
@@ -1469,106 +1558,14 @@ export default function RampBench3D({
         </div>
       </div>
 
-      {/* Top-Left Camera Presets + Labels Toggle (single-row down to 1024px tablet) */}
-      <div className="absolute top-2 left-2 z-20 max-w-[calc(100%-185px)] flex flex-wrap items-center gap-1">
-        <div
-          className="flex items-center gap-1"
-          role="group"
-          aria-label="3D camera view presets"
-        >
-          {CAMERA_PRESETS.map((preset) => {
-            const active = cameraPreset === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => handleSelectCamera(preset.id)}
-                aria-pressed={active}
-                className={[
-                  'min-h-[32px] px-1.5 py-0.5 rounded-md border text-[10.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap backdrop-blur-sm transition-colors',
-                  active
-                    ? 'bg-[#00D4AA]/20 text-[#00D4AA] border-[#00D4AA]/55'
-                    : 'bg-[#0D0D0D]/85 text-[#D1D5DB] border-white/[0.12] hover:bg-[#141414]',
-                ].join(' ')}
-              >
-                <Eye
-                  className="shrink-0"
-                  style={{ width: 12, height: 12 }}
-                  aria-hidden="true"
-                />
-                <span>{preset.id === 'eye' ? 'Eye Level' : preset.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setShowLabels((prev) => !prev)}
-          aria-pressed={showLabels}
-          aria-label={showLabels ? 'Hide 3D measurement labels' : 'Show 3D measurement labels'}
-          className={[
-            'min-h-[32px] px-1.5 py-0.5 rounded-md border text-[10.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap backdrop-blur-sm transition-colors',
-            showLabels
-              ? 'bg-[#00D4AA]/18 text-[#00D4AA] border-[#00D4AA]/50'
-              : 'bg-[#0D0D0D]/85 text-[#9CA3AF] border-white/[0.12] hover:text-[#F5F5F5] hover:bg-[#141414]',
-          ].join(' ')}
-        >
-          <Tag
-            className="shrink-0"
-            style={{ width: 12, height: 12 }}
-            aria-hidden="true"
-          />
-          <span>Labels</span>
-        </button>
-
-        {!isAuditMode && (
-          <button
-            type="button"
-            onClick={() => setShowAo3Hints((prev) => !prev)}
-            aria-pressed={showAo3Hints}
-            aria-label={showAo3Hints ? 'Hide AO3 instructional hints' : 'Show AO3 instructional hints'}
-            className={[
-              'min-h-[32px] px-1.5 py-0.5 rounded-md border text-[10.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap backdrop-blur-sm transition-colors',
-              showAo3Hints
-                ? 'bg-[#A79BFF]/18 text-[#C4B5FD] border-[#A79BFF]/50'
-                : 'bg-[#0D0D0D]/85 text-[#9CA3AF] border-white/[0.12] hover:text-[#F5F5F5] hover:bg-[#141414]',
-            ].join(' ')}
-          >
-            <span>AO3 Hints</span>
-          </button>
-        )}
       </div>
 
-      {/* Live 3D Instrument Readout Box */}
-      <div
-        className={[
-          'absolute top-2 right-2 z-20 bg-[#0D0D0D]/92 border rounded-md px-2.5 py-1.5 pointer-events-none',
-          isLightGates ? 'border-[#00D4AA]/45' : 'border-[#1F1F1F]',
-        ].join(' ')}
-      >
-        <div className="font-studio-mono text-[9px] uppercase tracking-wider text-[#9CA3AF]">
-          {isLightGates ? 'LIGHT GATE DATA LOGGER' : 'HANDHELD STOPWATCH'}
-        </div>
-        <div className="font-studio-mono tabular-nums text-xs font-semibold flex items-center gap-2.5">
-          <span className="text-[#00D4AA]">
-            t = {(currentMotion?.t ?? 0).toFixed(isLightGates ? 3 : 2)} s
-          </span>
-          <span className="text-[#F5F5F5]">
-            v = {(currentMotion?.v ?? 0).toFixed(2)} m/s
-          </span>
-        </div>
-        <div className="font-studio-mono tabular-nums text-[10px] text-[#9CA3AF]">
-          s = {(currentMotion?.s ?? 0).toFixed(2)} m · card {cardLengthM.toFixed(2)} m
-        </div>
-      </div>
-
-      {/* Bottom AO3 Legend Strip matching Variant A */}
-      <div className="absolute inset-x-0 bottom-0 z-20 px-2.5 py-1 bg-[#0D0F13]/90 border-t border-[#1F1F1F] flex items-center justify-between gap-2 pointer-events-none font-studio-mono text-[9.5px] text-[#9CA3AF]">
+      {/* Bottom AO3 Legend Strip strictly below canvas */}
+      <div className="shrink-0 px-2.5 py-1 bg-[#0D0F13] border-t border-[#1F1F1F] flex items-center justify-between gap-2 font-studio-mono text-[9.5px] text-[#9CA3AF]">
         <span className="truncate">
           {modelVariant === 'sculta'
-            ? 'VARIANT C: 3D CAD (SCULTA) · 90° SET SQUARE TO BENCH'
-            : 'VARIANT B: 3D CLASSIC RAMP · 90° SET SQUARE TO BENCH'}
+            ? '3D CAD (SCULTA) · 90° SET SQUARE TO BENCH'
+            : '3D CLASSIC RAMP · 90° SET SQUARE TO BENCH'}
         </span>
         <span className="shrink-0">
           SLOPE {angleDeg.toFixed(1)}° · RUNWAY {rampLengthM.toFixed(2)} m

@@ -298,38 +298,63 @@ test.describe('Studio Shell, Chapter 1 Learning Blocks & Spec 1.5 Ramp Lab', () 
     assertZeroRuntimeErrors(page);
   });
 
-  test('Practical tab loads embedded Spec 1.5 Ramp Lab, runs a 2D SVG trial into Results Table, and opens Method Sheet', async ({
+  test('Practical tab loads embedded Spec 1.5 Ramp Lab (Vary Distance s default, 16:9 + Full Screen, honest My Lab Runs, Method Sheet)', async ({
     page,
   }) => {
     await page.goto(CHAPTER_1_ROUTE);
 
-    // Collapse syllabus & tutor on tablet-width viewports for maximum cockpit room, then open Practical
+    // Open Practical tab
     const stepper = page.getByRole('tablist', { name: 'Chapter learning sequence' });
     await stepper.getByRole('tab', { name: /Practical/i }).click();
 
     await expect(page.getByRole('navigation', { name: 'Practical 4-step workflow' })).toBeVisible();
     await expect(page.locator('#practical-step-2')).toHaveAttribute('aria-current', 'step');
 
-    // Switch to 2D SVG bench (deterministic in headless Chromium)
-    await page.locator('#variant-tab-a').click();
-    await expect(page.locator('#variant-tab-a')).toHaveAttribute('aria-selected', 'true');
+    // Defaults to Vary Distance s (Distance vs. Time) with compact s|h swap + stepper
+    await expect(page.locator('#iv-mode-distance')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#iv-stepper-value')).toHaveText('0.80m');
+    await expect(page.getByRole('tab', { name: /^d-t$/i })).toHaveAttribute('aria-selected', 'true');
 
-    // Switch to Light Gates, select 0.25m preset, release car, and verify reading in Edexcel Results Table
+    // Switch to 2D SVG bench via compact View selector and verify 16:9 framing
+    await page.locator('#ramp-view-select').selectOption('a');
+    await expect(page.locator('#ramp-view-select')).toHaveValue('a');
+    const stageBox = await page.locator('#ramp-stage-16x9').boundingBox();
+    expect(stageBox).not.toBeNull();
+    expect(Math.abs(stageBox.width / stageBox.height - 16 / 9)).toBeLessThan(0.15);
+
+    // Open and dismiss True Full Screen modal <dialog> overlay
+    await page.locator('#ramp-fullscreen-btn').click();
+    const fullScreenDialog = page.locator('#ramp-fullscreen-dialog');
+    await expect(fullScreenDialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(fullScreenDialog).toBeHidden();
+
+    // Switch to Light Gates, step distance from 0.80m to 1.00m, release car, and verify reading in Edexcel Results Table
     await page.getByRole('button', { name: 'Light Gates' }).click();
-    await page.getByRole('button', { name: '0.25m' }).click();
+    await page.locator('#iv-stepper-next').click();
+    await expect(page.locator('#iv-stepper-value')).toHaveText('1.00m');
     const releaseBtn = page.getByRole('button', { name: /Release Car/i });
     await releaseBtn.click();
     await expect(releaseBtn).toBeEnabled({ timeout: 15_000 });
 
     const resultsRegion = page.getByRole('region', { name: /Edexcel Results Table|Results Table/i });
     await resultsRegion.scrollIntoViewIfNeeded();
-    const row025 = resultsRegion.locator('tbody tr', { hasText: '0.25' });
-    await expect(row025.locator('td button').first()).toContainText(/\d+\.\d+/);
+    const row100 = resultsRegion.locator('tbody tr', { hasText: '1.00' });
+    await expect(row100.locator('td button').first()).toContainText(/\d+\.\d+/);
 
-    // Step 3 Exam Grid renders Master Plotting Equation
+    // Step 3 Exam Grid defaults honestly to My Lab Runs (1), supports opt-in Sample Exam Data, and opens Full Screen
     await page.locator('#practical-step-3').click();
     await expect(page.locator('#step3-exam-grid-host')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Master Plotting Equation' })).toBeVisible();
+    await expect(page.locator('#step3-source-mine')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#step3-source-mine')).toContainText('My Lab Runs (1)');
+    await page.locator('#step3-source-sample').click();
+    await expect(page.locator('#step3-source-sample')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#examgrid-fullscreen-btn').click();
+    await expect(page.locator('#examgrid-fullscreen-dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#examgrid-fullscreen-dialog')).toBeHidden();
+    await page.locator('#step3-source-mine').click();
 
     // Step 4 AO3 Spot the Error Audit unlocks Release Car once both flaws are fixed
     await page.locator('#practical-step-4').click();
@@ -341,9 +366,9 @@ test.describe('Studio Shell, Chapter 1 Learning Blocks & Spec 1.5 Ramp Lab', () 
 
     // Method Sheet modal opens & closes with Escape
     await page.locator('#open-method-sheet-btn').click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.locator('#practical-method-sheet-dialog')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.locator('#practical-method-sheet-dialog')).toBeHidden();
 
     await assertNoHorizontalOverflow(page);
     assertZeroRuntimeErrors(page);

@@ -9,9 +9,9 @@ import {
   evaluateStudentPlot,
 } from '../../lib/eduvleGraphMath';
 
-const SVG_W = 540;
-const SVG_H = 260;
-const PAD = { left: 50, right: 18, top: 16, bottom: 34 };
+const SVG_W = 564;
+const SVG_H = 276;
+const PAD = { left: 66, right: 18, top: 16, bottom: 38 };
 const PLOT_W = SVG_W - PAD.left - PAD.right;
 const PLOT_H = SVG_H - PAD.top - PAD.bottom;
 
@@ -41,6 +41,7 @@ export default function ExamGridPlotter({
   onHighlightPoint = null,
   onToggleAnomaly = null,
   compact = false,
+  controlsPosition = 'top', // 'top' | 'bottom'
   ariaLabel = 'Interactive Edexcel exam graph paper grid',
 }) {
   const svgRef = useRef(null);
@@ -97,7 +98,6 @@ export default function ExamGridPlotter({
 
   const hasAnyAnomaly = anomalyPoints.length > 0;
   const allAnomaliesCircled = hasAnyAnomaly && anomalyPoints.every((a) => Boolean(a.isExcluded));
-
   const evaluation = useMemo(
     () =>
       evaluateStudentPlot({
@@ -109,15 +109,7 @@ export default function ExamGridPlotter({
         hasAnomaly: hasAnyAnomaly,
         anomalyCircled: allAnomaliesCircled,
       }),
-    [
-      plottedPoints,
-      dataPoints,
-      xScale,
-      yScale,
-      toleranceSmallSquares,
-      hasAnyAnomaly,
-      allAnomaliesCircled,
-    ]
+    [plottedPoints, dataPoints, xScale, yScale, toleranceSmallSquares, hasAnyAnomaly, allAnomaliesCircled]
   );
 
   const bestFitPath = useMemo(() => {
@@ -251,64 +243,67 @@ export default function ExamGridPlotter({
     ? `$n_{${xSym}} = \\dfrac{${hoverCoord.x.toFixed(2)} - ${xScale.min}}{${xScale.smallStep}} = ${hoverCoord.nx.toFixed(1)}\\text{ sq}, \\quad n_{${ySym}} = \\dfrac{${hoverCoord.y.toFixed(2)} - ${yScale.min}}{${yScale.smallStep}} = ${hoverCoord.ny.toFixed(1)}\\text{ sq}$`
     : `$n_{\\text{small}} = \\dfrac{q - q_{\\min}}{\\Delta q_{\\text{small}}} \\quad (\\Delta ${xSym} = ${xScale.smallStep},\\; \\Delta ${ySym} = ${yScale.smallStep})$`;
 
+  const actionStrip = (
+    <div className="flex flex-wrap items-center justify-between gap-1 shrink-0">
+      <div className="flex items-center gap-1 flex-wrap">
+        <button
+          type="button"
+          aria-pressed={showBestFit}
+          onClick={() => setShowBestFit((prev) => !prev)}
+          className={[
+            'min-h-[38px] px-2.5 rounded-md border text-[11px] font-medium inline-flex items-center gap-1 transition-colors',
+            showBestFit
+              ? 'bg-[#A79BFF]/18 border-[#A79BFF]/70 text-[#C4B5FD]'
+              : 'bg-[#0A0A0A] border-[#1F1F1F] text-[#9CA3AF] hover:text-[#F5F5F5]',
+          ].join(' ')}
+        >
+          <TrendingUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>Best-Fit</span>
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={tabletTolerance}
+          onClick={() => setTabletTolerance((prev) => !prev)}
+          className={[
+            'min-h-[38px] px-2.5 rounded-md border font-studio-mono text-[10.5px] font-semibold transition-colors',
+            tabletTolerance
+              ? 'bg-[#00D4AA]/15 border-[#00D4AA]/50 text-[#00D4AA]'
+              : 'bg-[#0A0A0A] border-[#1F1F1F] text-[#C8CDD5] hover:border-[#00D4AA]/40',
+          ].join(' ')}
+          title="Switch between Edexcel exam tolerance (+/-0.5 sq) and tablet touch tolerance (+/-1.0 sq)"
+        >
+          {tabletTolerance ? '±1.0 sq (Tablet)' : '±0.5 sq'}
+        </button>
+      </div>
+
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={handleCheckPlot}
+          className="min-h-[38px] px-3 rounded-md bg-[#00D4AA] hover:bg-[#00E5B8] text-[#050505] font-studio-display text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+        >
+          <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>{compact ? 'Check' : 'Check Plot'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleClearPlots}
+          disabled={plottedPoints.length === 0}
+          aria-label="Clear student-plotted crosses"
+          className="min-h-[38px] px-2.5 rounded-md bg-[#141414] hover:bg-[#1C1C1C] disabled:opacity-40 border border-[#24262B] text-[11px] font-medium text-[#E5E7EB] inline-flex items-center gap-1 transition-colors"
+        >
+          <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          {!compact && <span>Clear</span>}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-1.5">
-      {/* Compact Exam Grid Action Strip (>= 44px tablet touch targets) */}
-      <div className="flex flex-wrap items-center justify-between gap-1 shrink-0">
-        <div className="flex items-center gap-1 flex-wrap">
-          <button
-            type="button"
-            aria-pressed={showBestFit}
-            onClick={() => setShowBestFit((prev) => !prev)}
-            className={[
-              'min-h-[44px] px-2 rounded-md border text-[11px] font-medium inline-flex items-center gap-1 transition-colors',
-              showBestFit
-                ? 'bg-[#A79BFF]/18 border-[#A79BFF]/70 text-[#C4B5FD]'
-                : 'bg-[#0A0A0A] border-[#1F1F1F] text-[#9CA3AF] hover:text-[#F5F5F5]',
-            ].join(' ')}
-          >
-            <TrendingUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Best-Fit</span>
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={tabletTolerance}
-            onClick={() => setTabletTolerance((prev) => !prev)}
-            className={[
-              'min-h-[44px] px-2 rounded-md border font-studio-mono text-[10.5px] font-semibold transition-colors',
-              tabletTolerance
-                ? 'bg-[#00D4AA]/15 border-[#00D4AA]/50 text-[#00D4AA]'
-                : 'bg-[#0A0A0A] border-[#1F1F1F] text-[#C8CDD5] hover:border-[#00D4AA]/40',
-            ].join(' ')}
-            title="Switch between Edexcel exam tolerance (+/-0.5 sq) and tablet touch tolerance (+/-1.0 sq)"
-          >
-            {tabletTolerance ? '±1.0 sq (Tablet)' : '±0.5 sq'}
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={handleCheckPlot}
-            className="min-h-[44px] px-2.5 rounded-md bg-[#00D4AA] hover:bg-[#00E5B8] text-[#050505] font-studio-display text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
-          >
-            <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>{compact ? 'Check' : 'Check Plot'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleClearPlots}
-            disabled={plottedPoints.length === 0}
-            aria-label="Clear student-plotted crosses"
-            className="min-h-[44px] px-2 rounded-md bg-[#141414] hover:bg-[#1C1C1C] disabled:opacity-40 border border-[#24262B] text-[11px] font-medium text-[#E5E7EB] inline-flex items-center gap-1 transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            {!compact && <span>Clear</span>}
-          </button>
-        </div>
-      </div>
+      {controlsPosition !== 'bottom' && actionStrip}
 
       {/* Main SVG Edexcel Exam Graph Paper (5x5 major bold blocks + minor small squares) */}
       <div className="flex-1 min-h-0 bg-[#050505] border border-[#1F1F1F] rounded flex items-center justify-center overflow-hidden">
@@ -408,7 +403,7 @@ export default function ExamGridPlotter({
           {/* Axis Labels */}
           <text
             x={PAD.left + PLOT_W / 2}
-            y={SVG_H - 2}
+            y={SVG_H - 3}
             textAnchor="middle"
             fill="#E5E7EB"
             fontSize="10"
@@ -418,14 +413,14 @@ export default function ExamGridPlotter({
             {xAxis.label}
           </text>
           <text
-            x="13"
+            x="18"
             y={PAD.top + PLOT_H / 2}
             textAnchor="middle"
             fill="#E5E7EB"
             fontSize="10"
             fontWeight="600"
             fontFamily="IBM Plex Sans, sans-serif"
-            transform={`rotate(-90 13 ${PAD.top + PLOT_H / 2})`}
+            transform={`rotate(-90 18 ${PAD.top + PLOT_H / 2})`}
           >
             {yAxis.label}
           </text>
@@ -705,6 +700,7 @@ export default function ExamGridPlotter({
           </ScannableMarkdown>
         </div>
       )}
+      {controlsPosition === 'bottom' && actionStrip}
     </div>
   );
 }
