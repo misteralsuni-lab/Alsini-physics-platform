@@ -12,7 +12,6 @@ import {
   ArrowLeft,
   Play,
   RotateCcw,
-  Trash2,
   Timer,
   Radio,
   Layers,
@@ -33,6 +32,7 @@ import InteractiveBriefingVideo from './InteractiveBriefingVideo';
 import PracticalMethodSheet from './PracticalMethodSheet';
 import RampAskAboutMenu from './RampAskAboutMenu';
 import RampFullscreenOverlay from './RampFullscreenOverlay';
+import EdexcelResultsTable from './EdexcelResultsTable';
 import StudioShell from '../studio/StudioShell';
 import StudioTopBar from '../studio/StudioTopBar';
 import IconRail from '../studio/IconRail';
@@ -226,38 +226,10 @@ export default function RampLabPrototype({
   const seedCounterRef = useRef(1);
   const rowsRef = useRef(rows);
   const externalPromptSeqRef = useRef(0);
-  const tableScrollRef = useRef(null);
-  const tableRowRefs = useRef(new Map());
 
   useEffect(() => {
     rowsRef.current = rows;
   }, [rows]);
-
-  const scrollRowIntoTableView = useCallback((ivVal) => {
-    const key = Number(ivVal).toFixed(2);
-    const rowEl = tableRowRefs.current.get(key);
-    const container = tableScrollRef.current;
-    if (!rowEl || !container) return;
-
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const behavior = prefersReduced ? 'auto' : 'smooth';
-
-    // Scroll inside the table container only if it overflows vertically
-    if (container.scrollHeight <= container.clientHeight + 2) return;
-
-    const headHeight = container.querySelector('thead')?.offsetHeight || 32;
-    const rowTop = rowEl.offsetTop;
-    const rowBottom = rowTop + rowEl.offsetHeight;
-    const visibleTop = container.scrollTop + headHeight;
-    const visibleBottom = container.scrollTop + container.clientHeight;
-    if (rowTop < visibleTop) {
-      container.scrollTo({ top: Math.max(0, rowTop - headHeight), behavior });
-    } else if (rowBottom > visibleBottom) {
-      container.scrollTo({ top: Math.max(0, rowBottom - container.clientHeight), behavior });
-    }
-  }, []);
 
   const acceleration = useMemo(
     () => computeAcceleration(rampHeightM, RAMP_LENGTH_M),
@@ -345,9 +317,8 @@ export default function RampLabPrototype({
           ? 'IV set to Ramp height h (5 presets). Distance s locked at 0.80 m.'
           : 'IV set to Track distance s (5 presets). Ramp height h locked at 0.20 m.'
       );
-      requestAnimationFrame(() => scrollRowIntoTableView(nextDefaultIv));
     },
-    [ivMode, stopAnimation, scrollRowIntoTableView]
+    [ivMode, stopAnimation]
   );
 
   const handleSelectIvValue = useCallback(
@@ -361,13 +332,12 @@ export default function RampLabPrototype({
         setRampHeightM(val);
       }
       setHighlightedIvValue(val);
-      scrollRowIntoTableView(val);
       const nextIdeal = computeIdealRun(nextS, computeAcceleration(nextH, RAMP_LENGTH_M));
       const zero = createZeroMotion(nextIdeal.totalTimeS);
       motionRef.current = zero;
       setCurrentMotion(zero);
     },
-    [ivMode, rampHeightM, trackDistanceM, stopAnimation, scrollRowIntoTableView]
+    [ivMode, rampHeightM, trackDistanceM, stopAnimation]
   );
 
   const handleSwitchTimingMode = useCallback(
@@ -422,7 +392,6 @@ export default function RampLabPrototype({
       });
 
       setHighlightedIvValue(ivVal);
-      scrollRowIntoTableView(ivVal);
 
       const dp = result.decimals;
       const ivTag =
@@ -438,7 +407,7 @@ export default function RampLabPrototype({
         setGraphFeedback(null);
       }
     },
-    [ivMode, scrollRowIntoTableView]
+    [ivMode]
   );
 
   // Two-Stage "Spot the Error" Audit helpers (Part C)
@@ -1421,234 +1390,36 @@ export default function RampLabPrototype({
           </div>
         </div>
 
-        {/* Panel 3: Full-Width Uncramped Edexcel Results Table (My Lab Runs) */}
-        <section className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg overflow-hidden flex flex-col">
-          <div className="px-3 py-1.5 border-b border-[#1F1F1F] bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <h2
-                id="edexcel-results-heading"
-                className="font-studio-display text-xs sm:text-[13px] font-semibold text-[#FFFFFF] shrink-0"
-              >
-                Edexcel Results Table
-              </h2>
-              <span className="font-studio-mono text-[10px] px-1.5 py-0.5 rounded bg-[#00D4AA]/10 border border-[#00D4AA]/30 text-[#00D4AA] shrink-0">
-                {isAuditMode ? 'AO3 Audit Set' : `My Lab Runs (${recordedRowCount}/${rows.length})`}
-              </span>
-              <p
-                role="status"
-                aria-live="polite"
-                className="text-[11.5px] text-[#C8CDD5] truncate"
-              >
-                {statusNote}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="font-studio-mono text-[10.5px] text-[#9CA3AF]">
-                {decimals} d.p. ({isLightGates ? 'Light Gates' : 'Stopwatch'})
-              </span>
-              {!isAuditMode &&
-                (!confirmClear ? (
-                  <button
-                    type="button"
-                    disabled={!hasAnyTrial}
-                    onClick={() => setConfirmClear(true)}
-                    className="min-h-[34px] px-2 rounded-md bg-[#141414] hover:bg-[#1C1C1C] disabled:opacity-40 border border-[#24262B] text-[11px] font-medium text-[#9CA3AF] hover:text-[#F5F5F5] inline-flex items-center gap-1 transition-colors"
-                  >
-                    <Trash2 className="w-3 h-3" aria-hidden="true" />
-                    <span>Clear</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const freshRows = createInitialRows(ivMode);
-                      rowsRef.current = freshRows;
-                      setRows(freshRows);
-                      setConfirmClear(false);
-                      setGraphFeedback(null);
-                      resetRun();
-                      setStatusNote('Table cleared. Ready for a fresh investigation.');
-                    }}
-                    className="min-h-[34px] px-2 rounded-md bg-[#EF4444]/20 border border-[#EF4444]/50 text-[11px] font-semibold text-[#FCA5A5]"
-                  >
-                    Confirm Clear
-                  </button>
-                ))}
-              <button
-                type="button"
-                onClick={() => handleActivateTutorTrigger(tutorTriggers.primaryByArea.table)}
-                aria-label={`Ask AI Tutor about trials and mean: ${tutorTriggers.primaryByArea.table.label}`}
-                title={tutorTriggers.primaryByArea.table.label}
-                className={[
-                  'min-h-[36px] min-w-[36px] rounded-md border inline-flex items-center justify-center transition-colors',
-                  hasUncircledAnomaly
-                    ? 'border-[#FF6B35]/55 bg-[#FF6B35]/15 hover:bg-[#FF6B35]/22 text-[#FF6B35]'
-                    : 'border-[#1F1F1F] bg-[#0D0D0D] hover:border-[#00D4AA]/50 hover:text-[#00D4AA] text-[#9CA3AF]',
-                ].join(' ')}
-              >
-                <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-
-          <div
-            ref={tableScrollRef}
-            tabIndex={0}
-            role="region"
-            aria-labelledby="edexcel-results-heading"
-            className="ramp-trials-table-wrap overflow-x-auto scrollbar-thin"
-          >
-            <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 z-10 bg-[#0D0D0D]">
-                <tr className="bg-[#0D0D0D] text-[#FFFFFF] font-studio-mono text-[10.5px]">
-                  <th scope="col" className="py-2 px-2.5 border-b border-[#00D4AA] whitespace-nowrap">
-                    {ivMode === 'distance' ? 'Distance s / m' : 'Ramp height h / m'}
-                  </th>
-                  <th scope="col" className="py-2 px-1.5 border-b border-[#00D4AA] text-center whitespace-nowrap">
-                    t₁ / s
-                  </th>
-                  <th scope="col" className="py-2 px-1.5 border-b border-[#00D4AA] text-center whitespace-nowrap">
-                    t₂ / s
-                  </th>
-                  <th scope="col" className="py-2 px-1.5 border-b border-[#00D4AA] text-center whitespace-nowrap">
-                    t₃ / s
-                  </th>
-                  <th scope="col" className="py-2 px-2 border-b border-[#00D4AA] whitespace-nowrap">
-                    Mean time / s
-                  </th>
-                  <th scope="col" className="py-2 px-2 border-b border-[#00D4AA] whitespace-nowrap">
-                    Average speed / m/s
-                  </th>
-                  <th scope="col" className="py-2 px-2 border-b border-[#00D4AA] whitespace-nowrap">
-                    Acceleration / m/s²
-                  </th>
-                </tr>
-              </thead>
-                  <tbody className="font-studio-mono tabular-nums">
-                    {rowStatsList.map(({ row, stats }, rowIdx) => {
-                      const isHighlightedRow =
-                        highlightedIvValue !== null &&
-                        Math.abs(row.ivValue - highlightedIvValue) < 1e-4;
-                      const rowBg = isHighlightedRow
-                        ? 'bg-[#00D4AA]/15'
-                        : rowIdx % 2 === 1
-                          ? 'bg-[#0D0D0D]'
-                          : 'bg-[#050505]';
-
-                      return (
-                        <tr
-                          key={row.ivValue}
-                          ref={(node) => {
-                            const key = row.ivValue.toFixed(2);
-                            if (node) {
-                              tableRowRefs.current.set(key, node);
-                            } else {
-                              tableRowRefs.current.delete(key);
-                            }
-                          }}
-                          onClick={() => {
-                            setHighlightedIvValue(row.ivValue);
-                            scrollRowIntoTableView(row.ivValue);
-                          }}
-                          className={[
-                            rowBg,
-                            'cursor-pointer transition-colors hover:bg-[#141414]',
-                            isHighlightedRow ? 'ramp-row-highlighted' : '',
-                          ].join(' ')}
-                        >
-                          <th
-                            scope="row"
-                            className={[
-                              'py-0.5 px-2 font-semibold border-b border-[#1F1F1F]',
-                              isHighlightedRow
-                                ? 'bg-[#09241F] text-[#00D4AA] border-l-2 border-l-[#00D4AA]'
-                                : rowIdx % 2 === 1
-                                  ? 'bg-[#0D0D0D] text-[#FFFFFF] border-l-2 border-l-transparent'
-                                  : 'bg-[#050505] text-[#FFFFFF] border-l-2 border-l-transparent',
-                            ].join(' ')}
-                          >
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleSelectIvValue(row.ivValue);
-                              }}
-                              className="min-h-[44px] px-1 rounded text-left hover:text-[#00D4AA] transition-colors"
-                              aria-label={`Select ${ivMode === 'distance' ? 'distance' : 'ramp height'} ${row.ivValue.toFixed(2)} metres`}
-                            >
-                              {row.ivValue.toFixed(2)}
-                            </button>
-                          </th>
-
-                          {[0, 1, 2].map((slotIdx) => {
-                            const tr = row.trials[slotIdx];
-                            if (!tr) {
-                              return (
-                                <td
-                                  key={slotIdx}
-                                  className="py-1 px-1.5 text-center text-[#6B7280] border-b border-[#1F1F1F]"
-                                >
-                                  -
-                                </td>
-                              );
-                            }
-                            const isExcluded = row.excludedIndices.includes(slotIdx);
-                            const isSuggested =
-                              stats.suggestedAnomalyIndices.includes(slotIdx) ||
-                              Boolean(tr.causeTag);
-                            return (
-                              <td
-                                key={slotIdx}
-                                className="py-0.5 px-1 text-center border-b border-[#1F1F1F]"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleToggleExcludeCell(row.ivValue, slotIdx, 'table');
-                                  }}
-                                  aria-pressed={isExcluded}
-                                  title={
-                                    tr.causeTag
-                                      ? `${tr.causeTag}. Tap to circle and omit anomaly.`
-                                      : 'Tap to circle and omit as an anomaly'
-                                  }
-                                  className="min-h-[44px] min-w-[60px] px-1 inline-flex items-center justify-center rounded-md transition-colors"
-                                >
-                                  <span
-                                    className={[
-                                      'inline-flex items-center justify-center transition-colors',
-                                      isExcluded
-                                        ? 'border-2 border-[#FF6B35] bg-[#FF6B35]/15 text-[#FF6B35] rounded-full px-2 py-0.5 line-through'
-                                        : isSuggested
-                                          ? 'border border-dashed border-[#FF6B35] bg-[#FF6B35]/12 text-[#FFFFFF] rounded-md px-1.5 py-0.5'
-                                          : 'border border-[#1F1F1F] bg-[#0A0A0A] text-[#F5F5F5] hover:border-[#00D4AA]/55 rounded-md px-1.5 py-0.5',
-                                    ].join(' ')}
-                                  >
-                                    {tr.timeS.toFixed(decimals)}
-                                  </span>
-                                </button>
-                              </td>
-                            );
-                          })}
-
-                          <td className="py-1 px-2 text-[#00D4AA] font-semibold border-b border-[#1F1F1F] whitespace-nowrap">
-                            {stats.meanTimeS !== null ? stats.meanTimeS.toFixed(decimals) : '-'}
-                          </td>
-                          <td className="py-1 px-2 text-[#F5F5F5] border-b border-[#1F1F1F] whitespace-nowrap">
-                            {stats.averageSpeedMs !== null ? stats.averageSpeedMs.toFixed(2) : '-'}
-                          </td>
-                          <td className="py-1 px-2 text-[#F5F5F5] border-b border-[#1F1F1F] whitespace-nowrap">
-                            {stats.accelerationMs2 !== null ? stats.accelerationMs2.toFixed(2) : '-'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        {/* Panel 3: Full-Width Uncramped Edexcel Results Table (My Lab Runs / AO3 Audit Set) */}
+        <EdexcelResultsTable
+          ivMode={ivMode}
+          isAuditMode={isAuditMode}
+          isLightGates={isLightGates}
+          decimals={decimals}
+          rows={rows}
+          rowStatsList={rowStatsList}
+          recordedRowCount={recordedRowCount}
+          hasAnyTrial={hasAnyTrial}
+          hasUncircledAnomaly={hasUncircledAnomaly}
+          statusNote={statusNote}
+          highlightedIvValue={highlightedIvValue}
+          onSelectIvValue={handleSelectIvValue}
+          onHighlightRow={setHighlightedIvValue}
+          onToggleExcludeCell={handleToggleExcludeCell}
+          onClearRows={() => {
+            const freshRows = createInitialRows(ivMode);
+            rowsRef.current = freshRows;
+            setRows(freshRows);
+            setConfirmClear(false);
+            setGraphFeedback(null);
+            resetRun();
+            setStatusNote('Table cleared. Ready for a fresh investigation.');
+          }}
+          confirmClear={confirmClear}
+          setConfirmClear={setConfirmClear}
+          tutorTrigger={tutorTriggers.primaryByArea.table}
+          onActivateTutorTrigger={handleActivateTutorTrigger}
+        />
         </div>
         )}
       </div>

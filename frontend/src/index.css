@@ -1017,6 +1017,11 @@ details.studio-disclosure:not([open])::details-content {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
+
+  .ramp-trials-table-wrap:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 /* ==========================================================================
@@ -1070,14 +1075,88 @@ details.studio-disclosure:not([open])::details-content {
   }
 }
 
-/* Keyboard-scrollable responsive trials table container */
+/* Keyboard-scrollable responsive trials table container (independent vertical scrollport) */
 .ramp-trials-table-wrap {
-  overflow: auto;
+  --table-scrollbar-thumb: #6B7280;
+  --table-scrollbar-track: #0D0D0D;
+
+  position: relative;
+  overflow-x: auto;
+  overflow-y: auto;
+  max-inline-size: 100%;
+  max-block-size: 168px;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
-  max-inline-size: 100%;
+  scrollbar-width: thin;
+  scrollbar-color: var(--table-scrollbar-thumb) var(--table-scrollbar-track);
   container-type: inline-size;
   container-name: ramp-table;
+}
+
+.ramp-trials-table-wrap--expanded {
+  max-block-size: none;
+}
+
+.ramp-trials-table-wrap:focus-visible {
+  outline: 2px solid #00D4AA;
+  outline-offset: -2px;
+}
+
+@media (prefers-contrast: more) {
+  .ramp-trials-table-wrap {
+    --table-scrollbar-thumb: #F5F5F5;
+    --table-scrollbar-track: #000000;
+  }
+}
+
+@supports not (scrollbar-color: auto) {
+  .ramp-trials-table-wrap {
+    scrollbar-width: auto;
+  }
+
+  .ramp-trials-table-wrap::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .ramp-trials-table-wrap::-webkit-scrollbar-thumb {
+    background: #2E2E2E;
+    border-radius: 9999px;
+  }
+
+  .ramp-trials-table-wrap::-webkit-scrollbar-thumb:hover {
+    background: #00D4AA;
+  }
+
+  .ramp-trials-table-wrap::-webkit-scrollbar-track {
+    background: var(--table-scrollbar-track);
+  }
+}
+
+@supports (container-type: inline-size scroll-state) {
+  .ramp-trials-table-wrap {
+    container-type: inline-size scroll-state;
+  }
+
+  .ramp-trials-table-wrap::after {
+    content: "";
+    display: block;
+    position: sticky;
+    inset-block-end: 0;
+    block-size: 0.75rem;
+    margin-block-start: -0.75rem;
+    z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(to top, rgba(5, 5, 5, 0.78), transparent);
+    opacity: 0;
+    transition: opacity 0.18s ease;
+  }
+
+  @container ramp-table scroll-state(scrollable: block-end) {
+    .ramp-trials-table-wrap::after {
+      opacity: 1;
+    }
+  }
 }
 
 .ramp-trials-table-wrap table {
@@ -1089,6 +1168,10 @@ details.studio-disclosure:not([open])::details-content {
   position: sticky;
   inset-block-start: 0;
   z-index: 3;
+  background-color: #0D0D0D;
+}
+
+.ramp-trials-table-wrap thead th {
   background-color: #0D0D0D;
 }
 

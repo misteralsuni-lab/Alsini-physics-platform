@@ -330,21 +330,81 @@ test.describe('Studio Shell, Chapter 1 Learning Blocks & Spec 1.5 Ramp Lab', () 
     await page.keyboard.press('Escape');
     await expect(fullScreenDialog).toBeHidden();
 
+    // Default Scroll mode at s = 0.80 m: independent vertical scrollbar without shifting #ramp-lab-scroll-root
+    const resultsRegion = page.locator('#results-table-scroll');
+    await expect(resultsRegion).toBeVisible();
+    const initialMetrics = await page.evaluate(() => {
+      const root = document.getElementById('ramp-lab-scroll-root');
+      const tableWrap = document.getElementById('results-table-scroll');
+      const thead = tableWrap?.querySelector('thead');
+      return {
+        rootScrollTop: root ? root.scrollTop : -1,
+        scrollHeight: tableWrap ? tableWrap.scrollHeight : 0,
+        clientHeight: tableWrap ? tableWrap.clientHeight : 0,
+        theadPosition: thead ? getComputedStyle(thead).position : '',
+      };
+    });
+    expect(initialMetrics.rootScrollTop).toBe(0);
+    expect(initialMetrics.scrollHeight).toBeGreaterThan(initialMetrics.clientHeight);
+    expect(initialMetrics.theadPosition).toBe('sticky');
+
+    // Release Car at default s = 0.80 m and confirm row 0.80 is auto-scrolled inside #results-table-scroll while outer scroll stays at 0
+    const releaseBtn = page.getByRole('button', { name: /Release Car/i });
+    await releaseBtn.click();
+    await expect(releaseBtn).toBeEnabled({ timeout: 15_000 });
+    const after080Metrics = await page.evaluate(() => {
+      const root = document.getElementById('ramp-lab-scroll-root');
+      const tableWrap = document.getElementById('results-table-scroll');
+      const activeRow = tableWrap?.querySelector('tbody tr[data-active-row="true"]');
+      const wrapRect = tableWrap?.getBoundingClientRect();
+      const rowRect = activeRow?.getBoundingClientRect();
+      return {
+        rootScrollTop: root ? root.scrollTop : -1,
+        activeRowText: activeRow?.textContent || '',
+        activeRowVisible:
+          Boolean(wrapRect && rowRect) &&
+          rowRect.top >= wrapRect.top &&
+          rowRect.bottom <= wrapRect.bottom + 2,
+      };
+    });
+    expect(after080Metrics.rootScrollTop).toBe(0);
+    expect(after080Metrics.activeRowText).toContain('0.80');
+    expect(after080Metrics.activeRowVisible).toBe(true);
+
     // Switch to Light Gates, step distance from 0.80m to 1.00m, release car, and verify reading in Edexcel Results Table
     await page.getByRole('button', { name: 'Light Gates' }).click();
     await page.locator('#iv-stepper-next').click();
     await expect(page.locator('#iv-stepper-value')).toHaveText('1.00m');
-    const releaseBtn = page.getByRole('button', { name: /Release Car/i });
     await releaseBtn.click();
     await expect(releaseBtn).toBeEnabled({ timeout: 15_000 });
 
-    const resultsRegion = page.getByRole('region', { name: /Edexcel Results Table|Results Table/i });
-    await resultsRegion.scrollIntoViewIfNeeded();
+    const scrollModeBtn = page.locator('#edexcel-results-scroll-mode-btn');
+    const expandToggle = page.locator('#edexcel-results-expand-toggle');
+    await expect(scrollModeBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(expandToggle).toHaveAttribute('aria-pressed', 'false');
+    await expandToggle.click();
+    await expect(expandToggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(scrollModeBtn).toHaveAttribute('aria-pressed', 'false');
+    const expandedMetrics = await resultsRegion.evaluate((el) => ({
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    }));
+    expect(expandedMetrics.scrollHeight).toBeLessThanOrEqual(expandedMetrics.clientHeight + 2);
+    await scrollModeBtn.click();
+    await expect(scrollModeBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(expandToggle).toHaveAttribute('aria-pressed', 'false');
+
     const row100 = resultsRegion.locator('tbody tr', { hasText: '1.00' });
     await expect(row100.locator('td button').first()).toContainText(/\d+\.\d+/);
 
     // Step 3 AO3 Spot the Error Audit unlocks Release Car once both flaws are fixed
     await page.locator('#practical-step-3').click();
+    await expect(expandToggle).toBeVisible();
+    const step3Metrics = await resultsRegion.evaluate((el) => ({
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    }));
+    expect(step3Metrics.scrollHeight).toBeGreaterThan(step3Metrics.clientHeight);
     const auditRelease = page.getByRole('button', { name: /Fix 2 Flaws First|Release Car/i });
     await expect(auditRelease).toBeDisabled();
     await page.getByRole('button', { name: /Fix 1: Tilted/i }).click();
