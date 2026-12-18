@@ -5,6 +5,7 @@ import {
   PanelLeftClose,
   Check,
   LogOut,
+  LogIn,
   BookOpen,
 } from 'lucide-react';
 
@@ -25,6 +26,7 @@ export default function InnerSideMenu({
   autoTuckedHint = false,
   isTeacherMode = false,
   isLoading = false,
+  isPreviewGuest = false,
   onSignOut,
 }) {
   const [collapsedGroups, setCollapsedGroups] = useState({});
@@ -263,10 +265,23 @@ export default function InnerSideMenu({
               <button
                 type="button"
                 onClick={onSignOut}
-                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md text-[12px] font-medium text-[#8A8F98] hover:text-[#EF4444] hover:bg-[#EF4444]/10 border border-transparent hover:border-[#EF4444]/20 transition-colors duration-150"
+                className={
+                  isPreviewGuest
+                    ? 'w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md text-[12px] font-medium text-[#00D4AA] hover:bg-[#00D4AA]/10 border border-[#00D4AA]/25 transition-colors duration-150'
+                    : 'w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md text-[12px] font-medium text-[#8A8F98] hover:text-[#EF4444] hover:bg-[#EF4444]/10 border border-transparent hover:border-[#EF4444]/20 transition-colors duration-150'
+                }
               >
-                <LogOut className="w-3.5 h-3.5" strokeWidth={1.5} />
-                <span>Sign Out</span>
+                {isPreviewGuest ? (
+                  <>
+                    <LogIn className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    <span>Sign In</span>
+                  </>
+                ) : (
+                  <>
+                    <LogOut className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    <span>Sign Out</span>
+                  </>
+                )}
               </button>
             )}
           </div>

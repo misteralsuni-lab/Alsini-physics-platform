@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useId } from 'react';
+import { Link } from 'react-router-dom';
 import { Bot, Send, User, ChevronDown, Sparkles, X } from 'lucide-react';
 import ScannableMarkdown from './lesson/ScannableMarkdown';
 import { supabase } from '../lib/supabaseClient';
@@ -174,6 +175,7 @@ export function TutorChatPanel({
   onExternalPromptConsumed,
   emptyStateHeader = null,
   user = null,
+  isPreviewGuest = false,
   isTeacherMode = false,
   onSwitchSection,
   onLoadingChange,
@@ -243,6 +245,16 @@ export function TutorChatPanel({
     if (!userMessageText || isLoading) return;
 
     const newUserMsg = { id: nextMessageId(), role: 'user', text: userMessageText };
+    if (isPreviewGuest) {
+      setMessages((prev) => [
+        ...prev,
+        newUserMsg,
+        { id: nextMessageId(), role: 'ai', isPreviewNotice: true, text: 'Sign in to chat live with the AI Tutor.' },
+      ]);
+      setInputValue('');
+      onClearSuggestedPrompt?.();
+      return;
+    }
     setMessages((prev) => [...prev, newUserMsg]);
     setInputValue('');
     onClearSuggestedPrompt?.();
@@ -250,35 +262,17 @@ export function TutorChatPanel({
     setLoadingPhase('sending');
 
     const formattedHistory = messages
-      .filter(
-        (msg) =>
-          msg.id !== 1 &&
-          !msg.isError &&
-          typeof msg.text === 'string' &&
-          msg.text.trim()
-      )
-      .map((msg) => ({
-        role: msg.role === 'ai' ? 'model' : 'user',
-        content: msg.text,
-      }));
+      .filter((msg) => msg.id !== 1 && !msg.isError && !msg.isPreviewNotice && typeof msg.text === 'string' && msg.text.trim())
+      .map((msg) => ({ role: msg.role === 'ai' ? 'model' : 'user', content: msg.text }));
 
     const myGen = ++tutorGenRef.current;
-
-    if (tutorAbortRef.current) {
-      tutorAbortRef.current.abort();
-    }
+    if (tutorAbortRef.current) tutorAbortRef.current.abort();
     const controller = new AbortController();
     tutorAbortRef.current = controller;
 
     try {
-      const parsedPage =
-        focus?.page != null && Number.isFinite(Number(focus.page))
-          ? Math.trunc(Number(focus.page))
-          : null;
-
-      const hasContext = Boolean(
-        chapterId || resourceId || lessonId || blockId || focus || interactiveState
-      );
+      const parsedPage = focus?.page != null && Number.isFinite(Number(focus.page)) ? Math.trunc(Number(focus.page)) : null;
+      const hasContext = Boolean(chapterId || resourceId || lessonId || blockId || focus || interactiveState);
 
       const learningContext = hasContext
         ? {
@@ -456,7 +450,14 @@ export function TutorChatPanel({
                     : 'p-3.5 bg-[#0D0D0D] border-[#24262B] text-[#C8CDD5]',
               ].join(' ')}
             >
-              {msg.isError ? (
+              {msg.isPreviewNotice ? (
+                <div role="status" className="space-y-2 text-[0.875rem] leading-relaxed">
+                  <p>{msg.text}</p>
+                  <Link to="/auth" className="inline-flex items-center px-3 py-1.5 rounded-md bg-[#00D4AA]/15 border border-[#00D4AA]/35 text-xs font-medium text-[#00D4AA] hover:bg-[#00D4AA]/25 transition-colors">
+                    Sign in
+                  </Link>
+                </div>
+              ) : msg.isError ? (
                 <div role="alert" className="space-y-2 text-[0.875rem] leading-relaxed">
                   <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                   {msg.isAuthError && (
@@ -527,49 +528,35 @@ export function TutorChatPanel({
       {/* Contextual One-Click Prompt Pill (from Graph / Self-Check / Worked Example) */}
       {suggestedPrompt && !isLoading && (
         <div className="px-3 py-2 border-t border-white/[0.08] bg-[#0D0D0D] shrink-0">
-          <button
-            type="button"
-            onClick={() => sendPromptText(suggestedPrompt)}
-            className="w-full text-left px-3 py-2 rounded-md bg-[#050505] border border-[#00D4AA]/35 hover:bg-[#141414] text-[0.8125rem] text-[#E2E6EC] hover:text-[#F8FAFC] flex items-start gap-2 transition-colors leading-snug"
-          >
+          <button type="button" onClick={() => sendPromptText(suggestedPrompt)} className="w-full text-left px-3 py-2 rounded-md bg-[#050505] border border-[#00D4AA]/35 hover:bg-[#141414] text-[0.8125rem] text-[#E2E6EC] hover:text-[#F8FAFC] flex items-start gap-2 transition-colors leading-snug">
             <Sparkles className="w-3.5 h-3.5 text-[#00D4AA] shrink-0 mt-0.5" aria-hidden="true" />
             <span className="line-clamp-2">{suggestedPrompt}</span>
           </button>
         </div>
       )}
 
-      {/* Chat Input */}
-      <form
-        onSubmit={handleSubmit}
-        className="p-3 border-t border-white/[0.08] bg-[#080808] shrink-0"
-      >
+      {/* Chat Input (stays polished in Open Preview Mode without firing unauthenticated /api/tutor calls) */}
+      <form onSubmit={handleSubmit} className="p-3 border-t border-white/[0.08] bg-[#080808] shrink-0 space-y-1.5">
         <div className="flex items-center gap-2 bg-[#0D0D0D] border border-white/[0.12] focus-within:border-[#00D4AA]/55 rounded-md px-3 py-2 transition-colors duration-150">
           <input
             type="text"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             disabled={isLoading}
-            placeholder={
-              loadingPhase === 'retrying'
-                ? 'Retrying connection...'
-                : loadingPhase === 'waking'
-                  ? 'Waking up tutor server...'
-                  : isLoading
-                    ? 'Tutor is writing...'
-                    : 'Ask your tutor a question...'
-            }
+            placeholder={isPreviewGuest ? 'Sign in to chat live with the AI Tutor...' : loadingPhase === 'retrying' ? 'Retrying connection...' : loadingPhase === 'waking' ? 'Waking up tutor server...' : isLoading ? 'Tutor is writing...' : 'Ask your tutor a question...'}
             aria-label="Ask your tutor a question"
             className="flex-1 min-w-0 bg-transparent text-[0.875rem] text-[#F8FAFC] placeholder:text-[#8F97A5] focus:outline-none disabled:opacity-50"
           />
-          <button
-            type="submit"
-            disabled={!inputValue.trim() || isLoading}
-            aria-label="Send question to tutor"
-            className="w-7 h-7 rounded-md flex items-center justify-center bg-[#00D4AA]/15 text-[#00D4AA] hover:bg-[#00D4AA]/25 disabled:opacity-35 disabled:pointer-events-none transition-colors duration-150 shrink-0"
-          >
+          <button type="submit" disabled={!inputValue.trim() || isLoading} aria-label="Send question to tutor" className="w-7 h-7 rounded-md flex items-center justify-center bg-[#00D4AA]/15 text-[#00D4AA] hover:bg-[#00D4AA]/25 disabled:opacity-35 disabled:pointer-events-none transition-colors duration-150 shrink-0">
             <Send className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
+        {isPreviewGuest && (
+          <p className="text-[11px] text-[#8F97A5] flex items-center justify-between px-0.5">
+            <span>Preview mode: live AI replies require sign-in.</span>
+            <Link to="/auth" className="text-[#00D4AA] hover:underline font-medium">Sign in</Link>
+          </p>
+        )}
       </form>
     </div>
   );

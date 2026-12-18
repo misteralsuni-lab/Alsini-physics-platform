@@ -30,7 +30,13 @@ import SearchPanel from './SearchPanel';
 import QuizEngine from './QuizEngine';
 import { TutorChatPanel } from './InteractiveTutor';
 import { cleanStudentHeading } from '../lib/studentModeText';
-import { canUseTeacherDevMode, resolveTeacherDevMode } from '../lib/authHelpers';
+import {
+  canUseTeacherDevMode,
+  isPreviewGuestSession,
+  readPreviewBlockProgress,
+  resolveTeacherDevMode,
+  writePreviewBlockProgress,
+} from '../lib/authHelpers';
 
 const CHAPTER_1_UNIT_ID = '2cf312d3-0f4b-4339-84f3-97b10b2907ea';
 const CHAPTER_1_ID = 'b95f8fac-355e-4037-bc1f-2d3b2bf77140';
@@ -67,7 +73,8 @@ function readInitialTutorWidth() {
   }
 }
 
-function deriveSafeInitials(session) {
+function deriveSafeInitials(session, isPreviewGuest = false) {
+  if (isPreviewGuest) return 'PR';
   const email = session?.user?.email;
   if (typeof email !== 'string' || !email.trim()) return 'ST';
   const local = email.split('@')[0].replace(/[^A-Za-z0-9]/g, '');
@@ -142,12 +149,12 @@ export const DashboardHome = ({ onOpenChapter1, totalChapters = 0 }) => (
   </div>
 );
 
-const VLEDashboard = ({ session }) => {
+const VLEDashboard = ({ session, isOpenPreview = false }) => {
   const { unitId, chapterId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-
   const currentUser = session?.user || null;
+  const isPreviewGuest = isPreviewGuestSession(session, isOpenPreview);
   const canToggleTeacherMode = canUseTeacherDevMode(currentUser, import.meta.env.DEV);
 
   // Shell UI states
@@ -165,11 +172,7 @@ const VLEDashboard = ({ session }) => {
   const [teacherModePreference, setTeacherModePreference] = useState(() =>
     readInitialTeacherMode(canToggleTeacherMode)
   );
-  const isTeacherMode = resolveTeacherDevMode(
-    currentUser,
-    import.meta.env.DEV,
-    teacherModePreference
-  );
+  const isTeacherMode = resolveTeacherDevMode(currentUser, import.meta.env.DEV, teacherModePreference);
   const [isTripleScience, setIsTripleScience] = useState(true);
   const [tutorStatusLabel, setTutorStatusLabel] = useState(null);
 
@@ -223,17 +226,19 @@ const VLEDashboard = ({ session }) => {
   }, [canToggleTeacherMode]);
 
   const handleSignOut = useCallback(async () => {
+    if (isPreviewGuest) {
+      navigate('/auth');
+      return;
+    }
     try {
       try {
         window.localStorage.removeItem(VIEW_MODE_STORAGE_KEY);
-      } catch {
-        // Ignore storage failure
-      }
+      } catch { /* ignore */ }
       await supabase.auth.signOut();
     } finally {
       window.location.assign('/auth');
     }
-  }, []);
+  }, [isPreviewGuest, navigate]);
 
   // 1. Fetch Syllabus (Units & Chapters) once on mount
   useEffect(() => {
@@ -332,11 +337,9 @@ const VLEDashboard = ({ session }) => {
               .order('created_at', { ascending: true })
               .limit(1)
               .abortSignal(controller.signal),
-            supabase
-              .from('student_block_progress')
-              .select('*')
-              .eq('chapter_id', chapterId)
-              .abortSignal(controller.signal),
+            isPreviewGuest
+              ? Promise.resolve({ data: [] })
+              : supabase.from('student_block_progress').select('*').eq('chapter_id', chapterId).abortSignal(controller.signal),
           ]);
 
         if (controller.signal.aborted) return;
@@ -349,7 +352,7 @@ const VLEDashboard = ({ session }) => {
           setActiveBlockId(loadedBlocks[0].id);
         }
 
-        const progressMap = {};
+        const progressMap = isPreviewGuest ? readPreviewBlockProgress(chapterId) : {};
         for (const row of progressRes.data || []) {
           progressMap[row.block_id] = row;
         }
@@ -409,7 +412,7 @@ const VLEDashboard = ({ session }) => {
     return () => {
       controller.abort();
     };
-  }, [chapterId]);
+  }, [chapterId, isPreviewGuest]);
 
   // Scroll to concept card when Worksheet search focus updates
   useEffect(() => {
@@ -424,7 +427,7 @@ const VLEDashboard = ({ session }) => {
   // Persist block self-check / completion / reflection into RLS owner-scoped `student_block_progress`
   const handleSaveBlockProgress = useCallback(
     async (block, patch) => {
-      const userId = session?.user?.id;
+      const userId = session?.user?.id || (isPreviewGuest ? 'preview-guest' : null);
       if (!userId || !chapterId || !lesson?.id || !block?.id) return;
 
       const existing = progressByBlockId[block.id] || {};
@@ -465,8 +468,13 @@ const VLEDashboard = ({ session }) => {
             : existing.reflection_text ?? null,
       };
 
-      // Optimistic quiet UI update
-      setProgressByBlockId((prev) => ({ ...prev, [block.id]: nextRow }));
+      // Optimistic quiet UI update (Open Preview persists in localStorage only; zero DB writes)
+      setProgressByBlockId((prev) => {
+        const nextMap = { ...prev, [block.id]: nextRow };
+        if (isPreviewGuest) writePreviewBlockProgress(chapterId, nextMap);
+        return nextMap;
+      });
+      if (isPreviewGuest) return;
 
       try {
         const { data, error } = await supabase
@@ -476,14 +484,12 @@ const VLEDashboard = ({ session }) => {
           .single();
 
         if (error) throw error;
-        if (data) {
-          setProgressByBlockId((prev) => ({ ...prev, [block.id]: data }));
-        }
+        if (data) setProgressByBlockId((prev) => ({ ...prev, [block.id]: data }));
       } catch (err) {
         console.error('Failed to save block progress:', err?.message || 'unknown');
       }
     },
-    [session?.user?.id, chapterId, lesson?.id, progressByBlockId]
+    [session?.user?.id, isPreviewGuest, chapterId, lesson?.id, progressByBlockId]
   );
 
   // Sync interactive graph / worked example / self-check telemetry directly into Tutor dock
@@ -526,33 +532,15 @@ const VLEDashboard = ({ session }) => {
   }, []);
 
   // Derived curriculum & progress summaries
-  const activeUnit = useMemo(
-    () => units.find((u) => u.id === unitId) || null,
-    [units, unitId]
-  );
-  const activeChapter = useMemo(
-    () => chapters.find((c) => c.id === chapterId) || null,
-    [chapters, chapterId]
-  );
-  const activeBlock = useMemo(
-    () => blocks.find((b) => b.id === activeBlockId) || blocks[0] || null,
-    [blocks, activeBlockId]
-  );
-
+  const activeUnit = useMemo(() => units.find((u) => u.id === unitId) || null, [units, unitId]);
+  const activeChapter = useMemo(() => chapters.find((c) => c.id === chapterId) || null, [chapters, chapterId]);
+  const activeBlock = useMemo(() => blocks.find((b) => b.id === activeBlockId) || blocks[0] || null, [blocks, activeBlockId]);
   const completedBlockIds = useMemo(
-    () =>
-      Object.values(progressByBlockId)
-        .filter((r) => r?.is_completed)
-        .map((r) => r.block_id),
+    () => Object.values(progressByBlockId).filter((r) => r?.is_completed).map((r) => r.block_id),
     [progressByBlockId]
   );
-
   const totalXp = useMemo(
-    () =>
-      Object.values(progressByBlockId).reduce(
-        (sum, r) => sum + (Number(r?.xp_awarded) || 0),
-        0
-      ),
+    () => Object.values(progressByBlockId).reduce((sum, r) => sum + (Number(r?.xp_awarded) || 0), 0),
     [progressByBlockId]
   );
 
@@ -743,7 +731,7 @@ const VLEDashboard = ({ session }) => {
     return null;
   }, [isTeacherMode, chapterId, activeSection, activeBlock, lesson]);
 
-  const userInitials = useMemo(() => deriveSafeInitials(session), [session]);
+  const userInitials = useMemo(() => deriveSafeInitials(session, isPreviewGuest), [session, isPreviewGuest]);
   const isChapter1RampLab =
     activeSection === 'practicals' &&
     (activeChapter?.slug === 'movement-and-position' || activeChapter?.chapter_number === 1 || chapterId === CHAPTER_1_ID);
@@ -772,6 +760,7 @@ const VLEDashboard = ({ session }) => {
           isTutorOpen={isTutorOpen}
           onToggleTutor={() => setIsTutorOpen((prev) => !prev)}
           user={currentUser}
+          isPreviewGuest={isPreviewGuest}
           isTeacherMode={isTeacherMode}
           onToggleTeacherMode={canToggleTeacherMode ? toggleTeacherMode : undefined}
         />
@@ -802,6 +791,7 @@ const VLEDashboard = ({ session }) => {
           progress={progressSummary}
           isTeacherMode={isTeacherMode}
           isLoading={isLoadingSyllabus}
+          isPreviewGuest={isPreviewGuest}
           onSignOut={handleSignOut}
         />
       }
@@ -855,6 +845,7 @@ const VLEDashboard = ({ session }) => {
             suggestedPrompt={suggestedPrompt}
             onClearSuggestedPrompt={() => setSuggestedPrompt(null)}
             user={currentUser}
+            isPreviewGuest={isPreviewGuest}
             isTeacherMode={isTeacherMode}
             onSwitchSection={(sec) => setActiveSection(sec)}
             onLoadingChange={(loading, phase) => {
@@ -888,6 +879,7 @@ const VLEDashboard = ({ session }) => {
       {activeSection === 'settings' ? (
         <StudioSettingsPanel
           user={currentUser}
+          isPreviewGuest={isPreviewGuest}
           isTeacherMode={isTeacherMode}
           onToggleTeacherMode={canToggleTeacherMode ? toggleTeacherMode : undefined}
           isTripleScience={isTripleScience}
@@ -925,6 +917,8 @@ const VLEDashboard = ({ session }) => {
           <Suspense fallback={<div className="h-full flex items-center justify-center text-xs font-studio-mono text-[#8A8F98]">Loading Interactive Ramp Lab...</div>}>
             <RampLabPrototype
               session={session}
+              isOpenPreview={isOpenPreview}
+              isPreviewGuest={isPreviewGuest}
               embeddedInStudio={true}
               practicalResource={practicalResource}
               chapterTitle={activeChapter?.title || 'Movement and Position'}
@@ -979,6 +973,7 @@ const VLEDashboard = ({ session }) => {
               <div className="w-80 h-full shrink-0 border-l border-white/[0.08]">
                 <SearchPanel
                   resourceId={worksheetResource?.id}
+                  isPreviewGuest={isPreviewGuest}
                   onNavigate={(result) => {
                     const page = result.source_refs?.page ?? result.page_number ?? null;
                     handleWorksheetFocus({
@@ -998,6 +993,7 @@ const VLEDashboard = ({ session }) => {
           <QuizEngine
             chapterId={chapterId}
             resourceId={worksheetResource?.id}
+            isPreviewGuest={isPreviewGuest}
             isTeacherMode={isTeacherMode}
             onSyncTutor={handleSyncTutor}
             onOpenTutor={() => setIsTutorOpen(true)}

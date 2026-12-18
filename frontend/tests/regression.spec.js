@@ -7,6 +7,8 @@ import {
   assertNoHorizontalOverflow,
 } from './helpers/studioFixtures';
 
+const IS_OPEN_PREVIEW_BUILD = process.env.VITE_OPEN_PREVIEW_MODE === 'true';
+
 const E2E_EMAIL = process.env.E2E_EMAIL || '';
 const E2E_PASSWORD = process.env.E2E_PASSWORD || '';
 const HAS_LIVE_CREDENTIALS = Boolean(E2E_EMAIL && E2E_PASSWORD);
@@ -177,16 +179,21 @@ test.describe('Auth (/auth) & Privacy Policy (/privacy)', () => {
 });
 
 // ============================================================================
-// 3. UNAUTHENTICATED ROUTE PROTECTION & SECURITY GUARD
+// 3. UNAUTHENTICATED ROUTE PROTECTION & OPEN PREVIEW MODE GUARD
 // ============================================================================
 test.describe('Unauthenticated Route Protection', () => {
   test.beforeEach(async ({ page }) => {
     installDiagnostics(page);
   });
 
-  test('unauthenticated /dashboard, deep chapter route, and /dev/ramp-lab redirect cleanly to /auth', async ({
+  test('default mode redirects unauthenticated /dashboard, Chapter 1, and /dev/ramp-lab to /auth', async ({
     page,
   }) => {
+    test.skip(
+      IS_OPEN_PREVIEW_BUILD,
+      'Skipped when running under VITE_OPEN_PREVIEW_MODE=true.'
+    );
+
     for (const protectedPath of ['/dashboard', CHAPTER_1_ROUTE, '/dev/ramp-lab']) {
       await page.goto(protectedPath);
       await expect(page).toHaveURL(/\/auth$/);

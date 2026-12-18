@@ -1,7 +1,12 @@
 import React, { useEffect, useState, Component, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { supabase } from './lib/supabaseClient';
-import { getSafeRedirectPath } from './lib/authHelpers';
+import {
+  canAccessRampLabRoute,
+  canAccessStudio,
+  getSafeRedirectPath,
+  isOpenPreviewMode,
+} from './lib/authHelpers';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import Features from './components/Features';
@@ -66,13 +71,13 @@ class ErrorBoundary extends Component {
   }
 }
 
-const Home = () => (
+const Home = ({ isOpenPreview = false }) => (
   <main>
-    <Hero />
+    <Hero isOpenPreview={isOpenPreview} />
     <Features />
     <Philosophy />
     <Protocol />
-    <CTA />
+    <CTA isOpenPreview={isOpenPreview} />
   </main>
 );
 
@@ -90,14 +95,15 @@ const RouteFallback = () => (
 
 const AppContent = ({ session }) => {
   const location = useLocation();
+  const isOpenPreview = isOpenPreviewMode(import.meta.env);
   const isAuthPage = location.pathname === '/auth' || location.pathname === '/update-password';
   const isDashboard = location.pathname.startsWith('/dashboard');
   const isRampLabRoute = location.pathname === '/dev/ramp-lab';
   const isDevStudioRoute = import.meta.env.DEV && location.pathname === '/dev/studio-shell';
   const isStudioViewport = isDashboard || isDevStudioRoute || isRampLabRoute;
   const hideGlobalNavAndFooter = isAuthPage || isStudioViewport;
-  const canAccessRampLab =
-    session?.user?.app_metadata?.role === 'admin' || import.meta.env.DEV;
+  const canOpenStudio = canAccessStudio(session, isOpenPreview);
+  const canAccessRampLab = canAccessRampLabRoute(session, import.meta.env.DEV, isOpenPreview);
 
   // Keep document title synchronized on SPA route changes (WCAG 2.4.2)
   useEffect(() => {
@@ -124,10 +130,13 @@ const AppContent = ({ session }) => {
           : 'relative min-h-screen bg-[#050505] text-[#F5F5F5] selection:bg-[#00D4AA]/25 selection:text-[#F5F5F5]'
       }
     >
-      {!hideGlobalNavAndFooter && <Navbar session={session} />}
+      {!hideGlobalNavAndFooter && <Navbar session={session} isOpenPreview={isOpenPreview} />}
       <Suspense fallback={<RouteFallback />}>
         <Routes>
-          <Route path="/" element={session ? <Navigate to="/dashboard" replace /> : <Home />} />
+          <Route
+            path="/"
+            element={session ? <Navigate to="/dashboard" replace /> : <Home isOpenPreview={isOpenPreview} />}
+          />
           <Route
             path="/auth"
             element={
@@ -143,8 +152,8 @@ const AppContent = ({ session }) => {
           <Route
             path="/dashboard"
             element={
-              session ? (
-                <VLEDashboard session={session} />
+              canOpenStudio ? (
+                <VLEDashboard session={session} isOpenPreview={isOpenPreview} />
               ) : (
                 <Navigate to="/auth" state={{ from: location.pathname }} replace />
               )
@@ -157,7 +166,7 @@ const AppContent = ({ session }) => {
             path="/dev/ramp-lab"
             element={
               canAccessRampLab ? (
-                <RampLabPrototype session={session} />
+                <RampLabPrototype session={session} isOpenPreview={isOpenPreview} />
               ) : session ? (
                 <Navigate to="/dashboard" replace />
               ) : (

@@ -6,6 +6,7 @@ import {
   formatApiError,
   parseApiErrorResponse,
 } from '../lib/apiClient';
+import PreviewAuthNotice from './studio/PreviewAuthNotice';
 
 /**
  * SearchPanel — Exposes hybrid retrieval to the learner.
@@ -23,7 +24,7 @@ import {
  *  - resourceId: scope the search to the current worksheet resource
  *  - onNavigate(result): callback when the student clicks a result
  */
-const SearchPanel = ({ resourceId, onNavigate }) => {
+const SearchPanel = ({ resourceId, isPreviewGuest = false, onNavigate }) => {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -52,7 +53,7 @@ const SearchPanel = ({ resourceId, onNavigate }) => {
 
   const handleSearch = useCallback(async (e) => {
     e?.preventDefault();
-    if (!query.trim()) return;
+    if (!query.trim() || isPreviewGuest) return;
 
     if (searchAbortRef.current) {
       searchAbortRef.current.abort();
@@ -104,7 +105,18 @@ const SearchPanel = ({ resourceId, onNavigate }) => {
         setLoadingPhase(null);
       }
     }
-  }, [query, resourceId, filterChunkType]);
+  }, [query, resourceId, filterChunkType, isPreviewGuest]);
+
+  if (isPreviewGuest) {
+    return (
+      <div className="flex flex-col h-full bg-[#0A0A0A]/40 border-l border-white/5">
+        <PreviewAuthNotice
+          title="Sign in for AI Worksheet Search"
+          description="Hybrid semantic search uses the authenticated tutor index. Sign in to search concepts, formulae, and past-paper questions."
+        />
+      </div>
+    );
+  }
 
   const handleSubmit = (e) => {
     e.preventDefault();

@@ -44,6 +44,79 @@ export function resolveTeacherDevMode(user, isDev = false, requested = false) {
 }
 
 /**
+ * Parse `VITE_OPEN_PREVIEW_MODE` fail-closed.
+ * Returns `true` ONLY when `env?.VITE_OPEN_PREVIEW_MODE === 'true'`.
+ * Unset, empty, `'false'`, `'0'`, or non-string values evaluate to `false`.
+ */
+export function isOpenPreviewMode(env = import.meta?.env) {
+  return env?.VITE_OPEN_PREVIEW_MODE === 'true';
+}
+
+const PREVIEW_PROGRESS_PREFIX = 'eduvle.preview.blockProgress.';
+
+/**
+ * Read temporary guest Learning Block completion & Calm XP from localStorage
+ * during Open Preview Mode (never touches Supabase `student_block_progress`).
+ */
+export function readPreviewBlockProgress(chapterId) {
+  if (!chapterId || typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(`${PREVIEW_PROGRESS_PREFIX}${chapterId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Persist temporary guest Learning Block completion & Calm XP in localStorage
+ * during Open Preview Mode (zero network or DB writes).
+ */
+export function writePreviewBlockProgress(chapterId, progressMap) {
+  if (!chapterId || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      `${PREVIEW_PROGRESS_PREFIX}${chapterId}`,
+      JSON.stringify(progressMap || {})
+    );
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
+
+/**
+ * Determine whether the current visitor is browsing as an unauthenticated
+ * Open Preview guest (never grants Teacher/Dev Mode or backend API tokens).
+ */
+export function isPreviewGuestSession(session, openPreview = false) {
+  return !session && openPreview === true;
+}
+
+/**
+ * Authorize access to the `/dashboard` Studio workspace.
+ * Authenticated users always have access; unauthenticated visitors are permitted
+ * ONLY when `openPreview === true`.
+ */
+export function canAccessStudio(session, openPreview = false) {
+  return Boolean(session) || openPreview === true;
+}
+
+/**
+ * Authorize access to the standalone `/dev/ramp-lab` route.
+ * Requires server-managed `app_metadata.role === 'admin'`, local `DEV`, or
+ * explicit `openPreview === true` (strict boolean).
+ */
+export function canAccessRampLabRoute(session, isDev = false, openPreview = false) {
+  return (
+    session?.user?.app_metadata?.role === 'admin' ||
+    isDev === true ||
+    openPreview === true
+  );
+}
+
+/**
  * Normalize an email identifier without mutating user intent beyond trim/lowercase.
  */
 export function normalizeEmail(value) {

@@ -9,6 +9,7 @@ import {
 } from '../lib/chapter1QuizLogic';
 import QuizFeedbackCard from './QuizFeedbackCard';
 import QuizHeaderNav from './QuizHeaderNav';
+import PreviewAuthNotice from './studio/PreviewAuthNotice';
 import { Send, Lightbulb, Bot, Loader2, Sparkles, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
@@ -19,6 +20,7 @@ const CHAPTER_1_ID = 'b95f8fac-355e-4037-bc1f-2d3b2bf77140';
 const QuizEngine = ({
   chapterId = CHAPTER_1_ID,
   resourceId = null,
+  isPreviewGuest = false,
   isTeacherMode = false,
   onSyncTutor,
   onOpenTutor,
@@ -52,6 +54,10 @@ const QuizEngine = ({
   }, []);
 
   useEffect(() => {
+    if (isPreviewGuest) {
+      setIsLoadingBank(false);
+      return undefined;
+    }
     const controller = new AbortController();
     const loadQuizBankAndAttempts = async () => {
       setIsLoadingBank(true);
@@ -118,7 +124,7 @@ const QuizEngine = ({
     };
     loadQuizBankAndAttempts();
     return () => controller.abort();
-  }, [effectiveChapterId, resourceId]);
+  }, [effectiveChapterId, resourceId, isPreviewGuest]);
 
   const filteredQuestions = useMemo(
     () => filterQuizQuestions(questions, { blockIndex: blockFilter, typeGroup: typeFilter }),
@@ -269,6 +275,10 @@ const QuizEngine = ({
         <div className="h-64 rounded-2xl bg-[#111] border border-white/10 animate-pulse" />
       </div>
     );
+  }
+
+  if (isPreviewGuest) {
+    return <PreviewAuthNotice title="Sign in to take the Chapter Quiz" description="Graded exam-style quizzes and saved attempts require a student account. Sign in to submit answers and receive AI examiner feedback." />;
   }
 
   if (bankError) {

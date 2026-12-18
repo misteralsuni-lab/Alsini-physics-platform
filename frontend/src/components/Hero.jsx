@@ -25,7 +25,7 @@ const PAD = { left: 46, right: 20, top: 18, bottom: 32 };
 const PLOT_W = SVG_W - PAD.left - PAD.right;
 const PLOT_H = SVG_H - PAD.top - PAD.bottom;
 
-function HeroKinematicsScope() {
+function HeroKinematicsScope({ isOpenPreview = false }) {
   const preset = CHAPTER1_GRAPH_PRESETS[3];
   const [traceMode, setTraceMode] = useState('vt');
   const [currentTime, setCurrentTime] = useState(6.0);
@@ -437,7 +437,7 @@ function HeroKinematicsScope() {
             <span>Inside the studio, this graph connects directly to your AI Physics Tutor.</span>
           </span>
           <Link
-            to="/auth"
+            to={isOpenPreview ? '/dashboard' : '/auth'}
             className="font-mono text-[#00D4AA] hover:underline inline-flex items-center gap-1"
           >
             <span>Launch Studio</span>
@@ -449,7 +449,7 @@ function HeroKinematicsScope() {
   );
 }
 
-export default function Hero() {
+export default function Hero({ isOpenPreview = false }) {
   return (
     <section className="relative w-full bg-[#050505] border-b border-[#1F1F1F] overflow-hidden">
       {/* Subtle 2px top scan-line accent per DESIGN.md Title Card */}
@@ -494,7 +494,7 @@ export default function Hero() {
 
             {/* Primary & Secondary Actions */}
             <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Button to="/auth" variant="primary">
+              <Button to={isOpenPreview ? '/dashboard' : '/auth'} variant="primary">
                 <span>Open Chapter 1 Studio</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Button>
@@ -534,7 +534,7 @@ export default function Hero() {
 
           {/* Right Column: Live Interactive Chapter 1 Kinematics Scope */}
           <div className="lg:col-span-6">
-            <HeroKinematicsScope />
+            <HeroKinematicsScope isOpenPreview={isOpenPreview} />
           </div>
         </div>
       </div>

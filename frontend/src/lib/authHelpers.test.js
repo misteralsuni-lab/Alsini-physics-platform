@@ -13,6 +13,10 @@ import {
   mapSupabaseAuthError,
   canUseTeacherDevMode,
   resolveTeacherDevMode,
+  isOpenPreviewMode,
+  isPreviewGuestSession,
+  canAccessStudio,
+  canAccessRampLabRoute,
 } from './authHelpers.js';
 
 describe('authHelpers', () => {
@@ -174,5 +178,47 @@ describe('authHelpers', () => {
       false
     );
     assert.equal(resolveTeacherDevMode(standardStudent, true, true), true);
+  });
+
+  it('parses VITE_OPEN_PREVIEW_MODE fail-closed via isOpenPreviewMode(env) and enforces preview route boundaries', () => {
+    // Fail-closed parsing: ONLY exact env.VITE_OPEN_PREVIEW_MODE === 'true' enables preview
+    assert.equal(isOpenPreviewMode(undefined), false);
+    assert.equal(isOpenPreviewMode(null), false);
+    assert.equal(isOpenPreviewMode({}), false);
+    assert.equal(isOpenPreviewMode({ VITE_OPEN_PREVIEW_MODE: '' }), false);
+    assert.equal(isOpenPreviewMode({ VITE_OPEN_PREVIEW_MODE: 'false' }), false);
+    assert.equal(isOpenPreviewMode({ VITE_OPEN_PREVIEW_MODE: '0' }), false);
+    assert.equal(isOpenPreviewMode({ VITE_OPEN_PREVIEW_MODE: '1' }), false);
+    assert.equal(isOpenPreviewMode({ VITE_OPEN_PREVIEW_MODE: 'TRUE' }), false);
+    assert.equal(isOpenPreviewMode({ VITE_OPEN_PREVIEW_MODE: ' true ' }), false);
+    assert.equal(isOpenPreviewMode({ VITE_OPEN_PREVIEW_MODE: true }), false);
+    assert.equal(isOpenPreviewMode({ VITE_OPEN_PREVIEW_MODE: 'true' }), true);
+
+    const studentSession = { user: { id: 'stu-1', app_metadata: { role: 'student' } } };
+    const adminSession = { user: { id: 'adm-1', app_metadata: { role: 'admin' } } };
+
+    // Preview guest detection
+    assert.equal(isPreviewGuestSession(null, false), false);
+    assert.equal(isPreviewGuestSession(null, true), true);
+    assert.equal(isPreviewGuestSession(studentSession, true), false);
+    assert.equal(isPreviewGuestSession(null, 'true'), false);
+
+    // Studio access
+    assert.equal(canAccessStudio(null, false), false);
+    assert.equal(canAccessStudio(null, 'true'), false);
+    assert.equal(canAccessStudio(null, true), true);
+    assert.equal(canAccessStudio(studentSession, false), true);
+
+    // Ramp Lab route access
+    assert.equal(canAccessRampLabRoute(null, false, false), false);
+    assert.equal(canAccessRampLabRoute(studentSession, false, false), false);
+    assert.equal(canAccessRampLabRoute(adminSession, false, false), true);
+    assert.equal(canAccessRampLabRoute(null, true, false), true);
+    assert.equal(canAccessRampLabRoute(null, false, true), true);
+    assert.equal(canAccessRampLabRoute(null, false, 'true'), false);
+
+    // Security invariant: Open Preview NEVER escalates into Teacher / Dev Mode
+    assert.equal(canUseTeacherDevMode(null, false), false);
+    assert.equal(resolveTeacherDevMode(null, false, true), false);
   });
 });

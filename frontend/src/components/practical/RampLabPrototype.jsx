@@ -38,6 +38,7 @@ import StudioTopBar from '../studio/StudioTopBar';
 import IconRail from '../studio/IconRail';
 import ScannableMarkdown from '../lesson/ScannableMarkdown';
 import InteractiveTutor from '../InteractiveTutor';
+import { isPreviewGuestSession } from '../../lib/authHelpers';
 import {
   RAMP_LENGTH_M,
   RAMP_HEIGHT_PRESETS_M,
@@ -113,6 +114,8 @@ function ThreeFallback() {
  */
 export default function RampLabPrototype({
   session = null,
+  isOpenPreview = false,
+  isPreviewGuest = false,
   embeddedInStudio = false,
   practicalResource = null,
   chapterTitle = 'Movement and Position',
@@ -125,6 +128,8 @@ export default function RampLabPrototype({
   onToggleTutor = null,
 }) {
   const navigate = useNavigate();
+  const effectivePreviewGuest =
+    isPreviewGuest || isPreviewGuestSession(session, isOpenPreview);
   const [searchParams, setSearchParams] = useSearchParams();
   const rawVariantParam = (searchParams.get('variant') || 'b').toLowerCase();
   const initialVariant = rawVariantParam === 'c' ? 'c' : rawVariantParam === 'a' ? 'a' : 'b';
@@ -1540,6 +1545,7 @@ export default function RampLabPrototype({
             <InteractiveTutor
               chapterId={CHAPTER_1_ID}
               user={session?.user || null}
+              isPreviewGuest={effectivePreviewGuest}
               isTeacherMode={false}
               focus={{
                 focused_chunk:
@@ -1780,6 +1786,7 @@ export default function RampLabPrototype({
           }
           progressSummary={{ completedBlocks: 4, totalBlocks: 5, specRange: '1.3-1.10', totalXp: 120 }}
           user={session?.user ?? null}
+          isPreviewGuest={effectivePreviewGuest}
           isTeacherMode={localTeacherMode}
           onToggleTeacherMode={() => setLocalTeacherMode((prev) => !prev)}
           isTutorOpen={isDockOpen}

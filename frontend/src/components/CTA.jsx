@@ -15,7 +15,7 @@ const UPCOMING_FEATURES = [
   'Core Practical Uncertainty Analysis & Synoptic Exam Practice (Planned)',
 ];
 
-export default function CTA() {
+export default function CTA({ isOpenPreview = false }) {
   return (
     <section
       id="start"
@@ -77,7 +77,7 @@ export default function CTA() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-[#1F1F1F]">
-              <Button to="/auth" variant="primary" className="w-full sm:w-auto">
+              <Button to={isOpenPreview ? '/dashboard' : '/auth'} variant="primary" className="w-full sm:w-auto">
                 <span>Enter IGCSE Studio</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Button>

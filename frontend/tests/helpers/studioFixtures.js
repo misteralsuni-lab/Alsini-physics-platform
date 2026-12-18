@@ -412,3 +412,43 @@ export async function installMockStudioSession(page) {
 
   return { sessionPayload, progressRows };
 }
+
+/**
+ * Install unauthenticated Open Preview Mode mocks: serves ONLY public
+ * curriculum catalog tables and returns 401/403 on private student tables
+ * or authenticated FastAPI endpoints so any accidental guest call fails QA.
+ */
+export async function installOpenPreviewCurriculumMocks(page) {
+  const forbiddenRequests = [];
+
+  await page.route('**/rest/v1/**', async (route) => {
+    const url = route.request().url();
+    const fulfillJson = (data, status = 200) =>
+      route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
+
+    if (url.includes('/rest/v1/student_block_progress') || url.includes('/rest/v1/quiz_attempts')) {
+      forbiddenRequests.push(url);
+      await fulfillJson({ message: 'RLS denied for anon' }, 403);
+      return;
+    }
+    if (url.includes('/rest/v1/units')) return fulfillJson(FIXTURE_UNITS);
+    if (url.includes('/rest/v1/chapters')) return fulfillJson(FIXTURE_CHAPTERS);
+    if (url.includes('/rest/v1/lessons')) return fulfillJson([FIXTURE_LESSON]);
+    if (url.includes('/rest/v1/learning_blocks')) return fulfillJson(FIXTURE_BLOCKS);
+    if (url.includes('/rest/v1/resources')) return fulfillJson(FIXTURE_RESOURCES);
+    if (url.includes('/rest/v1/specification_points')) return fulfillJson([{ id: 'sp-1-3' }]);
+    if (url.includes('/rest/v1/resource_assets')) return fulfillJson([]);
+    return fulfillJson([]);
+  });
+
+  await page.route('**/api/**', async (route) => {
+    forbiddenRequests.push(route.request().url());
+    await route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ detail: 'Authentication required' }),
+    });
+  });
+
+  return { forbiddenRequests };
+}

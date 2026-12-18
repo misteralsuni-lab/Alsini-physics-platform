@@ -1,9 +1,10 @@
 import React from 'react';
-import { GraduationCap, Code2, Keyboard, LogOut, Sliders } from 'lucide-react';
+import { GraduationCap, Code2, Keyboard, LogOut, LogIn, Sliders } from 'lucide-react';
 import { canUseTeacherDevMode, resolveTeacherDevMode } from '../../lib/authHelpers';
 
 export default function StudioSettingsPanel({
   user = null,
+  isPreviewGuest = false,
   isTeacherMode = false,
   onToggleTeacherMode,
   isTripleScience,
@@ -143,24 +144,39 @@ export default function StudioSettingsPanel({
         </div>
       </section>
 
-      {/* Account Sign Out */}
+      {/* Account Sign Out / Preview Sign In */}
       {onSignOut && (
         <section className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg p-5 flex items-center justify-between gap-4">
           <div className="space-y-0.5">
             <h3 className="font-studio-display text-[14px] font-medium text-[#F5F5F5]">
-              Session
+              {isPreviewGuest ? 'Open Preview Session' : 'Session'}
             </h3>
             <p className="text-[13px] text-[#9CA3AF]">
-              Sign out cleanly and clear local session state.
+              {isPreviewGuest
+                ? 'Sign in to unlock the live AI Physics Tutor, graded quizzes, and saved XP progress.'
+                : 'Sign out cleanly and clear local session state.'}
             </p>
           </div>
           <button
             type="button"
             onClick={onSignOut}
-            className="px-3.5 py-2 rounded-md border border-[#EF4444]/30 bg-[#EF4444]/10 text-[#EF4444] hover:bg-[#EF4444]/20 text-xs font-medium flex items-center gap-1.5 transition-colors duration-150"
+            className={
+              isPreviewGuest
+                ? 'px-3.5 py-2 rounded-md border border-[#00D4AA]/35 bg-[#00D4AA]/12 text-[#00D4AA] hover:bg-[#00D4AA]/20 text-xs font-medium flex items-center gap-1.5 transition-colors duration-150 shrink-0'
+                : 'px-3.5 py-2 rounded-md border border-[#EF4444]/30 bg-[#EF4444]/10 text-[#EF4444] hover:bg-[#EF4444]/20 text-xs font-medium flex items-center gap-1.5 transition-colors duration-150 shrink-0'
+            }
           >
-            <LogOut className="w-3.5 h-3.5" strokeWidth={1.5} />
-            <span>Sign Out</span>
+            {isPreviewGuest ? (
+              <>
+                <LogIn className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <span>Sign In</span>
+              </>
+            ) : (
+              <>
+                <LogOut className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <span>Sign Out</span>
+              </>
+            )}
           </button>
         </section>
       )}

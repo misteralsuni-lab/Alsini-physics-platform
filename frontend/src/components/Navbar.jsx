@@ -44,7 +44,7 @@ export function EduvleBrandMark({ className = 'w-6 h-6' }) {
   );
 }
 
-export default function Navbar({ session }) {
+export default function Navbar({ session, isOpenPreview = false }) {
   const headerRef = useRef(null);
   const innerRef = useRef(null);
   const menuRef = useRef(null);
@@ -236,6 +236,25 @@ export default function Navbar({ session }) {
                     >
                       <LogOut className="w-4 h-4" aria-hidden="true" />
                     </button>
+                  </div>
+                ) : isOpenPreview ? (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      to="/dashboard"
+                      variant="primary"
+                      onClick={handleCloseMenu}
+                      className={isWide ? 'text-xs px-3.5 py-2' : 'w-full text-sm'}
+                    >
+                      <span>Open Studio</span>
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </Button>
+                    <Link
+                      to="/auth"
+                      onClick={handleCloseMenu}
+                      className="inline-flex items-center justify-center min-h-[40px] px-3 rounded-md bg-[#0D0D0D] border border-[#1F1F1F] text-[#9CA3AF] hover:text-[#F5F5F5] hover:border-[#00D4AA]/40 text-xs font-medium transition-colors"
+                    >
+                      Sign In
+                    </Link>
                   </div>
                 ) : (
                   <Button

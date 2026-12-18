@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import {
   PanelLeftOpen,
   PanelLeftClose,
@@ -6,6 +7,7 @@ import {
   Sparkles,
   GraduationCap,
   Code2,
+  Eye,
 } from 'lucide-react';
 import { canUseTeacherDevMode, resolveTeacherDevMode } from '../../lib/authHelpers';
 
@@ -22,6 +24,7 @@ export default function StudioTopBar({
   isTutorOpen = true,
   onToggleTutor,
   user = null,
+  isPreviewGuest = false,
   isTeacherMode = false,
   onToggleTeacherMode,
 }) {
@@ -108,8 +111,21 @@ export default function StudioTopBar({
         )}
       </div>
 
-      {/* Right: Quiet ADR-0003 progress + Mode toggle + Tutor Dock toggle */}
+      {/* Right: Quiet ADR-0003 progress + Preview pill + Mode toggle + Tutor Dock toggle */}
       <div className="flex items-center gap-2 shrink-0 justify-self-end">
+        {isPreviewGuest && (
+          <Link
+            to="/auth"
+            title="Open Preview Mode: sign in to unlock AI Tutor, graded quizzes, and saved progress"
+            aria-label="Open Preview Mode. Sign in to EDUVLE"
+            className="h-7 px-2 rounded-md border border-[#00D4AA]/30 bg-[#00D4AA]/[0.08] hover:bg-[#00D4AA]/15 text-[#00D4AA] text-[11px] font-studio-mono inline-flex items-center gap-1.5 shrink-0 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60"
+          >
+            <Eye className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span className="hidden sm:inline">Preview</span>
+            <span className="text-white/25 hidden sm:inline" aria-hidden="true">|</span>
+            <span className="text-[#F5F5F5] font-sans font-medium">Sign in</span>
+          </Link>
+        )}
         {progressSummary && (
           <div
             className="hidden xl:flex items-center gap-2 text-[11.5px] font-studio-mono tabular-nums text-[#8A8F98] px-2 py-1 rounded-md bg-[#0A0A0A] border border-white/[0.06]"

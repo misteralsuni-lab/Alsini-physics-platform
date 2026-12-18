@@ -71,7 +71,7 @@ const chromiumOptions = resolveChromiumOptions();
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: /regression\.spec\.js/,
+  testMatch: /(regression|openPreview)\.spec\.js/,
   timeout: 60_000,
   expect: { timeout: 15_000 },
   fullyParallel: true,
