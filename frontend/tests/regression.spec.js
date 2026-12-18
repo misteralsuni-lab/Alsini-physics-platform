@@ -298,7 +298,7 @@ test.describe('Studio Shell, Chapter 1 Learning Blocks & Spec 1.5 Ramp Lab', () 
     assertZeroRuntimeErrors(page);
   });
 
-  test('Practical tab loads embedded Spec 1.5 Ramp Lab (Vary Distance s default, 16:9 + Full Screen, honest My Lab Runs, Method Sheet)', async ({
+  test('Practical tab loads embedded Spec 1.5 Ramp Lab (3-step sticky bar, Vary Distance s default, 16:9 + Full Screen, centered Method Sheet)', async ({
     page,
   }) => {
     await page.goto(CHAPTER_1_ROUTE);
@@ -307,8 +307,9 @@ test.describe('Studio Shell, Chapter 1 Learning Blocks & Spec 1.5 Ramp Lab', () 
     const stepper = page.getByRole('tablist', { name: 'Chapter learning sequence' });
     await stepper.getByRole('tab', { name: /Practical/i }).click();
 
-    await expect(page.getByRole('navigation', { name: 'Practical 4-step workflow' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Practical 3-step workflow' })).toBeVisible();
     await expect(page.locator('#practical-step-2')).toHaveAttribute('aria-current', 'step');
+    await expect(page.locator('#practical-step-4')).toHaveCount(0);
 
     // Defaults to Vary Distance s (Distance vs. Time) with compact s|h swap + stepper
     await expect(page.locator('#iv-mode-distance')).toHaveAttribute('aria-pressed', 'true');
@@ -342,30 +343,17 @@ test.describe('Studio Shell, Chapter 1 Learning Blocks & Spec 1.5 Ramp Lab', () 
     const row100 = resultsRegion.locator('tbody tr', { hasText: '1.00' });
     await expect(row100.locator('td button').first()).toContainText(/\d+\.\d+/);
 
-    // Step 3 Exam Grid defaults honestly to My Lab Runs (1), supports opt-in Sample Exam Data, and opens Full Screen
+    // Step 3 AO3 Spot the Error Audit unlocks Release Car once both flaws are fixed
     await page.locator('#practical-step-3').click();
-    await expect(page.locator('#step3-exam-grid-host')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Master Plotting Equation' })).toBeVisible();
-    await expect(page.locator('#step3-source-mine')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('#step3-source-mine')).toContainText('My Lab Runs (1)');
-    await page.locator('#step3-source-sample').click();
-    await expect(page.locator('#step3-source-sample')).toHaveAttribute('aria-pressed', 'true');
-    await page.locator('#examgrid-fullscreen-btn').click();
-    await expect(page.locator('#examgrid-fullscreen-dialog')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#examgrid-fullscreen-dialog')).toBeHidden();
-    await page.locator('#step3-source-mine').click();
-
-    // Step 4 AO3 Spot the Error Audit unlocks Release Car once both flaws are fixed
-    await page.locator('#practical-step-4').click();
     const auditRelease = page.getByRole('button', { name: /Fix 2 Flaws First|Release Car/i });
     await expect(auditRelease).toBeDisabled();
-    await page.getByRole('button', { name: /Fix 1: Tilted Vertical Ruler/i }).click();
-    await page.getByRole('button', { name: /Fix 2: Eye-Level Ruler Reading/i }).click();
+    await page.getByRole('button', { name: /Fix 1: Tilted/i }).click();
+    await page.getByRole('button', { name: /Fix 2: Parallax/i }).click();
     await expect(page.getByRole('button', { name: 'Release Car' })).toBeEnabled();
 
-    // Method Sheet modal opens & closes with Escape
-    await page.locator('#open-method-sheet-btn').click();
+    // Method Sheet modal opens from centered StudioTopBar trigger & closes with Escape
+    await expect(page.locator('header #open-method-sheet-btn')).toBeVisible();
+    await page.locator('header #open-method-sheet-btn').click();
     await expect(page.locator('#practical-method-sheet-dialog')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#practical-method-sheet-dialog')).toBeHidden();
@@ -411,7 +399,7 @@ test.describe('Live Authenticated Smoke Suite (Supabase)', () => {
     // Practical tab loads Spec 1.5 Ramp Lab
     const stepper = page.getByRole('tablist', { name: 'Chapter learning sequence' });
     await stepper.getByRole('tab', { name: /Practical/i }).click();
-    await expect(page.getByRole('navigation', { name: 'Practical 4-step workflow' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Practical 3-step workflow' })).toBeVisible();
 
     await assertNoHorizontalOverflow(page);
     assertZeroRuntimeErrors(page);

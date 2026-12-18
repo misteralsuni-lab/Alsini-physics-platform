@@ -16,6 +16,7 @@ export default function StudioTopBar({
   isSideMenuOpen = true,
   onToggleSideMenu,
   autoTuckedNotice = false,
+  centerSlot = null,
   onOpenCommandPalette,
   progressSummary = null,
   isTutorOpen = true,
@@ -31,9 +32,9 @@ export default function StudioTopBar({
     isTeacherMode
   );
   return (
-    <header className="h-11 shrink-0 bg-[#050505] border-b border-white/[0.08] px-3 flex items-center justify-between gap-2.5 select-none z-20">
+    <header className="h-11 shrink-0 bg-[#050505] border-b border-white/[0.08] px-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 select-none z-20">
       {/* Left: Retractable Sidebar Toggle + Clean Breadcrumbs */}
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-2 min-w-0 justify-self-start">
         {showSidebarToggle && (
           <button
             type="button"
@@ -85,27 +86,30 @@ export default function StudioTopBar({
         )}
       </div>
 
-      {/* Center: Command Palette trigger pill */}
-      {onOpenCommandPalette && (
-        <button
-          type="button"
-          onClick={onOpenCommandPalette}
-          aria-label="Open quick jump command palette"
-          className="h-7 px-2.5 rounded-md bg-[#0D0D0D] border border-white/[0.08] hover:border-white/[0.16] hover:bg-[#151515] text-[#8A8F98] hover:text-[#F5F5F5] transition-all duration-150 ease-out flex items-center gap-3 text-xs shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60"
-        >
-          <span className="flex items-center gap-1.5">
-            <Search className="w-3.5 h-3.5 text-[#6B7280]" strokeWidth={1.5} />
-            <span className="hidden sm:inline">Jump to topic…</span>
-            <span className="sm:hidden">Jump…</span>
-          </span>
-          <kbd className="hidden sm:inline-flex items-center gap-0.5 font-studio-mono text-[10.5px] text-[#6B7280] bg-[#050505] border border-white/[0.08] px-1.5 py-0.5 rounded leading-none">
-            Ctrl K
-          </kbd>
-        </button>
-      )}
+      {/* Center: Optional centerSlot (e.g. Method Sheet) + Command Palette trigger pill */}
+      <div className="flex items-center justify-center gap-2 justify-self-center">
+        {centerSlot}
+        {onOpenCommandPalette && (
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            aria-label="Open quick jump command palette"
+            className="h-7 px-2.5 rounded-md bg-[#0D0D0D] border border-white/[0.08] hover:border-white/[0.16] hover:bg-[#151515] text-[#8A8F98] hover:text-[#F5F5F5] transition-all duration-150 ease-out flex items-center gap-3 text-xs shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60"
+          >
+            <span className="flex items-center gap-1.5">
+              <Search className="w-3.5 h-3.5 text-[#6B7280]" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Jump to topic…</span>
+              <span className="sm:hidden">Jump…</span>
+            </span>
+            <kbd className="hidden sm:inline-flex items-center gap-0.5 font-studio-mono text-[10.5px] text-[#6B7280] bg-[#050505] border border-white/[0.08] px-1.5 py-0.5 rounded leading-none">
+              Ctrl K
+            </kbd>
+          </button>
+        )}
+      </div>
 
       {/* Right: Quiet ADR-0003 progress + Mode toggle + Tutor Dock toggle */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-2 shrink-0 justify-self-end">
         {progressSummary && (
           <div
             className="hidden xl:flex items-center gap-2 text-[11.5px] font-studio-mono tabular-nums text-[#8A8F98] px-2 py-1 rounded-md bg-[#0A0A0A] border border-white/[0.06]"

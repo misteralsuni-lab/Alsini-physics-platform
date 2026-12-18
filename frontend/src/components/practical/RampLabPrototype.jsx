@@ -33,7 +33,6 @@ import InteractiveBriefingVideo from './InteractiveBriefingVideo';
 import PracticalMethodSheet from './PracticalMethodSheet';
 import RampAskAboutMenu from './RampAskAboutMenu';
 import RampFullscreenOverlay from './RampFullscreenOverlay';
-import RampLabStep3ExamGrid from './RampLabStep3ExamGrid';
 import StudioShell from '../studio/StudioShell';
 import StudioTopBar from '../studio/StudioTopBar';
 import IconRail from '../studio/IconRail';
@@ -118,6 +117,8 @@ export default function RampLabPrototype({
   practicalResource = null,
   chapterTitle = 'Movement and Position',
   isTeacherMode: propTeacherMode = false,
+  methodSheetOpen: controlledMethodSheetOpen,
+  onCloseMethodSheet = null,
   onSyncTutor = null,
   onReturnToChapter = null,
   onOpenTutor = null,
@@ -131,12 +132,19 @@ export default function RampLabPrototype({
   const initialLabMode = rawModeParam === 'audit' ? 'audit' : 'guided';
 
   const [variant, setVariant] = useState(initialVariant);
-  const rawStepParam = Number(searchParams.get('step') || (initialLabMode === 'audit' ? 4 : 2));
-  const [activeStep, setActiveStep] = useState(
-    [1, 2, 3, 4].includes(rawStepParam) ? rawStepParam : 2
-  );
+  const rawStepParam = Number(searchParams.get('step') || (initialLabMode === 'audit' ? 3 : 2));
+  const initialStep = rawStepParam === 4 ? 3 : [1, 2, 3].includes(rawStepParam) ? rawStepParam : 2;
+  const [activeStep, setActiveStep] = useState(initialStep);
   const [completedSteps, setCompletedSteps] = useState(() => new Set());
-  const [methodSheetOpen, setMethodSheetOpen] = useState(false);
+  const [localMethodSheetOpen, setLocalMethodSheetOpen] = useState(false);
+  const methodSheetOpen =
+    typeof controlledMethodSheetOpen === 'boolean'
+      ? controlledMethodSheetOpen
+      : localMethodSheetOpen;
+  const handleCloseMethodSheet = useCallback(() => {
+    setLocalMethodSheetOpen(false);
+    onCloseMethodSheet?.();
+  }, [onCloseMethodSheet]);
   const [localTeacherMode, setLocalTeacherMode] = useState(propTeacherMode);
   const [exp01Votes, setExp01Votes] = useState(() => {
     try {
@@ -434,13 +442,14 @@ export default function RampLabPrototype({
   );
 
   // Two-Stage "Spot the Error" Audit helpers (Part C)
-  const isAuditMode = activeStep === 4;
+  const isAuditMode = activeStep === 3;
 
   const handleSelectStep = useCallback(
     (stepNum) => {
       stopAnimation();
-      setActiveStep(stepNum);
-      if (stepNum === 4) {
+      const safeStep = stepNum === 4 ? 3 : [1, 2, 3].includes(stepNum) ? stepNum : 2;
+      setActiveStep(safeStep);
+      if (safeStep === 3) {
         setLabMode('audit');
         setIvMode('distance');
         setRampHeightM(0.2);
@@ -483,7 +492,7 @@ export default function RampLabPrototype({
         setStatusNote(
           'Stage 1: Fix the tilted vertical ruler (+ 90 deg set square) and ruler parallax to unlock Release Car.'
         );
-      } else if (stepNum === 2) {
+      } else if (safeStep === 2) {
         setLabMode('guided');
         setStatusNote(
           ivMode === 'distance'
@@ -495,8 +504,8 @@ export default function RampLabPrototype({
         setSearchParams(
           (prev) => {
             const next = new URLSearchParams(prev);
-            next.set('step', String(stepNum));
-            if (stepNum === 4) next.set('mode', 'audit');
+            next.set('step', String(safeStep));
+            if (safeStep === 3) next.set('mode', 'audit');
             else next.delete('mode');
             return next;
           },
@@ -849,8 +858,7 @@ export default function RampLabPrototype({
   const stepItems = [
     { id: 1, label: 'Watch & Predict' },
     { id: 2, label: 'Guided Lab' },
-    { id: 3, label: 'Exam Grid' },
-    { id: 4, label: 'Spot the Error' },
+    { id: 3, label: 'Spot the Error' },
   ];
 
   const recordedRowCount = rowStatsList.filter((item) => item.stats.meanTimeS !== null).length;
@@ -887,376 +895,215 @@ export default function RampLabPrototype({
       </Suspense>
     );
 
-  // Row 1 of the lab chrome (single unwrapped line: back link, 4 workflow steps, quiet ?, Method Sheet; zero duplicate AI Tutor button)
-  const practicalStepperBar = (
-    <nav
-      aria-label="Practical 4-step workflow"
-      className="shrink-0 bg-[#080808]/95 backdrop-blur-md border-b border-[#1F1F1F] px-3 py-1 flex items-center justify-between gap-2 flex-nowrap"
-    >
-      <div className="flex items-center gap-1 overflow-x-auto min-w-0 flex-nowrap">
-        {embeddedInStudio && onReturnToChapter ? (
-          <button
-            type="button"
-            onClick={onReturnToChapter}
-            className="min-h-[34px] px-2 mr-1 rounded-md border border-[#1F1F1F] bg-[#0D0D0D] hover:border-[#00D4AA]/45 text-[11.5px] font-medium text-[#9CA3AF] hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
-            title="Return to Chapter 1 lessons"
+  // Merged Sticky 3-Step Workflow & Experiment Action Bar (Modern Web Guidance: sticky scroll-state + toolbar)
+  const mergedStickyActionBar = (
+    <div className="ramp-sticky-bar-container">
+      <div className="ramp-sticky-bar-surface bg-[#080808]/95 backdrop-blur-md border-b border-[#1F1F1F]">
+        <div className="px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+          {/* Left: Back link + 3-Step Workflow Navigation */}
+          <nav
+            aria-label="Practical 3-step workflow"
+            className="flex items-center gap-1 overflow-x-auto min-w-0 flex-nowrap"
           >
-            <ArrowLeft className="w-3 h-3 text-[#00D4AA]" aria-hidden="true" />
-            <span className="hidden xl:inline">Ch. 1: {chapterTitle}</span>
-            <span className="xl:hidden">Ch. 1</span>
-          </button>
-        ) : !embeddedInStudio ? (
-          <button
-            type="button"
-            id="standalone-return-dashboard-btn"
-            onClick={() => navigate('/dashboard')}
-            className="min-h-[34px] px-2 mr-1 rounded-md border border-[#1F1F1F] bg-[#0D0D0D] hover:border-[#00D4AA]/45 text-[11.5px] font-medium text-[#9CA3AF] hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
-            title="Return to EDUVLE Studio Dashboard"
-          >
-            <ArrowLeft className="w-3 h-3 text-[#00D4AA]" aria-hidden="true" />
-            <span>Studio</span>
-          </button>
-        ) : null}
-        {stepItems.map((st, idx) => {
-          const isCurrent = activeStep === st.id;
-          const isDone =
-            !isCurrent &&
-            (completedSteps.has(st.id) ||
-              (st.id === 2 && hasAnyTrial) ||
-              (st.id === 4 && auditAnomalyCircled));
-          return (
-            <React.Fragment key={st.id}>
-              {idx > 0 && (
-                <span className="text-[#4B5563] font-studio-mono text-[10px] shrink-0" aria-hidden="true">
-                  -&gt;
-                </span>
-              )}
+            {embeddedInStudio && onReturnToChapter ? (
               <button
                 type="button"
-                id={`practical-step-${st.id}`}
-                onClick={() => handleSelectStep(st.id)}
-                aria-current={isCurrent ? 'step' : undefined}
-                className={[
-                  'ramp-step-tab min-h-[34px] px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors',
-                  isCurrent
-                    ? 'bg-[#141414] text-white border-[#00D4AA]/45'
-                    : 'bg-transparent text-[#9CA3AF] border-transparent hover:text-white hover:bg-[#111111]',
-                ].join(' ')}
+                onClick={onReturnToChapter}
+                className="min-h-[34px] px-2 mr-1 rounded-md border border-[#1F1F1F] bg-[#0D0D0D] hover:border-[#00D4AA]/45 text-[11.5px] font-medium text-[#9CA3AF] hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                title="Return to Chapter 1 lessons"
               >
-                <span
-                  className={[
-                    'w-4 h-4 rounded-full font-studio-mono text-[10.5px] font-semibold inline-flex items-center justify-center',
-                    isCurrent
-                      ? 'bg-[#00D4AA] text-[#050505]'
-                      : isDone
-                        ? 'bg-[#00D4AA]/20 text-[#00D4AA]'
-                        : 'bg-[#1C1C1C] text-[#8A8F98]',
-                  ].join(' ')}
-                >
-                  {isDone ? <Check className="w-2.5 h-2.5" aria-hidden="true" /> : st.id}
-                </span>
-                <span>{st.label}</span>
+                <ArrowLeft className="w-3 h-3 text-[#00D4AA]" aria-hidden="true" />
+                <span className="hidden xl:inline">Ch. 1: {chapterTitle}</span>
+                <span className="xl:hidden">Ch. 1</span>
               </button>
-            </React.Fragment>
-          );
-        })}
-      </div>
-
-      <div className="flex items-center gap-1.5 shrink-0">
-        {/* Quiet ? Ask About Popover Trigger */}
-        <RampAskAboutMenu
-          tutorTriggers={tutorTriggers}
-          onSelectTrigger={handleActivateTutorTrigger}
-        />
-
-        {/* VMR & Checks (Step 4 Spot the Error ONLY) */}
-        {isAuditMode && (
-          <button
-            type="button"
-            onClick={() => {
-              if (embeddedInStudio) {
-                handleOpenTutorDebrief();
-              } else {
-                handleOpenDock('vmr');
-              }
-            }}
-            aria-expanded={!embeddedInStudio ? isDockOpen && dockTab === 'vmr' : undefined}
-            aria-controls={!embeddedInStudio ? 'ramp-lab-side-dock' : undefined}
-            className={[
-              'min-h-[34px] px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors',
-              !embeddedInStudio && isDockOpen && dockTab === 'vmr'
-                ? 'bg-[#FF6B35]/15 border-[#FF6B35]/50 text-[#FF6B35]'
-                : 'bg-[#0D0D0D] border-[#1F1F1F] hover:border-[#00D4AA]/45 text-[#E5E7EB]',
-            ].join(' ')}
-          >
-            <ClipboardCheck className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
-            <span className="hidden md:inline">VMR &amp; Checks</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          id="open-method-sheet-btn"
-          onClick={() => setMethodSheetOpen(true)}
-          className="min-h-[34px] px-2.5 rounded-md bg-[#0D0D0D] border border-[#1F1F1F] hover:border-[#00D4AA]/50 text-xs font-medium text-[#E5E7EB] hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-        >
-          <FileText className="w-3.5 h-3.5 text-[#00D4AA]" aria-hidden="true" />
-          <span>Method Sheet</span>
-        </button>
-      </div>
-    </nav>
-  );
-
-  const labContent = (
-    <div className="h-full min-h-0 bg-[#050505] text-[#F5F5F5] flex flex-col font-studio-sans overflow-hidden">
-      {embeddedInStudio && practicalStepperBar}
-
-      {/* Unlocked Full Vertical Page Scroll Root across all 4 steps */}
-      <div
-        id="ramp-lab-scroll-root"
-        className="flex-1 min-h-0 overflow-y-auto scrollbar-thin"
-      >
-        {/* STEP 1: WATCH & PREDICT */}
-        {activeStep === 1 && (
-          <div className="w-full pb-12">
-            <InteractiveBriefingVideo
-              onCompleteStep={() => setCompletedSteps((prev) => new Set(prev).add(1))}
-              onContinueToLab={() => handleSelectStep(2)}
-            />
-          </div>
-        )}
-
-        {/* STEP 3: DEDICATED EXAM GRID (Honest "My Lab Runs (N)" default + opt-in Sample Exam Data) */}
-        {activeStep === 3 && (
-          <RampLabStep3ExamGrid
-            ivMode={ivMode}
-            rows={rows}
-            rowStatsList={rowStatsList}
-            rampHeightM={rampHeightM}
-            trackDistanceM={trackDistanceM}
-            decimals={decimals}
-            anomalyMarkers={plotModel.anomalyMarkers}
-            highlightedIvValue={highlightedIvValue}
-            onToggleAnomaly={handleToggleExcludeCell}
-            onGoToGuidedLab={() => handleSelectStep(2)}
-          />
-        )}
-
-        {/* STEP 2 (GUIDED LAB) & STEP 4 (SPOT THE ERROR): UNLOCKED SCROLL WORKSPACE */}
-        {(activeStep === 2 || activeStep === 4) && (
-        <div className="w-full max-w-[1480px] mx-auto px-3 lg:px-4 py-2.5 pb-12 flex flex-col gap-3">
-          {/* Row 2: ONE Compact Experiment Action Row (Step 2) or Spot-the-Error Audit Bar (Step 4) */}
-          <section
-            aria-label="Experiment controls and run actions"
-            className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg overflow-hidden"
-          >
-            {isAuditMode ? (
-              <div className="px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className={[
-                      'px-2 py-0.5 rounded-full font-studio-mono text-[10.5px] font-bold border',
-                      !auditSetupValid
-                        ? 'bg-[#FF6B35]/16 border-[#FF6B35] text-[#FF6B35]'
-                        : !auditStage2RunCompleted
-                          ? 'bg-[#A79BFF]/16 border-[#A79BFF] text-[#C4B5FD]'
-                          : !auditAnomalyCircled
-                            ? 'bg-[#FF6B35]/16 border-[#FF6B35] text-[#FF6B35]'
-                            : 'bg-[#00D4AA]/16 border-[#00D4AA] text-[#00D4AA]',
-                    ].join(' ')}
-                  >
-                    {!auditSetupValid
-                      ? `Stage 1: ${auditSetupFixedCount}/2 Flaws Fixed`
-                      : !auditStage2RunCompleted
-                        ? 'Stage 1 Fixed · Press Release Car'
-                        : !auditAnomalyCircled
-                          ? 'Stage 2: Circle Off-Curve Anomaly'
-                          : 'AO3 Audit Complete ✓'}
-                  </span>
-
-                  <button
-                    type="button"
-                    aria-pressed={auditSetupFixed.ruler}
-                    onClick={() => handleFixAuditSetup('ruler')}
-                    className={[
-                      'min-h-[34px] px-2 rounded-md border font-studio-mono text-[10.5px] font-semibold transition-colors',
-                      auditSetupFixed.ruler
-                        ? 'bg-[#00D4AA]/12 border-[#00D4AA]/50 text-[#00D4AA]'
-                        : 'bg-[#FF6B35]/12 border-[#FF6B35]/60 text-[#FF6B35] hover:bg-[#FF6B35]/20',
-                    ].join(' ')}
-                  >
-                    {auditSetupFixed.ruler ? '1. Vertical Ruler + Set Square ✓' : 'Fix 1: Tilted Vertical Ruler'}
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-pressed={auditSetupFixed.eye}
-                    onClick={() => handleFixAuditSetup('eye')}
-                    className={[
-                      'min-h-[34px] px-2 rounded-md border font-studio-mono text-[10.5px] font-semibold transition-colors',
-                      auditSetupFixed.eye
-                        ? 'bg-[#00D4AA]/12 border-[#00D4AA]/50 text-[#00D4AA]'
-                        : 'bg-[#FF6B35]/12 border-[#FF6B35]/60 text-[#FF6B35] hover:bg-[#FF6B35]/20',
-                    ].join(' ')}
-                  >
-                    {auditSetupFixed.eye ? '2. Eye-Level Reading ✓' : 'Fix 2: Eye-Level Ruler Reading'}
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="hidden xl:inline font-studio-mono text-[10.5px] text-[#9CA3AF] pr-1">
-                    h=0.20m · s=0.80m · Stopwatch
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleReleaseCar}
-                    disabled={isRunning || !auditSetupValid}
-                    className="min-h-[34px] px-3.5 rounded-md bg-[#00D4AA] hover:bg-[#00E5B8] disabled:opacity-45 disabled:cursor-not-allowed text-[#050505] font-studio-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                    <span>
-                      {isRunning
-                        ? 'Running...'
-                        : !auditSetupValid
-                          ? `Fix ${2 - auditSetupFixedCount} Flaw${2 - auditSetupFixedCount === 1 ? '' : 's'} First`
-                          : 'Release Car'}
+            ) : !embeddedInStudio ? (
+              <button
+                type="button"
+                id="standalone-return-dashboard-btn"
+                onClick={() => navigate('/dashboard')}
+                className="min-h-[34px] px-2 mr-1 rounded-md border border-[#1F1F1F] bg-[#0D0D0D] hover:border-[#00D4AA]/45 text-[11.5px] font-medium text-[#9CA3AF] hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                title="Return to EDUVLE Studio Dashboard"
+              >
+                <ArrowLeft className="w-3 h-3 text-[#00D4AA]" aria-hidden="true" />
+                <span>Studio</span>
+              </button>
+            ) : null}
+            {stepItems.map((st, idx) => {
+              const isCurrent = activeStep === st.id;
+              const isDone =
+                !isCurrent &&
+                (completedSteps.has(st.id) ||
+                  (st.id === 2 && hasAnyTrial) ||
+                  (st.id === 3 && auditAnomalyCircled));
+              return (
+                <React.Fragment key={st.id}>
+                  {idx > 0 && (
+                    <span className="text-[#4B5563] font-studio-mono text-[10px] shrink-0" aria-hidden="true">
+                      -&gt;
                     </span>
-                  </button>
+                  )}
                   <button
                     type="button"
-                    onClick={handleResetAudit}
-                    className="min-h-[34px] px-2.5 rounded-md bg-[#141414] hover:bg-[#1C1C1C] border border-[#24262B] text-xs font-medium text-[#E5E7EB] inline-flex items-center gap-1 transition-colors"
+                    id={`practical-step-${st.id}`}
+                    onClick={() => handleSelectStep(st.id)}
+                    aria-current={isCurrent ? 'step' : undefined}
+                    className={[
+                      'ramp-step-tab min-h-[34px] px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors',
+                      isCurrent
+                        ? 'bg-[#141414] text-white border-[#00D4AA]/45'
+                        : 'bg-transparent text-[#9CA3AF] border-transparent hover:text-white hover:bg-[#111111]',
+                    ].join(' ')}
                   >
-                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Reset Audit</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              /* Step 2 Guided Lab: ONE single compact control row */
-              <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 overflow-x-auto">
-                <div className="flex items-center gap-2 shrink-0">
-                  {/* Compact s | h swap pill (default: Vary Distance s) */}
-                  <div
-                    role="group"
-                    aria-label="Independent variable selector"
-                    className="flex items-center bg-[#050505] border border-[#1F1F1F] rounded-md p-0.5 gap-0.5 shrink-0"
-                  >
-                    <button
-                      type="button"
-                      id="iv-mode-distance"
-                      aria-label="Vary Distance s"
-                      title="Vary Distance s (Distance vs. Time)"
-                      aria-pressed={ivMode === 'distance'}
-                      onClick={() => handleSwitchIvMode('distance')}
-                      className={[
-                        'min-h-[34px] px-2 rounded font-studio-mono text-xs font-semibold whitespace-nowrap transition-colors',
-                        ivMode === 'distance'
-                          ? 'bg-[#00D4AA]/15 text-[#00D4AA] border border-[#00D4AA]/40'
-                          : 'text-[#9CA3AF] hover:text-[#F5F5F5] border border-transparent',
-                      ].join(' ')}
-                    >
-                      s
-                    </button>
-                    <button
-                      type="button"
-                      id="iv-mode-height"
-                      aria-label="Vary Height h"
-                      title="Vary Height h (Speed vs. Height)"
-                      aria-pressed={ivMode === 'height'}
-                      onClick={() => handleSwitchIvMode('height')}
-                      className={[
-                        'min-h-[34px] px-2 rounded font-studio-mono text-xs font-semibold whitespace-nowrap transition-colors',
-                        ivMode === 'height'
-                          ? 'bg-[#00D4AA]/15 text-[#00D4AA] border border-[#00D4AA]/40'
-                          : 'text-[#9CA3AF] hover:text-[#F5F5F5] border border-transparent',
-                      ].join(' ')}
-                    >
-                      h
-                    </button>
-                  </div>
-
-                  {/* Compact IV Stepper: s: < 0.80m > or h: < 0.20m > */}
-                  <div
-                    role="group"
-                    aria-label="Preset IV stepper"
-                    className="inline-flex items-center gap-0.5 bg-[#050505] border border-[#1F1F1F] rounded-md px-1 py-0.5 shrink-0"
-                  >
-                    <span className="font-studio-mono text-[11px] font-semibold text-[#00D4AA] px-1">
-                      {ivMode === 'height' ? 'h:' : 's:'}
-                    </span>
-                    <button
-                      type="button"
-                      id="iv-stepper-prev"
-                      disabled={!canStepPrevIv}
-                      onClick={() => canStepPrevIv && handleSelectIvValue(ivPresets[currentIvIndex - 1])}
-                      aria-label={`Decrease ${ivMode === 'height' ? 'ramp height' : 'track distance'}`}
-                      className="min-h-[30px] min-w-[30px] rounded bg-[#0D0D0D] hover:bg-[#161616] disabled:opacity-35 text-[#E5E7EB] inline-flex items-center justify-center transition-colors"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
                     <span
-                      id="iv-stepper-value"
-                      className="font-studio-mono tabular-nums text-xs font-semibold text-white px-1.5 min-w-[3.4rem] text-center"
+                      className={[
+                        'w-4 h-4 rounded-full font-studio-mono text-[10.5px] font-semibold inline-flex items-center justify-center',
+                        isCurrent
+                          ? 'bg-[#00D4AA] text-[#050505]'
+                          : isDone
+                            ? 'bg-[#00D4AA]/20 text-[#00D4AA]'
+                            : 'bg-[#1C1C1C] text-[#8A8F98]',
+                      ].join(' ')}
                     >
-                      {activeIvValue.toFixed(2)}m
+                      {isDone ? <Check className="w-2.5 h-2.5" aria-hidden="true" /> : st.id}
                     </span>
-                    <button
-                      type="button"
-                      id="iv-stepper-next"
-                      disabled={!canStepNextIv}
-                      onClick={() => canStepNextIv && handleSelectIvValue(ivPresets[currentIvIndex + 1])}
-                      aria-label={`Increase ${ivMode === 'height' ? 'ramp height' : 'track distance'}`}
-                      className="min-h-[30px] min-w-[30px] rounded bg-[#0D0D0D] hover:bg-[#161616] disabled:opacity-35 text-[#E5E7EB] inline-flex items-center justify-center transition-colors"
-                    >
-                      <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
+                    <span>{st.label}</span>
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </nav>
 
-                  {/* Stopwatch | Light Gates Toggle */}
-                  <div
-                    role="group"
-                    aria-label="Timing mode"
-                    className="flex items-center bg-[#050505] border border-[#1F1F1F] rounded-md p-0.5 gap-0.5 shrink-0"
+          {/* Right: Merged Contextual Experiment Toolbar + Quiet ? Ask About */}
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {activeStep === 2 && (
+              <div
+                role="toolbar"
+                aria-label="Experiment controls and run actions"
+                {...{ focusgroup: 'toolbar wrap' }}
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {/* Compact s | h swap pill (default: Vary Distance s) */}
+                <div
+                  role="group"
+                  aria-label="Independent variable selector"
+                  className="flex items-center bg-[#050505] border border-[#1F1F1F] rounded-md p-0.5 gap-0.5 shrink-0"
+                >
+                  <button
+                    type="button"
+                    id="iv-mode-distance"
+                    aria-label="Vary Distance s"
+                    title="Vary Distance s (Distance vs. Time)"
+                    aria-pressed={ivMode === 'distance'}
+                    onClick={() => handleSwitchIvMode('distance')}
+                    className={[
+                      'min-h-[32px] px-2 rounded font-studio-mono text-xs font-semibold whitespace-nowrap transition-colors',
+                      ivMode === 'distance'
+                        ? 'bg-[#00D4AA]/15 text-[#00D4AA] border border-[#00D4AA]/40'
+                        : 'text-[#9CA3AF] hover:text-[#F5F5F5] border border-transparent',
+                    ].join(' ')}
                   >
-                    <button
-                      type="button"
-                      aria-pressed={!isLightGates}
-                      onClick={() => handleSwitchTimingMode('stopwatch')}
-                      className={[
-                        'min-h-[34px] px-2 rounded text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors',
-                        !isLightGates
-                          ? 'bg-[#141414] text-[#FFFFFF] border border-[#00D4AA]/45'
-                          : 'text-[#9CA3AF] border border-transparent hover:text-[#F5F5F5]',
-                      ].join(' ')}
-                    >
-                      <Timer className="w-3.5 h-3.5 text-[#00D4AA]" aria-hidden="true" />
-                      <span>Stopwatch</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={isLightGates}
-                      onClick={() => handleSwitchTimingMode('light_gates')}
-                      className={[
-                        'min-h-[34px] px-2 rounded text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors',
-                        isLightGates
-                          ? 'bg-[#141414] text-[#FFFFFF] border border-[#00D4AA]/45'
-                          : 'text-[#9CA3AF] border border-transparent hover:text-[#F5F5F5]',
-                      ].join(' ')}
-                    >
-                      <Radio className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
-                      <span>Light Gates</span>
-                    </button>
-                  </div>
+                    s
+                  </button>
+                  <button
+                    type="button"
+                    id="iv-mode-height"
+                    aria-label="Vary Height h"
+                    title="Vary Height h (Speed vs. Height)"
+                    aria-pressed={ivMode === 'height'}
+                    onClick={() => handleSwitchIvMode('height')}
+                    className={[
+                      'min-h-[32px] px-2 rounded font-studio-mono text-xs font-semibold whitespace-nowrap transition-colors',
+                      ivMode === 'height'
+                        ? 'bg-[#00D4AA]/15 text-[#00D4AA] border border-[#00D4AA]/40'
+                        : 'text-[#9CA3AF] hover:text-[#F5F5F5] border border-transparent',
+                    ].join(' ')}
+                  >
+                    h
+                  </button>
                 </div>
+
+                {/* Compact IV Stepper: s: < 0.80m > or h: < 0.20m > */}
+                <div
+                  role="group"
+                  aria-label="Preset IV stepper"
+                  className="inline-flex items-center gap-0.5 bg-[#050505] border border-[#1F1F1F] rounded-md px-1 py-0.5 shrink-0"
+                >
+                  <span className="font-studio-mono text-[11px] font-semibold text-[#00D4AA] px-1">
+                    {ivMode === 'height' ? 'h:' : 's:'}
+                  </span>
+                  <button
+                    type="button"
+                    id="iv-stepper-prev"
+                    disabled={!canStepPrevIv}
+                    onClick={() => canStepPrevIv && handleSelectIvValue(ivPresets[currentIvIndex - 1])}
+                    aria-label={`Decrease ${ivMode === 'height' ? 'ramp height' : 'track distance'}`}
+                    className="min-h-[28px] min-w-[28px] rounded bg-[#0D0D0D] hover:bg-[#161616] disabled:opacity-35 text-[#E5E7EB] inline-flex items-center justify-center transition-colors"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <span
+                    id="iv-stepper-value"
+                    className="font-studio-mono tabular-nums text-xs font-semibold text-white px-1 min-w-[3.2rem] text-center"
+                  >
+                    {activeIvValue.toFixed(2)}m
+                  </span>
+                  <button
+                    type="button"
+                    id="iv-stepper-next"
+                    disabled={!canStepNextIv}
+                    onClick={() => canStepNextIv && handleSelectIvValue(ivPresets[currentIvIndex + 1])}
+                    aria-label={`Increase ${ivMode === 'height' ? 'ramp height' : 'track distance'}`}
+                    className="min-h-[28px] min-w-[28px] rounded bg-[#0D0D0D] hover:bg-[#161616] disabled:opacity-35 text-[#E5E7EB] inline-flex items-center justify-center transition-colors"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {/* Stopwatch | Light Gates Toggle */}
+                <div
+                  role="group"
+                  aria-label="Timing mode"
+                  className="flex items-center bg-[#050505] border border-[#1F1F1F] rounded-md p-0.5 gap-0.5 shrink-0"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={!isLightGates}
+                    onClick={() => handleSwitchTimingMode('stopwatch')}
+                    className={[
+                      'min-h-[32px] px-2 rounded text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors',
+                      !isLightGates
+                        ? 'bg-[#141414] text-[#FFFFFF] border border-[#00D4AA]/45'
+                        : 'text-[#9CA3AF] border border-transparent hover:text-[#F5F5F5]',
+                    ].join(' ')}
+                  >
+                    <Timer className="w-3.5 h-3.5 text-[#00D4AA]" aria-hidden="true" />
+                    <span className="hidden sm:inline">Stopwatch</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={isLightGates}
+                    onClick={() => handleSwitchTimingMode('light_gates')}
+                    className={[
+                      'min-h-[32px] px-2 rounded text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors',
+                      isLightGates
+                        ? 'bg-[#141414] text-[#FFFFFF] border border-[#00D4AA]/45'
+                        : 'text-[#9CA3AF] border border-transparent hover:text-[#F5F5F5]',
+                    ].join(' ')}
+                  >
+                    <Radio className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
+                    <span className="hidden sm:inline">Light Gates</span>
+                  </button>
+                </div>
+
+                <span role="separator" aria-orientation="vertical" className="hidden sm:block h-5 border-l border-[#1F1F1F]" />
 
                 {/* Primary Release Car + Reset */}
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div role="group" aria-label="Run actions" className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={handleReleaseCar}
                     disabled={isRunning}
-                    className="min-h-[34px] px-3.5 rounded-md bg-[#00D4AA] hover:bg-[#00E5B8] disabled:opacity-45 disabled:cursor-not-allowed text-[#050505] font-studio-display text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                    className="min-h-[34px] px-3 rounded-md bg-[#00D4AA] hover:bg-[#00E5B8] disabled:opacity-45 disabled:cursor-not-allowed text-[#050505] font-studio-display text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
                     <span>{isRunning ? 'Running...' : 'Release Car'}</span>
@@ -1274,22 +1121,157 @@ export default function RampLabPrototype({
               </div>
             )}
 
-            {/* 2px Run Progress Line */}
-            <div
-              role="progressbar"
-              aria-label="Toy car run progress"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round((currentMotion.progress || 0) * 100)}
-              className="h-[2px] w-full bg-[#1A1A1A] overflow-hidden"
-            >
+            {isAuditMode && (
               <div
-                className="h-full bg-[#00D4AA]"
-                style={{ width: `${Math.round((currentMotion.progress || 0) * 100)}%` }}
-              />
-            </div>
-          </section>
+                role="toolbar"
+                aria-label="Spot the Error audit controls"
+                {...{ focusgroup: 'toolbar wrap' }}
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                <span
+                  className={[
+                    'px-2 py-0.5 rounded-full font-studio-mono text-[10.5px] font-bold border whitespace-nowrap',
+                    !auditSetupValid
+                      ? 'bg-[#FF6B35]/16 border-[#FF6B35] text-[#FF6B35]'
+                      : !auditStage2RunCompleted
+                        ? 'bg-[#A79BFF]/16 border-[#A79BFF] text-[#C4B5FD]'
+                        : !auditAnomalyCircled
+                          ? 'bg-[#FF6B35]/16 border-[#FF6B35] text-[#FF6B35]'
+                          : 'bg-[#00D4AA]/16 border-[#00D4AA] text-[#00D4AA]',
+                  ].join(' ')}
+                >
+                  {!auditSetupValid
+                    ? `${auditSetupFixedCount}/2`
+                    : !auditStage2RunCompleted
+                      ? '2/2 · Release Car'
+                      : !auditAnomalyCircled
+                        ? 'Circle Anomaly'
+                        : 'Audit ✓'}
+                </span>
 
+                <div role="group" aria-label="Apparatus flaw fixes" className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-pressed={auditSetupFixed.ruler}
+                    onClick={() => handleFixAuditSetup('ruler')}
+                    className={[
+                      'min-h-[32px] px-2 rounded-md border font-studio-mono text-[10.5px] font-semibold whitespace-nowrap transition-colors',
+                      auditSetupFixed.ruler
+                        ? 'bg-[#00D4AA]/12 border-[#00D4AA]/50 text-[#00D4AA]'
+                        : 'bg-[#FF6B35]/12 border-[#FF6B35]/60 text-[#FF6B35] hover:bg-[#FF6B35]/20',
+                    ].join(' ')}
+                  >
+                    {auditSetupFixed.ruler ? '1. Tilted ✓' : 'Fix 1: Tilted'}
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={auditSetupFixed.eye}
+                    onClick={() => handleFixAuditSetup('eye')}
+                    className={[
+                      'min-h-[32px] px-2 rounded-md border font-studio-mono text-[10.5px] font-semibold whitespace-nowrap transition-colors',
+                      auditSetupFixed.eye
+                        ? 'bg-[#00D4AA]/12 border-[#00D4AA]/50 text-[#00D4AA]'
+                        : 'bg-[#FF6B35]/12 border-[#FF6B35]/60 text-[#FF6B35] hover:bg-[#FF6B35]/20',
+                    ].join(' ')}
+                  >
+                    {auditSetupFixed.eye ? '2. Parallax ✓' : 'Fix 2: Parallax'}
+                  </button>
+                </div>
+
+                <div role="group" aria-label="Audit run actions" className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleReleaseCar}
+                    disabled={isRunning || !auditSetupValid}
+                    className="min-h-[34px] px-3 rounded-md bg-[#00D4AA] hover:bg-[#00E5B8] disabled:opacity-45 disabled:cursor-not-allowed text-[#050505] font-studio-display text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                    <span>
+                      {isRunning
+                        ? 'Running...'
+                        : !auditSetupValid
+                          ? `Fix ${2 - auditSetupFixedCount} Flaw${2 - auditSetupFixedCount === 1 ? '' : 's'} First`
+                          : 'Release Car'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetAudit}
+                    className="min-h-[34px] px-2.5 rounded-md bg-[#141414] hover:bg-[#1C1C1C] border border-[#24262B] text-xs font-medium text-[#E5E7EB] inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Reset</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => (embeddedInStudio ? handleOpenTutorDebrief() : handleOpenDock('vmr'))}
+                    aria-expanded={!embeddedInStudio ? isDockOpen && dockTab === 'vmr' : undefined}
+                    aria-controls={!embeddedInStudio ? 'ramp-lab-side-dock' : undefined}
+                    className={[
+                      'min-h-[34px] px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors',
+                      !embeddedInStudio && isDockOpen && dockTab === 'vmr'
+                        ? 'bg-[#FF6B35]/15 border-[#FF6B35]/50 text-[#FF6B35]'
+                        : 'bg-[#0D0D0D] border-[#1F1F1F] hover:border-[#00D4AA]/45 text-[#E5E7EB]',
+                    ].join(' ')}
+                  >
+                    <ClipboardCheck className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
+                    <span>VMR</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Quiet ? Ask About Popover Trigger */}
+            <RampAskAboutMenu
+              tutorTriggers={tutorTriggers}
+              onSelectTrigger={handleActivateTutorTrigger}
+            />
+          </div>
+        </div>
+
+        {/* 2px Run Progress Line (Steps 2 & 3) */}
+        {(activeStep === 2 || activeStep === 3) && (
+          <div
+            role="progressbar"
+            aria-label="Toy car run progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round((currentMotion.progress || 0) * 100)}
+            className="h-[2px] w-full bg-[#1A1A1A] overflow-hidden"
+          >
+            <div
+              className="h-full bg-[#00D4AA]"
+              style={{ width: `${Math.round((currentMotion.progress || 0) * 100)}%` }}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const labContent = (
+    <div className="h-full min-h-0 bg-[#050505] text-[#F5F5F5] flex flex-col font-studio-sans overflow-hidden">
+      {/* Unlocked Full Vertical Page Scroll Root across all 3 steps */}
+      <div
+        id="ramp-lab-scroll-root"
+        className="flex-1 min-h-0 overflow-y-auto scrollbar-thin"
+      >
+        {mergedStickyActionBar}
+
+        {/* STEP 1: WATCH & PREDICT */}
+        {activeStep === 1 && (
+          <div className="w-full pb-12">
+            <InteractiveBriefingVideo
+              onCompleteStep={() => setCompletedSteps((prev) => new Set(prev).add(1))}
+              onContinueToLab={() => handleSelectStep(2)}
+            />
+          </div>
+        )}
+
+        {/* STEP 2 (GUIDED LAB) & STEP 3 (SPOT THE ERROR): UNLOCKED SCROLL WORKSPACE */}
+        {(activeStep === 2 || activeStep === 3) && (
+        <div className="w-full max-w-[1480px] mx-auto px-3 lg:px-4 py-2.5 pb-12 flex flex-col gap-3">
           {/* Primary Stage Row: 16:9 Ramp Bench (7 cols) + Synchronized Live Graph (5 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
             {/* Panel 1: 16:9 Framed Ramp Bench Card */}
@@ -1434,7 +1416,7 @@ export default function RampLabPrototype({
               compact={false}
               onAskTutor={() => handleActivateTutorTrigger(tutorTriggers.primaryByArea.graph)}
               askTutorLabel={`Ask AI Tutor about this graph: ${tutorTriggers.primaryByArea.graph.label}`}
-              hideExamGridTab={activeStep === 2 || activeStep === 4}
+              hideExamGridTab={true}
             />
           </div>
         </div>
@@ -1700,7 +1682,7 @@ export default function RampLabPrototype({
       {/* LAYER 5: ISOLATED METHOD SHEET OVERLAY */}
       <PracticalMethodSheet
         isOpen={methodSheetOpen}
-        onClose={() => setMethodSheetOpen(false)}
+        onClose={handleCloseMethodSheet}
         practicalResource={practicalResource}
         chapterTitle={chapterTitle}
         isTeacherMode={embeddedInStudio ? propTeacherMode : localTeacherMode}
@@ -2014,6 +1996,17 @@ export default function RampLabPrototype({
           specBadge="Spec 1.5"
           showSidebarToggle={false}
           isSideMenuOpen={false}
+          centerSlot={
+            <button
+              type="button"
+              id="open-method-sheet-btn"
+              onClick={() => setLocalMethodSheetOpen(true)}
+              className="h-7 px-3 rounded-md bg-[#0D0D0D] border border-white/[0.12] hover:border-[#00D4AA]/55 hover:bg-[#141414] text-xs font-medium text-[#E5E7EB] hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60"
+            >
+              <FileText className="w-3.5 h-3.5 text-[#00D4AA]" aria-hidden="true" />
+              <span>Method Sheet</span>
+            </button>
+          }
           progressSummary={{ completedBlocks: 4, totalBlocks: 5, specRange: '1.3-1.10', totalXp: 120 }}
           user={session?.user ?? null}
           isTeacherMode={localTeacherMode}
@@ -2029,7 +2022,7 @@ export default function RampLabPrototype({
           onBrandClick={() => navigate('/dashboard')}
         />
       }
-      topStepper={practicalStepperBar}
+      topStepper={null}
       tutorDock={standaloneTutorDock}
     >
       {labContent}

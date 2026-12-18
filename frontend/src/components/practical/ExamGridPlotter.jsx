@@ -125,11 +125,29 @@ export default function ExamGridPlotter({
   const getSvgCoords = useCallback((clientX, clientY) => {
     const svgEl = svgRef.current;
     if (!svgEl) return null;
+    const ctm = typeof svgEl.getScreenCTM === 'function' ? svgEl.getScreenCTM() : null;
+    if (ctm && typeof ctm.inverse === 'function') {
+      if (typeof DOMPoint !== 'undefined') {
+        const pt = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
+        return { px: pt.x, py: pt.y };
+      }
+      if (typeof svgEl.createSVGPoint === 'function') {
+        const pt = svgEl.createSVGPoint();
+        pt.x = clientX;
+        pt.y = clientY;
+        const mapped = pt.matrixTransform(ctm.inverse());
+        return { px: mapped.x, py: mapped.y };
+      }
+    }
     const rect = svgEl.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
-    const px = ((clientX - rect.left) / rect.width) * SVG_W;
-    const py = ((clientY - rect.top) / rect.height) * SVG_H;
-    return { px, py };
+    const scale = Math.min(rect.width / SVG_W, rect.height / SVG_H);
+    const offsetX = (rect.width - SVG_W * scale) / 2;
+    const offsetY = (rect.height - SVG_H * scale) / 2;
+    return {
+      px: (clientX - rect.left - offsetX) / scale,
+      py: (clientY - rect.top - offsetY) / scale,
+    };
   }, []);
 
   const updateCursorFromClient = useCallback(
@@ -156,7 +174,7 @@ export default function ExamGridPlotter({
         py: toPxY(quantY),
       };
       setHoverCoord((prev) => (prev && prev.x === next.x && prev.y === next.y ? prev : next));
-      return { px, py, x: rawX, y: rawY };
+      return { px, py, x: clampedX, y: clampedY };
     },
     [getSvgCoords, xScale, yScale, toPxX, toPxY]
   );
@@ -199,6 +217,13 @@ export default function ExamGridPlotter({
       });
       return;
     }
+    if (plottedPoints.length === 0 && dataPoints.length > 0) {
+      setCheckResult({
+        ok: false,
+        text: `AO3 Plot Check (0/${evaluation.totalMarks}): Tap the exam grid to plot crosses for your ${dataPoints.length} recorded row${dataPoints.length === 1 ? '' : 's'} within ±${toleranceSmallSquares} small sq, then tap Check Plot.`,
+      });
+      return;
+    }
     if (evaluation.isFullMarks) {
       setCheckResult({
         ok: true,
@@ -221,6 +246,7 @@ export default function ExamGridPlotter({
     });
   }, [
     dataPoints.length,
+    plottedPoints.length,
     hasAnyAnomaly,
     evaluation,
     toleranceSmallSquares,
@@ -301,9 +327,25 @@ export default function ExamGridPlotter({
     </div>
   );
 
+  const feedbackBanner = checkResult ? (
+    <div
+      role="status"
+      aria-live="polite"
+      className={[
+        'px-2.5 py-1.5 rounded border text-[11px] font-studio-mono leading-snug whitespace-normal shrink-0',
+        checkResult.ok
+          ? 'bg-[#00D4AA]/12 border-[#00D4AA]/50 text-[#00D4AA]'
+          : 'bg-[#FF6B35]/12 border-[#FF6B35]/45 text-[#F5F5F5]',
+      ].join(' ')}
+    >
+      {checkResult.text}
+    </div>
+  ) : null;
+
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-1.5">
       {controlsPosition !== 'bottom' && actionStrip}
+      {controlsPosition !== 'bottom' && feedbackBanner}
 
       {/* Main SVG Edexcel Exam Graph Paper (5x5 major bold blocks + minor small squares) */}
       <div className="flex-1 min-h-0 bg-[#050505] border border-[#1F1F1F] rounded flex items-center justify-center overflow-hidden">
@@ -383,22 +425,8 @@ export default function ExamGridPlotter({
           })}
 
           {/* Crisp axes */}
-          <line
-            x1={PAD.left}
-            y1={PAD.top}
-            x2={PAD.left}
-            y2={PAD.top + PLOT_H}
-            stroke="#9CA3AF"
-            strokeWidth="1.5"
-          />
-          <line
-            x1={PAD.left}
-            y1={PAD.top + PLOT_H}
-            x2={PAD.left + PLOT_W}
-            y2={PAD.top + PLOT_H}
-            stroke="#9CA3AF"
-            strokeWidth="1.5"
-          />
+          <line x1={PAD.left} y1={PAD.top} x2={PAD.left} y2={PAD.top + PLOT_H} stroke="#9CA3AF" strokeWidth="1.5" />
+          <line x1={PAD.left} y1={PAD.top + PLOT_H} x2={PAD.left + PLOT_W} y2={PAD.top + PLOT_H} stroke="#9CA3AF" strokeWidth="1.5" />
 
           {/* Axis Labels */}
           <text
@@ -428,26 +456,8 @@ export default function ExamGridPlotter({
           {/* Hover crosshair guides */}
           {hoverCoord && (
             <g pointerEvents="none">
-              <line
-                x1={hoverCoord.px}
-                y1={PAD.top}
-                x2={hoverCoord.px}
-                y2={PAD.top + PLOT_H}
-                stroke="#00D4AA"
-                strokeOpacity="0.35"
-                strokeWidth="1"
-                strokeDasharray="3 3"
-              />
-              <line
-                x1={PAD.left}
-                y1={hoverCoord.py}
-                x2={PAD.left + PLOT_W}
-                y2={hoverCoord.py}
-                stroke="#00D4AA"
-                strokeOpacity="0.35"
-                strokeWidth="1"
-                strokeDasharray="3 3"
-              />
+              <line x1={hoverCoord.px} y1={PAD.top} x2={hoverCoord.px} y2={PAD.top + PLOT_H} stroke="#00D4AA" strokeOpacity="0.35" strokeWidth="1" strokeDasharray="3 3" />
+              <line x1={PAD.left} y1={hoverCoord.py} x2={PAD.left + PLOT_W} y2={hoverCoord.py} stroke="#00D4AA" strokeOpacity="0.35" strokeWidth="1" strokeDasharray="3 3" />
             </g>
           )}
 
@@ -476,8 +486,7 @@ export default function ExamGridPlotter({
                 role="button"
                 tabIndex={0}
                 aria-label={`${pt.label || `Data point ${idx + 1}`}. ${isMatched ? 'Matched by your plotted cross.' : 'Activate to highlight row in table.'}`}
-                onClick={(e) => {
-                  e.stopPropagation();
+                onClick={() => {
                   onHighlightPoint?.(pt.key);
                 }}
                 onKeyDown={(e) => {
@@ -500,24 +509,8 @@ export default function ExamGridPlotter({
                     strokeWidth="1.5"
                   />
                 )}
-                <line
-                  x1={cx - 4.2}
-                  y1={cy - 4.2}
-                  x2={cx + 4.2}
-                  y2={cy + 4.2}
-                  stroke={isMatched || isHighlighted ? '#00D4AA' : 'rgba(245,245,245,0.6)'}
-                  strokeWidth={isHighlighted ? 2.1 : 1.5}
-                  strokeLinecap="round"
-                />
-                <line
-                  x1={cx - 4.2}
-                  y1={cy + 4.2}
-                  x2={cx + 4.2}
-                  y2={cy - 4.2}
-                  stroke={isMatched || isHighlighted ? '#00D4AA' : 'rgba(245,245,245,0.6)'}
-                  strokeWidth={isHighlighted ? 2.1 : 1.5}
-                  strokeLinecap="round"
-                />
+                <line x1={cx - 4.2} y1={cy - 4.2} x2={cx + 4.2} y2={cy + 4.2} stroke={isMatched || isHighlighted ? '#00D4AA' : 'rgba(245,245,245,0.6)'} strokeWidth={isHighlighted ? 2.1 : 1.5} strokeLinecap="round" />
+                <line x1={cx - 4.2} y1={cy + 4.2} x2={cx + 4.2} y2={cy - 4.2} stroke={isMatched || isHighlighted ? '#00D4AA' : 'rgba(245,245,245,0.6)'} strokeWidth={isHighlighted ? 2.1 : 1.5} strokeLinecap="round" />
               </g>
             );
           })}
@@ -530,24 +523,8 @@ export default function ExamGridPlotter({
             const col = matched ? '#00D4AA' : '#F5F5F5';
             return (
               <g key={`student-pt-${idx}`} pointerEvents="none">
-                <line
-                  x1={cx - 5.2}
-                  y1={cy - 5.2}
-                  x2={cx + 5.2}
-                  y2={cy + 5.2}
-                  stroke={col}
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                />
-                <line
-                  x1={cx - 5.2}
-                  y1={cy + 5.2}
-                  x2={cx + 5.2}
-                  y2={cy - 5.2}
-                  stroke={col}
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                />
+                <line x1={cx - 5.2} y1={cy - 5.2} x2={cx + 5.2} y2={cy + 5.2} stroke={col} strokeWidth="2.2" strokeLinecap="round" />
+                <line x1={cx - 5.2} y1={cy + 5.2} x2={cx + 5.2} y2={cy - 5.2} stroke={col} strokeWidth="2.2" strokeLinecap="round" />
               </g>
             );
           })}
@@ -679,28 +656,14 @@ export default function ExamGridPlotter({
         </svg>
       </div>
 
-      {/* Live Stacked KaTeX Master Plotting Equation OR AO3 Plot Grading Feedback */}
-      {checkResult ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className={[
-            'px-2.5 py-1.5 rounded border text-[11px] font-studio-mono shrink-0 truncate',
-            checkResult.ok
-              ? 'bg-[#00D4AA]/12 border-[#00D4AA]/50 text-[#00D4AA]'
-              : 'bg-[#FF6B35]/12 border-[#FF6B35]/45 text-[#F5F5F5]',
-          ].join(' ')}
-        >
-          {checkResult.text}
-        </div>
-      ) : (
-        <div className="px-2.5 py-1 rounded bg-[#0A0A0A] border border-[#1F1F1F] text-[11px] text-[#00D4AA] shrink-0 overflow-x-auto scrollbar-thin">
-          <ScannableMarkdown variant="tutor" inline>
-            {masterEquationMarkdown}
-          </ScannableMarkdown>
-        </div>
-      )}
+      {/* Live Stacked KaTeX Master Plotting Equation */}
+      <div className="px-2.5 py-1 rounded bg-[#0A0A0A] border border-[#1F1F1F] text-[11px] text-[#00D4AA] shrink-0 overflow-x-auto scrollbar-thin">
+        <ScannableMarkdown variant="tutor" inline>
+          {masterEquationMarkdown}
+        </ScannableMarkdown>
+      </div>
       {controlsPosition === 'bottom' && actionStrip}
+      {controlsPosition === 'bottom' && feedbackBanner}
     </div>
   );
 }

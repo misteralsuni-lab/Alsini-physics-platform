@@ -1203,12 +1203,40 @@ details.studio-disclosure:not([open])::details-content {
 }
 
 /* ==========================================================================
-   Modern Web Guidance: Native Modal <dialog> for Layer 5 Method Sheet
-   Prevents background scroll chaining via overscroll-behavior: contain
+   Modern Web Guidance: State-Aware Sticky Merged Action Bar & Native Modal <dialog>
+   Uses scroll-state container queries (progressive enhancement) + overscroll-behavior: contain
    ========================================================================== */
+
+#ramp-lab-scroll-root {
+  scroll-padding-top: 3.75rem;
+  overflow-anchor: none;
+}
+
+.ramp-sticky-bar-container {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  container-type: scroll-state;
+  container-name: ramp-action-bar;
+}
+
+.ramp-sticky-bar-surface {
+  transition: background-color 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+@container ramp-action-bar scroll-state(stuck: top) {
+  .ramp-sticky-bar-surface {
+    background-color: rgba(8, 8, 8, 0.98);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+    border-bottom-color: rgba(0, 212, 170, 0.25);
+  }
+}
 
 dialog.method-sheet-dialog:modal,
 dialog.ramp-fullscreen-dialog:modal {
+  position: fixed;
+  inset: 0;
+  margin: auto;
   overscroll-behavior: contain;
 }
 

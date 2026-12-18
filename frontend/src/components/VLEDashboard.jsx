@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   BookOpen,
   FileSpreadsheet,
+  FileText,
   FlaskConical,
   CheckSquare,
   Settings,
@@ -160,6 +161,7 @@ const VLEDashboard = ({ session }) => {
   const [isTutorOpen, setIsTutorOpen] = useState(true);
   const [tutorWidth, setTutorWidth] = useState(readInitialTutorWidth);
   const [isCommandOpen, setIsCommandOpen] = useState(false);
+  const [isRampMethodSheetOpen, setIsRampMethodSheetOpen] = useState(false);
   const [teacherModePreference, setTeacherModePreference] = useState(() =>
     readInitialTeacherMode(canToggleTeacherMode)
   );
@@ -728,16 +730,7 @@ const VLEDashboard = ({ session }) => {
     }
 
     return items;
-  }, [
-    chapterId,
-    blocks,
-    units,
-    chapters,
-    canToggleTeacherMode,
-    isTeacherMode,
-    navigate,
-    toggleTeacherMode,
-  ]);
+  }, [chapterId, blocks, units, chapters, canToggleTeacherMode, isTeacherMode, navigate, toggleTeacherMode]);
 
   const activeSpecBadge = useMemo(() => {
     if (!isTeacherMode || !chapterId) return null;
@@ -751,6 +744,9 @@ const VLEDashboard = ({ session }) => {
   }, [isTeacherMode, chapterId, activeSection, activeBlock, lesson]);
 
   const userInitials = useMemo(() => deriveSafeInitials(session), [session]);
+  const isChapter1RampLab =
+    activeSection === 'practicals' &&
+    (activeChapter?.slug === 'movement-and-position' || activeChapter?.chapter_number === 1 || chapterId === CHAPTER_1_ID);
 
   return (
     <StudioShell
@@ -763,7 +759,15 @@ const VLEDashboard = ({ session }) => {
           showSidebarToggle
           isSideMenuOpen={isSideMenuOpen}
           onToggleSideMenu={() => setIsSideMenuOpen((prev) => !prev)}
-          onOpenCommandPalette={() => setIsCommandOpen(true)}
+          centerSlot={
+            isChapter1RampLab ? (
+              <button type="button" id="open-method-sheet-btn" onClick={() => setIsRampMethodSheetOpen(true)} className="h-7 px-3 rounded-md bg-[#0D0D0D] border border-white/[0.12] hover:border-[#00D4AA]/55 hover:bg-[#141414] text-xs font-medium text-[#E5E7EB] hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60">
+                <FileText className="w-3.5 h-3.5 text-[#00D4AA]" aria-hidden="true" />
+                <span>Method Sheet</span>
+              </button>
+            ) : null
+          }
+          onOpenCommandPalette={isChapter1RampLab ? undefined : () => setIsCommandOpen(true)}
           progressSummary={progressSummary}
           isTutorOpen={isTutorOpen}
           onToggleTutor={() => setIsTutorOpen((prev) => !prev)}
@@ -917,16 +921,8 @@ const VLEDashboard = ({ session }) => {
           onSyncTutor={handleSyncTutor}
         />
       ) : activeSection === 'practicals' ? (
-        activeChapter?.slug === 'movement-and-position' ||
-        activeChapter?.chapter_number === 1 ||
-        chapterId === CHAPTER_1_ID ? (
-          <Suspense
-            fallback={
-              <div className="h-full flex items-center justify-center text-xs font-studio-mono text-[#8A8F98]">
-                Loading Interactive Ramp Lab...
-              </div>
-            }
-          >
+        isChapter1RampLab ? (
+          <Suspense fallback={<div className="h-full flex items-center justify-center text-xs font-studio-mono text-[#8A8F98]">Loading Interactive Ramp Lab...</div>}>
             <RampLabPrototype
               session={session}
               embeddedInStudio={true}
@@ -934,6 +930,8 @@ const VLEDashboard = ({ session }) => {
               chapterTitle={activeChapter?.title || 'Movement and Position'}
               isTeacherMode={isTeacherMode}
               isTutorOpen={isTutorOpen}
+              methodSheetOpen={isRampMethodSheetOpen}
+              onCloseMethodSheet={() => setIsRampMethodSheetOpen(false)}
               onSyncTutor={handleSyncTutor}
               onReturnToChapter={() => setActiveSection('lessons')}
               onOpenTutor={() => setIsTutorOpen(true)}

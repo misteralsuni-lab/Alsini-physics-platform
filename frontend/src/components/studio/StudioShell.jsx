@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 
 export default function StudioShell({
   topBar,
+  centerSlot = null,
   iconRail,
   sideMenu,
   topStepper,
@@ -26,9 +27,14 @@ export default function StudioShell({
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, [onOpenCommandPalette, onToggleTutor]);
 
+  const resolvedTopBar =
+    centerSlot && React.isValidElement(topBar)
+      ? React.cloneElement(topBar, { centerSlot })
+      : topBar;
+
   return (
     <div className="h-dvh w-screen overflow-hidden bg-[#050505] text-[#F5F5F5] antialiased flex flex-col font-studio-sans">
-      {topBar}
+      {resolvedTopBar}
 
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {iconRail}
