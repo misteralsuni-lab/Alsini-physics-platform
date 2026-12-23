@@ -530,3 +530,211 @@ class TestQuizAttemptsPersistenceAndTutorGrounding:
         assert len(captured_prompts) == 1
         assert "ch1-q06" in captured_prompts[0]
         assert "never reveal the final answer" in captured_prompts[0].lower()
+
+
+# ===========================================================================
+# 5. Scoped Mutation Hardening Regression Tests (backend/quiz_grader.py)
+# ===========================================================================
+
+
+class TestQuizGraderMutationHardening:
+    def test_unit_and_exponent_guards_reject_wrong_units_and_strip_powers(self):
+        from backend.quiz_grader import _extract_final_numeric_candidate, _has_required_unit
+
+        # Speed unit (mps) must reject acceleration m/s^2 / m/s²
+        assert _has_required_unit("v = 12 m/s", "mps") is True
+        assert _has_required_unit("v = 12 m/s^2", "mps") is False
+        assert _has_required_unit("v = 12 m/s²", "mps") is False
+
+        # Distance unit (m) must reject speed m/s
+        assert _has_required_unit("s = 70 m", "m") is True
+        assert _has_required_unit("s = 70 m/s", "m") is False
+
+        # Exponent / power-of-unit stripping must prevent '2' or '-2' polluting the final value
+        assert _extract_final_numeric_candidate("a = 4.0 m/s^2") == pytest.approx(4.0)
+        assert _extract_final_numeric_candidate("a = 4.0 ms^-2") == pytest.approx(4.0)
+        assert _extract_final_numeric_candidate("v^2 = 49, v = 7.0 m/s") == pytest.approx(7.0)
+
+    def test_numeric_tolerance_and_deceleration_boundaries(self):
+        from backend.quiz_grader import _matches_numeric_target
+        from backend.quiz_subsystem import CHAPTER1_QUIZ_BY_ID
+
+        q_speed = CHAPTER1_QUIZ_BY_ID["ch1-q02"]  # expected 12.0 +/- 0.05, accept_positive_with_deceleration=False
+        assert q_speed.calculation is not None
+        assert _matches_numeric_target("12.05 m/s", q_speed.calculation)[:2] == (True, True)
+        assert _matches_numeric_target("11.95 m/s", q_speed.calculation)[:2] == (True, True)
+        assert _matches_numeric_target("12.06 m/s", q_speed.calculation)[0] is False
+        assert _matches_numeric_target("-12.0 m/s", q_speed.calculation)[0] is False
+        assert _matches_numeric_target("deceleration of -12.0 m/s", q_speed.calculation)[0] is False
+
+        q_decel = CHAPTER1_QUIZ_BY_ID["ch1-q08"]  # expected -3.0 +/- 0.05, accept_positive_with_deceleration=True
+        assert q_decel.calculation is not None
+        assert _matches_numeric_target("deceleration of 3.0 m/s^2", q_decel.calculation)[:2] == (True, True)
+        assert _matches_numeric_target("deceleration of 3.05 m/s^2", q_decel.calculation)[:2] == (True, True)
+        assert _matches_numeric_target("deceleration of 3.06 m/s^2", q_decel.calculation)[0] is False
+        assert _matches_numeric_target("acceleration of 3.0 m/s^2", q_decel.calculation)[0] is False
+
+    def test_criterion_matcher_fail_closed_and_source_deduplication(self):
+        from backend.quiz_grader import _build_grounded_sources, _criterion_matches_text
+        from backend.quiz_models import MarkSchemePoint
+        from backend.quiz_subsystem import CHAPTER1_QUIZ_BY_ID
+
+        empty_pt = MarkSchemePoint("M1", 1, "concept", "Empty", match_groups=())
+        assert _criterion_matches_text(empty_pt, "any student answer") is False
+
+        q = CHAPTER1_QUIZ_BY_ID["ch1-q06"]
+        dup_chunks = [
+            {"id": "dup-1", "chunk_text": "First copy", "source_type": "practical"},
+            {"id": "dup-1", "chunk_text": "Duplicate copy", "source_type": "practical"},
+            {"id": "uniq-2", "chunk_text": "Second chunk", "source_type": "practical"},
+        ]
+        sources, _ = _build_grounded_sources(q, lambda **_: list(dup_chunks), CHAPTER_1_ID)
+        ids = [c.get("id") for c in sources]
+        assert ids.count("dup-1") == 1
+        assert "uniq-2" in ids
+
+    def test_a1_ceiling_fallback_and_rubric_upper_clamps(self):
+        from backend.quiz_grader import _deterministic_rubric_grade, _grade_calculation
+        from backend.quiz_models import MarkSchemePoint
+        from backend.quiz_subsystem import CHAPTER1_QUIZ_BY_ID
+
+        base_calc = CHAPTER1_QUIZ_BY_ID["ch1-q02"]
+        # Case A: No explicit accuracy point in mark_scheme_points + generous M-marks (2+2 > max_score=3)
+        no_acc_q = replace(
+            base_calc,
+            max_score=3,
+            mark_scheme_points=(
+                MarkSchemePoint("M1", 2, "formula", "Formula", ((r"v\s*=",),)),
+                MarkSchemePoint("M2", 2, "substitution", "Sub", ((r"1800",),)),
+            ),
+        )
+        # Wrong numerical answer -> fallback a1_marks=1 caps marks at max_score - 1 = 2
+        res_fail = _grade_calculation(no_acc_q, "v = 1800 / 150 = 99 m/s")
+        assert res_fail.marks_awarded == 2
+        # Correct numerical answer with unit -> clamped to max_score=3 (not 4)
+        res_pass = _grade_calculation(no_acc_q, "v = 1800 / 150 = 12 m/s")
+        assert res_pass.marks_awarded == 3
+
+        # Case B: Explicit accuracy point (1 mark) with M-marks summing to max_score=3
+        explicit_acc_q = replace(
+            base_calc,
+            max_score=3,
+            mark_scheme_points=(
+                MarkSchemePoint("M1", 2, "formula", "Formula", ((r"v\s*=",),)),
+                MarkSchemePoint("M2", 1, "substitution", "Sub", ((r"1800",),)),
+                MarkSchemePoint("A1", 1, "accuracy", "Accuracy"),
+            ),
+        )
+        res_capped = _grade_calculation(explicit_acc_q, "v = 1800 / 150 = 99 m/s")
+        assert res_capped.marks_awarded == 2
+
+        # Case C: Deterministic rubric fallback clamps total to max_score
+        over_rubric_q = replace(
+            CHAPTER1_QUIZ_BY_ID["ch1-q03"],
+            max_score=2,
+            mark_scheme_points=(
+                MarkSchemePoint("M1", 2, "concept", "Constant speed", ((r"constant\s+speed",),)),
+                MarkSchemePoint("M2", 2, "concept", "Stationary", ((r"stationary",),)),
+            ),
+        )
+        fb = _deterministic_rubric_grade(over_rubric_q, "constant speed then stationary", [], "deterministic_fallback")
+        assert fb.marks_awarded == 2
+
+    def test_structured_examiner_json_clamps_validation_and_breakdown_boundary(self):
+        from backend.quiz_grader import _grade_structured_with_rag
+        from backend.quiz_models import MarkSchemePoint
+        from backend.quiz_subsystem import CHAPTER1_QUIZ_BY_ID
+
+        q = CHAPTER1_QUIZ_BY_ID["ch1-q03"]  # max_score=2, criteria M1, M2
+        captured_validators: list = []
+
+        def _capture_validator(target_q):
+            captured_validators.clear()
+            def _fn(history, user_prompt, system_prompt, **kwargs):
+                captured_validators.append(kwargs["validator"])
+                return kwargs["validator"](json.dumps({"marks_awarded": 1, "explanation": "ok"})), "gemini-test"
+            _grade_structured_with_rag(target_q, "constant speed", retrieve_chunks_fn=None, call_llm_fn=_fn)
+            return captured_validators[0]
+
+        validator = _capture_validator(q)
+
+        # Non-dict JSON root must explicitly raise ValueError (not AttributeError)
+        with pytest.raises(ValueError, match="object"):
+            validator("[1, 2]")
+
+        # Unknown/hallucinated criterion IDs must be stripped from awarded_set
+        parsed_mixed = validator(json.dumps({"marks_awarded": 2, "criteria_awarded": ["FAKE_X", "M1"], "explanation": "ok"}))
+        assert parsed_mixed["awarded_set"] == {"M1"}
+        assert parsed_mixed["marks_awarded"] == 1
+        parsed_only_fake = validator(json.dumps({"marks_awarded": 2, "criteria_awarded": ["FAKE_X"]}))
+        assert parsed_only_fake["awarded_set"] == set()
+        assert parsed_only_fake["marks_awarded"] == 2
+
+        # Upper clamp on sum of awarded criterion marks when rubric points exceed max_score
+        over_pts_q = replace(
+            q,
+            max_score=2,
+            mark_scheme_points=(
+                MarkSchemePoint("M1", 2, "concept", "Constant speed"),
+                MarkSchemePoint("M2", 2, "concept", "Stationary"),
+            ),
+        )
+        validator_over = _capture_validator(over_pts_q)
+        assert validator_over(json.dumps({"marks_awarded": 4, "criteria_awarded": ["M1", "M2"]}))["marks_awarded"] == 2
+
+        def _llm_raw(raw_reply: str):
+            def _fn(history, user_prompt, system_prompt, **kwargs):
+                return kwargs["validator"](raw_reply), "gemini-test"
+            return _fn
+
+        # Non-dict JSON root degrades safely to deterministic_fallback
+        non_dict = _grade_structured_with_rag(
+            q, "constant speed", retrieve_chunks_fn=None, call_llm_fn=_llm_raw("[1, 2]")
+        )
+        assert non_dict.grading_mode == "deterministic_fallback"
+
+        # Upper/lower marks clamps when criteria_awarded is absent + idx < marks_awarded boundary
+        over = _grade_structured_with_rag(
+            q, "answer", retrieve_chunks_fn=None, call_llm_fn=_llm_raw(json.dumps({"marks_awarded": 99, "explanation": "ok"}))
+        )
+        assert over.marks_awarded == 2
+
+        under = _grade_structured_with_rag(
+            q, "answer", retrieve_chunks_fn=None, call_llm_fn=_llm_raw(json.dumps({"marks_awarded": -5, "explanation": "ok"}))
+        )
+        assert under.marks_awarded == 0
+        assert [c["awarded"] for c in under.criteria_breakdown] == [False, False]
+
+        one_mark = _grade_structured_with_rag(
+            q, "answer", retrieve_chunks_fn=None, call_llm_fn=_llm_raw(json.dumps({"marks_awarded": 1, "explanation": "ok"}))
+        )
+        assert [c["awarded"] for c in one_mark.criteria_breakdown] == [True, False]
+
+        # Defense-in-depth: pre-built dict bypassing validator is still clamped to [0, max_score]
+        raw_over = _grade_structured_with_rag(
+            q, "answer", retrieve_chunks_fn=None, call_llm_fn=lambda *a, **k: ({"marks_awarded": 99, "explanation": "hi"}, "stub")
+        )
+        assert raw_over.marks_awarded == 2
+        raw_under = _grade_structured_with_rag(
+            q, "answer", retrieve_chunks_fn=None, call_llm_fn=lambda *a, **k: ({"marks_awarded": -4, "explanation": "lo"}, "stub")
+        )
+        assert raw_under.marks_awarded == 0
+
+    def test_ad_hoc_question_clamps_client_max_score_bounds(self):
+        from backend.quiz_grader import _grade_ad_hoc_question_with_rag
+        from backend.quiz_models import QuizGradeSubmission
+
+        low = _grade_ad_hoc_question_with_rag(
+            QuizGradeSubmission(student_id=AUTH_USER_ID, student_answer="ans", client_max_score=0, client_question_text="Q"),
+            retrieve_chunks_fn=None,
+            call_llm_fn=None,
+        )
+        assert low.total_marks == 1
+
+        high = _grade_ad_hoc_question_with_rag(
+            QuizGradeSubmission(student_id=AUTH_USER_ID, student_answer="ans", client_max_score=50, client_question_text="Q"),
+            retrieve_chunks_fn=None,
+            call_llm_fn=None,
+        )
+        assert high.total_marks == 10
+
