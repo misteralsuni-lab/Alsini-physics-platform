@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   checkTrackedArtifactsAndSecrets,
   checkBackendSecurity,
+  checkBackendImportBoundaries,
   checkFileSizeRatchetAndShallowFiles,
   checkStandardsHygiene,
 } from './guardrails.mjs';
@@ -118,5 +119,50 @@ describe('scripts/guardrails.mjs', () => {
     const res = checkStandardsHygiene(dirty);
     assert.equal(res.passed, false);
     assert.equal(res.failures.length, 2);
+  });
+
+  it('checkBackendImportBoundaries allows clean subsystem imports and ignores comments/strings', () => {
+    const clean = makeTempRepo({
+      'backend/main.py': [
+        '# Never import backend.quiz_grader or backend.quiz_bank_ch1_a directly',
+        'from backend.quiz_subsystem import grade_quiz_submission',
+        'NOTE = "from backend.quiz_bank_ch1_b import CHAPTER1_QUIZ_BANK_BLOCKS_3_4"',
+      ].join('\n'),
+      'backend/pipeline/content_gate.py': [
+        '# Must never import backend.main or from main import app',
+        'from backend.chapter_context import ACTIVE_EMBEDDING_MODEL',
+        'DOC = "import main"',
+      ].join('\n'),
+    });
+    const res = checkBackendImportBoundaries(clean);
+    assert.equal(res.passed, true);
+    assert.deepEqual(res.failures, []);
+  });
+
+  it('checkBackendImportBoundaries blocks pipeline imports of main and main imports of private quiz internals', () => {
+    const dirtyPipeline = makeTempRepo({
+      'backend/pipeline/a.py': 'import backend.main\n',
+      'backend/pipeline/b.py': 'from main import app\n',
+      'backend/pipeline/c.py': 'from backend import main\n',
+      'backend/pipeline/d.py': 'from .. import main\n',
+    });
+    const pRes = checkBackendImportBoundaries(dirtyPipeline);
+    assert.equal(pRes.passed, false);
+    assert.equal(pRes.failures.length, 4);
+    assert.ok(pRes.failures.every((f) => f.includes('backend/pipeline/** must not import')));
+
+    const dirtyMain = makeTempRepo({
+      'backend/main.py': [
+        'from backend.quiz_grader import _grade_mcq',
+        'import quiz_bank_ch1_a',
+        'from backend.quiz_bank_ch1_b import CHAPTER1_QUIZ_BANK_BLOCKS_3_4',
+        'from backend import quiz_grader',
+        'from . import quiz_bank_ch1_a',
+      ].join('\n'),
+    });
+    const mRes = checkBackendImportBoundaries(dirtyMain);
+    assert.equal(mRes.passed, false);
+    assert.equal(mRes.failures.length, 5);
+    assert.ok(mRes.failures.every((f) => f.includes('must not bypass backend.quiz_subsystem')));
   });
 });
