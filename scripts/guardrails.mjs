@@ -154,6 +154,97 @@ export function checkBackendSecurity(repoRoot = DEFAULT_REPO_ROOT) {
   return { name: 'backend-security', passed: failures.length === 0, failures, tips: [] };
 }
 
+const PYTHON_IMPORT_BOUNDARY_AST_SCRIPT = `
+import ast, json, pathlib, re, sys
+
+root = pathlib.Path(sys.argv[1])
+files = sys.argv[2:]
+violations = []
+QUIZ_PRIVATE_RE = re.compile(r"^(?:backend\\.)?(?:quiz_bank_ch1_[^.]*|quiz_grader)(?:\\.|$)")
+
+def _targets(node):
+    if isinstance(node, ast.Import):
+        return [alias.name for alias in node.names]
+    if isinstance(node, ast.ImportFrom):
+        mod = node.module or ""
+        out = [mod] if mod else []
+        for alias in node.names:
+            out.append(f"{mod}.{alias.name}" if mod else alias.name)
+        return out
+    return []
+
+for rel in files:
+    p = root / rel
+    try:
+        tree = ast.parse(p.read_text(encoding="utf-8"), filename=rel)
+    except SyntaxError as exc:
+        violations.append(f"{rel}: Python AST syntax error on line {exc.lineno}: {exc.msg}")
+        continue
+    is_pipeline = rel.startswith("backend/pipeline/")
+    is_main = rel == "backend/main.py"
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+        for target in _targets(node):
+            if is_pipeline and (
+                target == "main"
+                or target == "backend.main"
+                or target.startswith("main.")
+                or target.startswith("backend.main.")
+            ):
+                violations.append(f"{rel}:{node.lineno}: backend/pipeline/** must not import {target}.")
+                break
+            if is_main and QUIZ_PRIVATE_RE.match(target):
+                violations.append(f"{rel}:{node.lineno}: backend/main.py must not bypass backend.quiz_subsystem by importing {target}.")
+                break
+
+print(json.dumps(violations))
+`;
+
+export function checkBackendImportBoundaries(repoRoot = DEFAULT_REPO_ROOT) {
+  const files = listRepoFiles(repoRoot).filter(
+    (f) => f === 'backend/main.py' || /^backend\/pipeline\/.+\.py$/i.test(f)
+  );
+  if (files.length === 0) {
+    return { name: 'backend-import-boundaries', passed: true, failures: [], tips: [] };
+  }
+
+  const pyCmd = resolvePython(repoRoot);
+  if (!pyCmd) {
+    return {
+      name: 'backend-import-boundaries',
+      passed: false,
+      failures: ['No Python interpreter found (py/python3/python) for AST import-boundary check.'],
+      tips: [],
+    };
+  }
+
+  const res = spawnSync(pyCmd, ['-c', PYTHON_IMPORT_BOUNDARY_AST_SCRIPT, repoRoot, ...files], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    stdio: 'pipe',
+  });
+  if (res.status !== 0) {
+    const output = `${res.stdout || ''}\n${res.stderr || ''}`.trim();
+    return {
+      name: 'backend-import-boundaries',
+      passed: false,
+      failures: [output || `Python AST import-boundary check exited ${res.status}`],
+      tips: [],
+    };
+  }
+
+  let violations = [];
+  try {
+    const parsed = JSON.parse((res.stdout || '').trim() || '[]');
+    violations = Array.isArray(parsed) ? parsed : [`Unexpected AST check output: ${res.stdout}`];
+  } catch {
+    violations = [`Failed to parse AST check output: ${(res.stdout || '').trim()}`];
+  }
+
+  return { name: 'backend-import-boundaries', passed: violations.length === 0, failures: violations, tips: [] };
+}
+
 export function checkFileSizeRatchetAndShallowFiles(repoRoot = DEFAULT_REPO_ROOT) {
   const failures = [];
   const tips = [];
@@ -278,12 +369,18 @@ export function runGuardrails({ mode = 'full', jsonOutput = false, repoRoot = DE
   const results = [
     checkTrackedArtifactsAndSecrets(repoRoot),
     checkBackendSecurity(repoRoot),
+    checkBackendImportBoundaries(repoRoot),
     checkFileSizeRatchetAndShallowFiles(repoRoot),
     checkStandardsHygiene(repoRoot),
     runCommand('guardrails-unit-tests', 'node', ['--test', 'scripts/guardrails.test.mjs'], repoRoot),
-    runCommand('frontend-eslint', 'npm', ['--prefix', 'frontend', 'run', 'lint'], repoRoot),
-    runCommand('frontend-unit-tests', 'npm', ['--prefix', 'frontend', 'run', 'test:unit'], repoRoot),
   ];
+
+  if (mode !== 'backend') {
+    results.push(
+      runCommand('frontend-eslint', 'npm', ['--prefix', 'frontend', 'run', 'lint'], repoRoot),
+      runCommand('frontend-unit-tests', 'npm', ['--prefix', 'frontend', 'run', 'test:unit'], repoRoot)
+    );
+  }
 
   if (mode === 'ci-frontend') {
     results.push(runCommand('frontend-build', 'npm', ['--prefix', 'frontend', 'run', 'build'], repoRoot));
@@ -322,7 +419,13 @@ export function runGuardrails({ mode = 'full', jsonOutput = false, repoRoot = DE
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const args = new Set(process.argv.slice(2));
-  const mode = args.has('--fast') ? 'fast' : args.has('--ci-frontend') ? 'ci-frontend' : 'full';
+  const mode = args.has('--fast')
+    ? 'fast'
+    : args.has('--backend')
+      ? 'backend'
+      : args.has('--ci-frontend')
+        ? 'ci-frontend'
+        : 'full';
   const jsonOutput = args.has('--json');
   const { passed } = runGuardrails({ mode, jsonOutput });
   process.exit(passed ? 0 : 1);

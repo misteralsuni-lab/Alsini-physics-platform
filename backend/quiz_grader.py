@@ -79,12 +79,12 @@ def _matches_numeric_target(answer: str, target: CalculationTarget) -> tuple[boo
     if extracted is None:
         return False, unit_ok, None
 
-    num_ok = abs(extracted - target.expected_value) <= target.abs_tolerance
+    num_ok = abs(round(extracted - target.expected_value, 9)) <= target.abs_tolerance
     if (
         not num_ok
         and target.accept_positive_with_deceleration
         and _DECELERATION_WORD_RE.search(answer)
-        and abs(abs(extracted) - abs(target.expected_value)) <= target.abs_tolerance
+        and abs(round(abs(extracted) - abs(target.expected_value), 9)) <= target.abs_tolerance
     ):
         num_ok = True
     return num_ok, unit_ok, extracted
@@ -370,7 +370,7 @@ def _grade_structured_with_rag(
         )
         # Support tests where call_llm_fn returns a pre-built object or dict
         if isinstance(parsed_res, dict) and "marks_awarded" in parsed_res:
-            marks_awarded = int(parsed_res["marks_awarded"])
+            marks_awarded = max(0, min(question.max_score, int(parsed_res["marks_awarded"])))
             awarded_set = set(parsed_res.get("awarded_set") or set())
             explanation = str(parsed_res.get("explanation") or "")
         else:

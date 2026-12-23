@@ -398,3 +398,108 @@ def test_content_gate_cli_exits_0_on_clean_deck_and_1_on_violating_deck(tmp_path
     payload_fail = json.loads(capsys.readouterr().out)
     assert payload_fail["passed"] is False
     assert len(payload_fail["violations"]) >= 1
+
+
+# ---------------------------------------------------------------------------
+# Scoped Mutation Hardening Regression Tests (backend/pipeline/content_gate.py)
+# ---------------------------------------------------------------------------
+
+
+class TestContentGateMutationHardening:
+    def test_adr0006_exact_paragraph_bullet_and_require_bullets_boundaries(self):
+        # Paragraph word boundary: 35 words passes, 36 words fails L3-PARA-WORDS
+        words_35 = " ".join(["speed"] * 35) + "."
+        words_36 = " ".join(["speed"] * 36) + "."
+        assert validate_student_text(words_35, spec_refs=["1.4"], fail_closed=False).passed is True
+        rep_p36 = validate_student_text(words_36, spec_refs=["1.4"], fail_closed=False)
+        assert rep_p36.passed is False
+        assert any(v.rule_id == "L3-PARA-WORDS" for v in rep_p36.violations)
+
+        # Bullet word boundary: 28 words passes, 29 words fails L3-BULLET-WORDS
+        bullet_28 = "- " + " ".join(["speed"] * 28) + "."
+        bullet_29 = "- " + " ".join(["speed"] * 29) + "."
+        assert validate_student_text(bullet_28, spec_refs=["1.4"], fail_closed=False).passed is True
+        rep_b29 = validate_student_text(bullet_29, spec_refs=["1.4"], fail_closed=False)
+        assert rep_b29.passed is False
+        assert any(v.rule_id == "L3-BULLET-WORDS" for v in rep_b29.violations)
+
+        # require_bullets threshold boundary: 24 words passes, 25 words fails L3-REQUIRE-BULLETS
+        prose_24 = " ".join(["speed"] * 24) + "."
+        prose_25 = " ".join(["speed"] * 25) + "."
+        assert validate_student_text(prose_24, spec_refs=["1.4"], require_bullets=True, fail_closed=False).passed is True
+        rep_r25 = validate_student_text(prose_25, spec_refs=["1.4"], require_bullets=True, fail_closed=False)
+        assert rep_r25.passed is False
+        assert any(v.rule_id == "L3-REQUIRE-BULLETS" for v in rep_r25.violations)
+
+    def test_adr0006_em_dash_at_index_zero_and_single_line_display_math(self):
+        # Em-dash at index 0 must still fail L3-EM-DASH
+        rep_em0 = validate_student_text("\u2014 Speed equals distance over time.", spec_refs=["1.4"], fail_closed=False)
+        assert rep_em0.passed is False
+        assert any(v.rule_id == "L3-EM-DASH" for v in rep_em0.violations)
+
+        # Single-line $$ math block must not swallow subsequent lines from scannability checks
+        text_after_math = "$$ v = \\dfrac{s}{t} $$\n\n" + " ".join(["speed"] * 36) + "."
+        rep_math = validate_student_text(text_after_math, spec_refs=["1.4"], fail_closed=False)
+        assert rep_math.passed is False
+        assert any(v.rule_id == "L3-PARA-WORDS" for v in rep_math.violations)
+
+    def test_fail_closed_spec_type_unknown_chapter_and_lesson_structure(self):
+        from tests.test_chapter1_unified_ingestion import make_canonical_chapter1_lesson
+
+        # Unsupported chapter fails closed with L1-UNSUPPORTED-CHAPTER
+        rep_ch2 = validate_student_text("- **Speed:** ok.", spec_refs=["1.4"], chapter_number=2, fail_closed=False)
+        assert rep_ch2.passed is False
+        assert any(v.rule_id == "L1-UNSUPPORTED-CHAPTER" for v in rep_ch2.violations)
+
+        # Bare string spec_refs (not list/tuple/set) fails closed with L1-EMPTY-SPECS
+        rep_str_spec = validate_student_text("- **Speed:** ok.", spec_refs="1.4", fail_closed=False)  # type: ignore[arg-type]
+        assert rep_str_spec.passed is False
+        assert any(v.rule_id == "L1-EMPTY-SPECS" for v in rep_str_spec.violations)
+
+        # Null lesson fails closed with L4-NULL-LESSON
+        rep_null_lesson = validate_parsed_lesson(None, fail_closed=False)
+        assert rep_null_lesson.passed is False
+        assert any(v.rule_id == "L4-NULL-LESSON" for v in rep_null_lesson.violations)
+
+        # Chapter 1 requires exactly 4 blocks (5 blocks fails L1-BLOCK-COUNT)
+        lesson_5 = make_canonical_chapter1_lesson()
+        lesson_5 = replace(lesson_5, blocks=(*lesson_5.blocks, lesson_5.blocks[0]))
+        rep_5 = validate_parsed_lesson(lesson_5, chapter_number=1, fail_closed=False)
+        assert rep_5.passed is False
+        assert any(v.rule_id == "L1-BLOCK-COUNT" for v in rep_5.violations)
+
+        # Missing Spec 1.5 PracticalGuide fails L1-MISSING-PRACTICAL
+        lesson_no_prac = replace(make_canonical_chapter1_lesson(), practical=None)
+        rep_no_prac = validate_parsed_lesson(lesson_no_prac, chapter_number=1, fail_closed=False)
+        assert rep_no_prac.passed is False
+        assert any(v.rule_id == "L1-MISSING-PRACTICAL" for v in rep_no_prac.violations)
+
+        # Fewer than 3 Examiner Alerts (2 alerts) fails L2-MISSING-ALERTS
+        lesson_2_alerts = make_canonical_chapter1_lesson()
+        lesson_2_alerts = replace(lesson_2_alerts, examiner_alerts=lesson_2_alerts.examiner_alerts[:2])
+        rep_2_alerts = validate_parsed_lesson(lesson_2_alerts, chapter_number=1, fail_closed=False)
+        assert rep_2_alerts.passed is False
+        assert any(v.rule_id == "L2-MISSING-ALERTS" for v in rep_2_alerts.violations)
+
+    def test_fail_closed_null_bundle_empty_quiz_bank_and_raw_gate_line_xss(self):
+        from pipeline import chapter1_unified_ingestion as ing
+        from pipeline.content_gate import validate_quiz_questions
+        from tests.test_chapter1_unified_ingestion import make_canonical_chapter1_lesson
+
+        # Null ingestion bundle fails closed with L4-NULL-BUNDLE
+        rep_null_bundle = validate_ingestion_bundle_content(None, fail_closed=False)
+        assert rep_null_bundle.passed is False
+        assert any(v.rule_id == "L4-NULL-BUNDLE" for v in rep_null_bundle.violations)
+
+        # Empty quiz bank fails closed with L4-EMPTY-QUIZ-BANK
+        rep_empty_quiz = validate_quiz_questions([], fail_closed=False)
+        assert rep_empty_quiz.passed is False
+        assert any(v.rule_id == "L4-EMPTY-QUIZ-BANK" for v in rep_empty_quiz.violations)
+
+        # raw_gate_line provenance still enforces Layer 4 security rules (XSS/prompt injection)
+        bundle = ing.build_chapter1_ingestion_bundle(make_canonical_chapter1_lesson())
+        bundle.learning_blocks[0]["metadata"]["raw_gate_line"] = "Gate: <script>alert(1)</script>"
+        rep_xss = validate_ingestion_bundle_content(bundle, chapter_number=1, fail_closed=False)
+        assert rep_xss.passed is False
+        assert any(v.rule_id == "L4-XSS-SCRIPT" for v in rep_xss.violations)
+

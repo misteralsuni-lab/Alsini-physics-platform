@@ -10,7 +10,7 @@
   },
   "fileLineLimits": {
     "backend/chapter_context.py": 911,
-    "backend/main.py": 2262,
+    "backend/main.py": 500,
     "backend/pipeline/chapter1_unified_ingestion.py": 1634,
     "backend/pipeline/content_gate.py": 1216,
     "backend/pipeline/embedding_pipeline.py": 646,
