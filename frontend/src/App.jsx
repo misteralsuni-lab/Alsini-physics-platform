@@ -27,6 +27,9 @@ const StudioShellPreview = import.meta.env.DEV
 const HeroCalmPreview = import.meta.env.DEV
   ? lazy(() => import('./pages/dev/HeroCalmPreview'))
   : null;
+const DashboardCalmPreview = import.meta.env.DEV
+  ? lazy(() => import('./pages/dev/DashboardCalmPreview'))
+  : null;
 
 // Error Boundary — catches render crashes so the page doesn't go blank.
 class ErrorBoundary extends Component {
@@ -104,7 +107,11 @@ const AppContent = ({ session }) => {
   const isRampLabRoute = location.pathname === '/dev/ramp-lab';
   const isDevStudioRoute = import.meta.env.DEV && location.pathname === '/dev/studio-shell';
   const isDevHeroCalmRoute = import.meta.env.DEV && location.pathname === '/dev/hero-calm';
-  const isStudioViewport = isDashboard || isDevStudioRoute || isRampLabRoute;
+  const isDevDashboardCalmRoute =
+    import.meta.env.DEV &&
+    (location.pathname === '/dev/dashboard-calm' ||
+      location.pathname.startsWith('/dev/dashboard-calm/'));
+  const isStudioViewport = isDashboard || isDevStudioRoute || isRampLabRoute || isDevDashboardCalmRoute;
   const hideGlobalNavAndFooter = isAuthPage || isStudioViewport || isDevHeroCalmRoute;
   const canOpenStudio = canAccessStudio(session, isOpenPreview);
   const canAccessRampLab = canAccessRampLabRoute(session, import.meta.env.DEV, isOpenPreview);
@@ -117,6 +124,12 @@ const AppContent = ({ session }) => {
       document.title = 'Spec 1.5 Ramp Lab (QA) | EDUVLE';
     } else if (import.meta.env.DEV && location.pathname === '/dev/hero-calm') {
       document.title = 'Calm Student Hero Preview (Dev) | EDUVLE';
+    } else if (
+      import.meta.env.DEV &&
+      (location.pathname === '/dev/dashboard-calm' ||
+        location.pathname.startsWith('/dev/dashboard-calm/'))
+    ) {
+      document.title = "Today's Focus (Calm Dev) | EDUVLE";
     } else if (location.pathname === '/auth') {
       document.title = 'Sign In | EDUVLE';
     } else if (location.pathname === '/update-password') {
@@ -194,6 +207,12 @@ const AppContent = ({ session }) => {
             <Route
               path="/dev/hero-calm"
               element={<HeroCalmPreview session={session} isOpenPreview={isOpenPreview} />}
+            />
+          )}
+          {import.meta.env.DEV && DashboardCalmPreview && (
+            <Route
+              path="/dev/dashboard-calm/*"
+              element={<DashboardCalmPreview session={session} isOpenPreview={isOpenPreview} />}
             />
           )}
         </Routes>
