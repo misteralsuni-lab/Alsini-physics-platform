@@ -24,6 +24,9 @@ const RampLabPrototype = lazy(() => import('./components/practical/RampLabProtot
 const StudioShellPreview = import.meta.env.DEV
   ? lazy(() => import('./pages/dev/StudioShellPreview'))
   : null;
+const HeroCalmPreview = import.meta.env.DEV
+  ? lazy(() => import('./pages/dev/HeroCalmPreview'))
+  : null;
 
 // Error Boundary — catches render crashes so the page doesn't go blank.
 class ErrorBoundary extends Component {
@@ -100,8 +103,9 @@ const AppContent = ({ session }) => {
   const isDashboard = location.pathname.startsWith('/dashboard');
   const isRampLabRoute = location.pathname === '/dev/ramp-lab';
   const isDevStudioRoute = import.meta.env.DEV && location.pathname === '/dev/studio-shell';
+  const isDevHeroCalmRoute = import.meta.env.DEV && location.pathname === '/dev/hero-calm';
   const isStudioViewport = isDashboard || isDevStudioRoute || isRampLabRoute;
-  const hideGlobalNavAndFooter = isAuthPage || isStudioViewport;
+  const hideGlobalNavAndFooter = isAuthPage || isStudioViewport || isDevHeroCalmRoute;
   const canOpenStudio = canAccessStudio(session, isOpenPreview);
   const canAccessRampLab = canAccessRampLabRoute(session, import.meta.env.DEV, isOpenPreview);
 
@@ -111,6 +115,8 @@ const AppContent = ({ session }) => {
       document.title = 'Physics Studio | EDUVLE';
     } else if (location.pathname === '/dev/ramp-lab') {
       document.title = 'Spec 1.5 Ramp Lab (QA) | EDUVLE';
+    } else if (import.meta.env.DEV && location.pathname === '/dev/hero-calm') {
+      document.title = 'Calm Student Hero Preview (Dev) | EDUVLE';
     } else if (location.pathname === '/auth') {
       document.title = 'Sign In | EDUVLE';
     } else if (location.pathname === '/update-password') {
@@ -182,6 +188,12 @@ const AppContent = ({ session }) => {
             <Route
               path="/dev/studio-shell"
               element={<StudioShellPreview />}
+            />
+          )}
+          {import.meta.env.DEV && HeroCalmPreview && (
+            <Route
+              path="/dev/hero-calm"
+              element={<HeroCalmPreview session={session} isOpenPreview={isOpenPreview} />}
             />
           )}
         </Routes>
