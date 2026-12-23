@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useCallback, useId } from 'react';
 import {
   X,
   BookOpen,
+  CheckSquare,
+  FileSpreadsheet,
+  FlaskConical,
   GraduationCap,
   Code2,
   LogOut,
@@ -10,6 +13,13 @@ import {
 } from 'lucide-react';
 import { canUseTeacherDevMode, resolveTeacherDevMode } from '../../lib/authHelpers';
 
+const DRAWER_STUDY_VIEWS = [
+  { id: 'lessons', label: 'Lessons', icon: BookOpen },
+  { id: 'practicals', label: 'Virtual Lab', icon: FlaskConical },
+  { id: 'worksheets', label: 'Worksheet', icon: FileSpreadsheet },
+  { id: 'quiz', label: 'Quiz', icon: CheckSquare },
+];
+
 /**
  * Native <dialog> slide-over Syllabus Navigation Drawer.
  * Follows Modern Web Guidance (`navigation-drawer` + `dialog`):
@@ -17,11 +27,15 @@ import { canUseTeacherDevMode, resolveTeacherDevMode } from '../../lib/authHelpe
  * - Horizontal scroll-snap swipe surface + IntersectionObserver state sync
  * - @supports-gated scroll-driven backdrop fade with JS scroll fallback
  * - scroll-initial-target fallback for Firefox/Safari
+ * - Houses Lessons | Virtual Lab | Worksheet | Quiz + Units & Chapters
  */
 export default function CalmSyllabusDrawer({
   isOpen = false,
   onClose,
   triggerRef = null,
+  viewMode = 'focus',
+  activeSection = 'lessons',
+  onSelectSection,
   groups = [],
   activeChapterId = null,
   onSelectChapter,
@@ -41,6 +55,7 @@ export default function CalmSyllabusDrawer({
   const scrollerRef = useRef(null);
   const sheetRef = useRef(null);
   const isClosingRef = useRef(false);
+  const hasSettledOpenRef = useRef(false);
 
   const canToggleTeacher =
     canUseTeacherDevMode(user, import.meta.env.DEV) &&
@@ -65,13 +80,13 @@ export default function CalmSyllabusDrawer({
     if (!scroller || prefersReduced || scroller.offsetWidth === 0) {
       dialog.close();
       isClosingRef.current = false;
+      hasSettledOpenRef.current = false;
       onClose?.();
       return;
     }
     scroller.scrollTo({ left: scroller.offsetWidth, behavior: 'auto' });
   }, [onClose]);
 
-  // Open / close native modal <dialog> when `isOpen` prop changes
   useEffect(() => {
     const dialog = dialogRef.current;
     const scroller = scrollerRef.current;
@@ -82,6 +97,7 @@ export default function CalmSyllabusDrawer({
     const openAnimated = async () => {
       if (dialog.open) return;
       isClosingRef.current = false;
+      hasSettledOpenRef.current = false;
       dialog.showModal();
       triggerRef?.current?.setAttribute('aria-expanded', 'true');
 
@@ -107,6 +123,7 @@ export default function CalmSyllabusDrawer({
       openAnimated();
     } else if (dialog.open && !isClosingRef.current) {
       dialog.close();
+      hasSettledOpenRef.current = false;
       triggerRef?.current?.setAttribute('aria-expanded', 'false');
     }
 
@@ -115,7 +132,6 @@ export default function CalmSyllabusDrawer({
     };
   }, [isOpen, triggerRef]);
 
-  // IntersectionObserver sync + fallback backdrop fade + cancel/light-dismiss handlers
   useEffect(() => {
     const dialog = dialogRef.current;
     const scroller = scrollerRef.current;
@@ -131,9 +147,17 @@ export default function CalmSyllabusDrawer({
       (entries) => {
         const entry = entries[entries.length - 1];
         if (!entry || !dialog.open) return;
-        if (entry.intersectionRatio < visibleThreshold && isClosingRef.current) {
+        if (entry.intersectionRatio >= 0.98) {
+          hasSettledOpenRef.current = true;
+          return;
+        }
+        if (
+          entry.intersectionRatio < visibleThreshold &&
+          (isClosingRef.current || hasSettledOpenRef.current)
+        ) {
           dialog.close();
           isClosingRef.current = false;
+          hasSettledOpenRef.current = false;
           triggerRef?.current?.setAttribute('aria-expanded', 'false');
           onClose?.();
         }
@@ -166,6 +190,7 @@ export default function CalmSyllabusDrawer({
 
     const handleNativeClose = () => {
       isClosingRef.current = false;
+      hasSettledOpenRef.current = false;
       triggerRef?.current?.setAttribute('aria-expanded', 'false');
       onClose?.();
     };
@@ -206,7 +231,7 @@ export default function CalmSyllabusDrawer({
           {/* Drawer Header */}
           <div className="calm-drawer-header">
             <div className="min-w-0">
-              <p className="calm-eyebrow-mono">Edexcel IGCSE Physics</p>
+              <p className="calm-eyebrow-mono">Pearson Edexcel IGCSE (4XPH1)</p>
               <h1 id={titleId} className="calm-drawer-title">
                 Course Syllabus
               </h1>
@@ -227,6 +252,7 @@ export default function CalmSyllabusDrawer({
             {onOpenFocusHome && (
               <button
                 type="button"
+                aria-current={viewMode === 'focus' ? 'page' : undefined}
                 onClick={() => {
                   onOpenFocusHome();
                   requestSlideClose();
@@ -236,6 +262,35 @@ export default function CalmSyllabusDrawer({
                 <Layers className="w-4 h-4 calm-cta-text shrink-0" aria-hidden="true" />
                 <span>Today&apos;s Focus Home</span>
               </button>
+            )}
+
+            {/* Study Views: Lessons | Virtual Lab | Worksheet | Quiz */}
+            {onSelectSection && (
+              <nav aria-label="Chapter study views" className="calm-drawer-surfaces">
+                <p className="calm-eyebrow-mono">Study Views</p>
+                <div className="calm-drawer-surface-grid">
+                  {DRAWER_STUDY_VIEWS.map((view) => {
+                    const Icon = view.icon;
+                    const isActive = viewMode === 'study' && activeSection === view.id;
+                    return (
+                      <button
+                        key={view.id}
+                        type="button"
+                        aria-current={isActive ? 'page' : undefined}
+                        onClick={() => {
+                          onSelectSection(view.id);
+                          requestSlideClose();
+                        }}
+                        className="calm-drawer-surface-btn"
+                        data-active={isActive ? 'true' : 'false'}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>{view.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </nav>
             )}
 
             {/* Calm Progress Summary */}
@@ -305,7 +360,7 @@ export default function CalmSyllabusDrawer({
             </nav>
           </div>
 
-          {/* Drawer Footer: Pathway, Authorized Teacher Mode, Auth */}
+          {/* Drawer Footer */}
           <div className="calm-drawer-footer">
             {onToggleTripleScience && (
               <div className="calm-drawer-pref-row">
@@ -316,10 +371,11 @@ export default function CalmSyllabusDrawer({
                   aria-checked={isTripleScience}
                   aria-label="Include Separate Triple Physics topics"
                   onClick={onToggleTripleScience}
-                  className="calm-switch"
-                  data-checked={isTripleScience ? 'true' : 'false'}
+                  className="calm-switch-hit"
                 >
-                  <span className="calm-switch-thumb" aria-hidden="true" />
+                  <span className="calm-switch" data-checked={isTripleScience ? 'true' : 'false'}>
+                    <span className="calm-switch-thumb" aria-hidden="true" />
+                  </span>
                 </button>
               </div>
             )}

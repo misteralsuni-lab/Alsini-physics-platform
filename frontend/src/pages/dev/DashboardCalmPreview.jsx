@@ -2,13 +2,12 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { BookOpen, CheckSquare, FileSpreadsheet, FlaskConical } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
-import { CommandPalette, ResizableTutorDock } from '../../components/studio';
-import { TutorChatPanel } from '../../components/InteractiveTutor';
+import { CommandPalette } from '../../components/studio';
 import CalmTopBar from '../../components/dev/CalmTopBar';
 import ZpdFocusHome from '../../components/dev/ZpdFocusHome';
 import CalmSyllabusDrawer from '../../components/dev/CalmSyllabusDrawer';
-import CalmStudyTabs from '../../components/dev/CalmStudyTabs';
 import CalmStudyWorkspace from '../../components/dev/CalmStudyWorkspace';
+import CalmTutorHost from '../../components/dev/CalmTutorHost';
 import { cleanStudentHeading } from '../../lib/studentModeText';
 import {
   canUseTeacherDevMode,
@@ -35,13 +34,13 @@ import './dashboardCalm.css';
 const VALID_SECTIONS = new Set(['lessons', 'practicals', 'worksheets', 'quiz']);
 
 function readInitialTutorWidth() {
-  if (typeof window === 'undefined') return 380;
+  if (typeof window === 'undefined') return 360;
   try {
     const parsed = Number(window.localStorage.getItem(CALM_TUTOR_WIDTH_STORAGE_KEY));
-    if (!Number.isFinite(parsed) || parsed <= 0) return 380;
-    return Math.min(560, Math.max(300, Math.round(parsed)));
+    if (!Number.isFinite(parsed) || parsed <= 0) return 360;
+    return Math.min(520, Math.max(300, Math.round(parsed)));
   } catch {
-    return 380;
+    return 360;
   }
 }
 
@@ -76,7 +75,7 @@ export default function DashboardCalmPreview({ session = null, isOpenPreview = f
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
-  // View state: 'focus' (D2 ZPD Home) vs 'study' (Active Study Shell)
+  // View state: 'focus' (D2 ZPD Launchpad) vs 'study' (Active Study Shell)
   const initialMode = searchParams.get('mode') === 'study' ? 'study' : 'focus';
   const rawSection = searchParams.get('section') || 'lessons';
   const initialSection = VALID_SECTIONS.has(rawSection) ? rawSection : 'lessons';
@@ -85,7 +84,7 @@ export default function DashboardCalmPreview({ session = null, isOpenPreview = f
   const [activeSection, setActiveSection] = useState(initialSection);
   const [activeChapterId, setActiveChapterId] = useState(CHAPTER_1_ID);
 
-  // Calm chrome defaults: Syllabus Drawer & AI Tutor start collapsed for full reading focus
+  // Calm chrome defaults: Syllabus Drawer & Hybrid D2 AI Tutor start collapsed (0px side chrome)
   const [isSyllabusOpen, setIsSyllabusOpen] = useState(false);
   const [isTutorOpen, setIsTutorOpen] = useState(false);
   const [tutorWidth, setTutorWidth] = useState(readInitialTutorWidth);
@@ -121,6 +120,7 @@ export default function DashboardCalmPreview({ session = null, isOpenPreview = f
     handleSaveBlockProgress,
   } = useCalmChapterData({ activeChapterId, currentUser, isPreviewGuest });
 
+  // Ctrl+K Quick Jump & Ctrl+. AI Tutor toggle (never hijacking Ctrl+F)
   useEffect(() => {
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -278,11 +278,11 @@ export default function DashboardCalmPreview({ session = null, isOpenPreview = f
       {
         id: 'calm-cmd-practical',
         group: 'Chapter Study Tools',
-        title: 'Interactive Ramp Lab',
+        title: 'Virtual Lab: Ramp Lab',
         subtitle: 'Hands-on motion practical and exam grid plotting',
         specBadge: '1.5',
         icon: FlaskConical,
-        keywords: 'practical ramp lab toy car light gates',
+        keywords: 'practical ramp lab toy car light gates virtual',
         action: () => enterStudy('practicals'),
       },
       {
@@ -321,6 +321,8 @@ export default function DashboardCalmPreview({ session = null, isOpenPreview = f
       className="calm-themed dashboard-calm-page"
       data-calm-theme={theme}
       data-view-mode={viewMode}
+      data-active-section={activeSection}
+      data-teacher-mode={isTeacherMode ? 'true' : 'false'}
     >
       <a href="#calm-workspace-main" className="skip-link visually-hidden">
         Skip to study workspace
@@ -329,34 +331,27 @@ export default function DashboardCalmPreview({ session = null, isOpenPreview = f
       <CalmTopBar
         viewMode={viewMode}
         chapterTitle={chapterTitle}
+        activeSection={activeSection}
+        blocks={blocks}
+        activeBlockId={activeBlock?.id || null}
+        completedBlockIds={completedBlockIds}
+        progressPercent={zpd.percentComplete}
+        isTeacherMode={isTeacherMode}
         isChapter1RampLab={isChapter1RampLab}
         isSyllabusOpen={isSyllabusOpen}
         syllabusBtnRef={syllabusBtnRef}
         onOpenSyllabus={() => setIsSyllabusOpen(true)}
         onReturnToFocusHome={returnToFocusHome}
+        onSelectSection={(sec) => enterStudy(sec)}
+        onSelectBlock={(blk) => enterStudy('lessons', blk.id)}
         onOpenMethodSheet={() => setIsRampMethodSheetOpen(true)}
         onOpenCommandPalette={() => setIsCommandOpen(true)}
-        isPreviewGuest={isPreviewGuest}
         isLight={isLight}
         onToggleTheme={handleToggleTheme}
-        isTutorOpen={isTutorOpen}
-        onToggleTutor={() => setIsTutorOpen((prev) => !prev)}
       />
 
       <div className="calm-stage-body">
-        <main id="calm-workspace-main" className="calm-main-column">
-          {viewMode === 'study' && (
-            <CalmStudyTabs
-              blocks={blocks}
-              activeSection={activeSection}
-              activeBlockId={activeBlock?.id || null}
-              completedBlockIds={completedBlockIds}
-              onSelectBlock={(blk) => enterStudy('lessons', blk.id)}
-              onSelectSection={(sec) => enterStudy(sec)}
-              isTeacherMode={isTeacherMode}
-            />
-          )}
-
+        <main id="calm-workspace-main" tabIndex={-1} className="calm-main-column">
           <div className="calm-scroll-viewport">
             {viewMode === 'focus' ? (
               <ZpdFocusHome
@@ -367,87 +362,89 @@ export default function DashboardCalmPreview({ session = null, isOpenPreview = f
                 isTeacherMode={isTeacherMode}
                 isUsingFallback={isUsingFallback}
                 onStartPrimary={() => enterStudy(zpd.targetSection, zpd.primaryBlockId)}
+                onOpenCommandPalette={() => setIsCommandOpen(true)}
                 onSelectBlock={(blk) => enterStudy('lessons', blk.id)}
                 onOpenSection={(sec) => enterStudy(sec)}
-                onOpenTutor={() => setIsTutorOpen(true)}
               />
             ) : (
-              <CalmStudyWorkspace
-                activeSection={activeSection}
-                activeChapterId={activeChapterId}
-                chapterTitle={chapterTitle}
-                isChapter1RampLab={isChapter1RampLab}
-                blocks={blocks}
-                activeBlock={activeBlock}
-                progressByBlockId={progressByBlockId}
-                practicalResource={practicalResource}
-                worksheetResource={worksheetResource}
-                session={session}
-                openPreviewActive={openPreviewActive}
-                isPreviewGuest={isPreviewGuest}
-                isTeacherMode={isTeacherMode}
-                isTutorOpen={isTutorOpen}
-                isRampMethodSheetOpen={isRampMethodSheetOpen}
-                onCloseRampMethodSheet={() => setIsRampMethodSheetOpen(false)}
-                showWorksheetSearch={showWorksheetSearch}
-                onToggleWorksheetSearch={() => setShowWorksheetSearch((prev) => !prev)}
-                worksheetFocus={worksheetFocus}
-                onWorksheetFocus={handleWorksheetFocus}
-                conceptCardRefs={conceptCardRefs}
-                onSelectBlock={(blk) => setActiveBlockId(blk.id)}
-                onSaveBlockProgress={handleSaveBlockProgress}
-                onLaunchPractical={() => enterStudy('practicals')}
-                onReturnToLessons={() => enterStudy('lessons')}
-                onSyncTutor={handleSyncTutor}
-                onOpenTutor={() => setIsTutorOpen(true)}
-                onToggleTutor={() => setIsTutorOpen((prev) => !prev)}
-              />
+              <div
+                className={
+                  activeSection === 'lessons'
+                    ? 'calm-study-lessons-scope'
+                    : activeSection === 'practicals'
+                      ? 'calm-study-practicals-scope'
+                      : 'calm-study-general-scope'
+                }
+              >
+                <CalmStudyWorkspace
+                  activeSection={activeSection}
+                  activeChapterId={activeChapterId}
+                  chapterTitle={chapterTitle}
+                  isChapter1RampLab={isChapter1RampLab}
+                  blocks={blocks}
+                  activeBlock={activeBlock}
+                  progressByBlockId={progressByBlockId}
+                  practicalResource={practicalResource}
+                  worksheetResource={worksheetResource}
+                  session={session}
+                  openPreviewActive={openPreviewActive}
+                  isPreviewGuest={isPreviewGuest}
+                  isTeacherMode={isTeacherMode}
+                  isTutorOpen={isTutorOpen}
+                  isRampMethodSheetOpen={isRampMethodSheetOpen}
+                  onCloseRampMethodSheet={() => setIsRampMethodSheetOpen(false)}
+                  showWorksheetSearch={showWorksheetSearch}
+                  onToggleWorksheetSearch={() => setShowWorksheetSearch((prev) => !prev)}
+                  worksheetFocus={worksheetFocus}
+                  onWorksheetFocus={handleWorksheetFocus}
+                  conceptCardRefs={conceptCardRefs}
+                  onSelectBlock={(blk) => setActiveBlockId(blk.id)}
+                  onSaveBlockProgress={handleSaveBlockProgress}
+                  onLaunchPractical={() => enterStudy('practicals')}
+                  onReturnToLessons={() => enterStudy('lessons')}
+                  onSyncTutor={handleSyncTutor}
+                  onOpenTutor={() => setIsTutorOpen(true)}
+                  onToggleTutor={() => setIsTutorOpen((prev) => !prev)}
+                />
+              </div>
             )}
           </div>
         </main>
 
-        {isTutorOpen && (
-          <div className="calm-tutor-wrapper dashboard-calm-reused-surface">
-            <ResizableTutorDock
-              isOpen={isTutorOpen}
-              onToggle={() => setIsTutorOpen(false)}
-              width={tutorWidth}
-              onWidthChange={setTutorWidth}
-              storageKey={CALM_TUTOR_WIDTH_STORAGE_KEY}
-              focusedContext={tutorContextUi}
-              onClearFocus={tutorContextUi ? handleClearFocus : undefined}
-              isTeacherMode={isTeacherMode}
-              statusLabel={tutorStatusLabel}
-            >
-              <TutorChatPanel
-                chapterId={activeChapterId}
-                lessonId={lesson?.id || null}
-                blockId={activeBlock?.id || null}
-                resourceId={worksheetResource?.id || null}
-                focus={worksheetFocus}
-                interactiveState={interactiveState}
-                suggestedPrompt={suggestedPrompt}
-                onClearSuggestedPrompt={() => setSuggestedPrompt(null)}
-                user={currentUser}
-                isPreviewGuest={isPreviewGuest}
-                isTeacherMode={isTeacherMode}
-                onSwitchSection={(sec) => enterStudy(sec)}
-                onLoadingChange={(loading, phase) => {
-                  if (!loading) setTutorStatusLabel(null);
-                  else if (phase === 'waking') setTutorStatusLabel('Waking...');
-                  else if (phase === 'retrying') setTutorStatusLabel('Retrying...');
-                  else setTutorStatusLabel('Thinking...');
-                }}
-              />
-            </ResizableTutorDock>
-          </div>
-        )}
+        <CalmTutorHost
+          isOpen={isTutorOpen}
+          onOpen={() => setIsTutorOpen(true)}
+          onClose={() => setIsTutorOpen(false)}
+          viewMode={viewMode}
+          activeSection={activeSection}
+          tutorWidth={tutorWidth}
+          onWidthChange={setTutorWidth}
+          tutorContextUi={tutorContextUi}
+          onClearFocus={handleClearFocus}
+          tutorStatusLabel={tutorStatusLabel}
+          onStatusLabelChange={setTutorStatusLabel}
+          activeChapterId={activeChapterId}
+          lessonId={lesson?.id || null}
+          blockId={activeBlock?.id || null}
+          resourceId={worksheetResource?.id || null}
+          worksheetFocus={worksheetFocus}
+          interactiveState={interactiveState}
+          suggestedPrompt={suggestedPrompt}
+          onClearSuggestedPrompt={() => setSuggestedPrompt(null)}
+          currentUser={currentUser}
+          isPreviewGuest={isPreviewGuest}
+          isTeacherMode={isTeacherMode}
+          onSwitchSection={(sec) => enterStudy(sec)}
+        />
       </div>
 
       <CalmSyllabusDrawer
         isOpen={isSyllabusOpen}
         onClose={() => setIsSyllabusOpen(false)}
         triggerRef={syllabusBtnRef}
+        viewMode={viewMode}
+        activeSection={activeSection}
+        onSelectSection={(sec) => enterStudy(sec)}
         groups={syllabusGroups}
         activeChapterId={activeChapterId}
         onSelectChapter={(item) => {

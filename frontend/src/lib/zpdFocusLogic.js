@@ -113,7 +113,7 @@ export function computeZpdFocusState({
   isTeacherMode = false,
   chapterTitle = 'Movement and Position',
 } = {}) {
-  const sortedBlocks = [...(Array.isArray(blocks) ? blocks : [])].sort(
+  const sortedBlocks = (Array.isArray(blocks) ? blocks : []).toSorted(
     (a, b) => (Number(a?.block_index) || 0) - (Number(b?.block_index) || 0)
   );
 
