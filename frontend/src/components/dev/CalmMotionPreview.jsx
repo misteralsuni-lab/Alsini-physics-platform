@@ -10,7 +10,7 @@ const PLOT_H = SVG_H - PAD.top - PAD.bottom;
 const X_TICKS = [0, 2, 4, 6, 8, 10];
 const Y_TICKS = [0, 3, 6, 9, 12];
 
-// Grounded in Chapter 1 Block 1 (Spec 1.3-1.4): Toy Car Journey d-t Graph
+// Grounded in Chapter 1 Block 1: Toy Car Journey d-t Graph
 const JOURNEY_STAGES = [
   {
     id: 'steady',
@@ -73,15 +73,15 @@ export default function CalmMotionPreview() {
     <figure className="hero-calm-preview-card" aria-label="Chapter 1 distance-time graph preview">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <p className="font-display text-sm font-semibold text-[#F5F5F5] m-0">
-            Block 1 Preview: Distance-Time Graph
+          <p className="font-display text-sm font-semibold m-0 hero-calm-heading-text">
+            Distance-Time Graph Preview
           </p>
-          <p className="text-xs text-[#A1A9B7] mt-0.5 m-0">
+          <p className="text-xs mt-0.5 m-0 hero-calm-muted-text">
             Select a stage to see how slope shows speed. Static by default.
           </p>
         </div>
-        <span className="font-mono text-xs text-[#00D4AA] tabular-nums">
-          Spec 1.3-1.4
+        <span className="font-mono text-xs hero-calm-cta-text">
+          Distance-Time Graphs
         </span>
       </figcaption>
 
@@ -108,14 +108,14 @@ export default function CalmMotionPreview() {
                   y1={py}
                   x2={SVG_W - PAD.right}
                   y2={py}
-                  stroke="#1C1E22"
+                  stroke="var(--calm-plot-grid)"
                   strokeWidth="1"
                 />
                 <text
                   x={PAD.left - 8}
                   y={py + 3.5}
                   textAnchor="end"
-                  fill="#A1A9B7"
+                  fill="var(--calm-muted)"
                   fontSize="10.5"
                   fontFamily="JetBrains Mono, monospace"
                 >
@@ -135,14 +135,14 @@ export default function CalmMotionPreview() {
                   y1={PAD.top}
                   x2={px}
                   y2={PAD.top + PLOT_H}
-                  stroke="#1C1E22"
+                  stroke="var(--calm-plot-grid)"
                   strokeWidth="1"
                 />
                 <text
                   x={px}
                   y={SVG_H - 12}
                   textAnchor="middle"
-                  fill="#A1A9B7"
+                  fill="var(--calm-muted)"
                   fontSize="10.5"
                   fontFamily="JetBrains Mono, monospace"
                 >
@@ -158,7 +158,7 @@ export default function CalmMotionPreview() {
             y1={PAD.top}
             x2={PAD.left}
             y2={PAD.top + PLOT_H}
-            stroke="#6B7280"
+            stroke="var(--calm-plot-axis)"
             strokeWidth="1.25"
           />
           <line
@@ -166,7 +166,7 @@ export default function CalmMotionPreview() {
             y1={PAD.top + PLOT_H}
             x2={SVG_W - PAD.right}
             y2={PAD.top + PLOT_H}
-            stroke="#6B7280"
+            stroke="var(--calm-plot-axis)"
             strokeWidth="1.25"
           />
 
@@ -174,7 +174,7 @@ export default function CalmMotionPreview() {
           <text
             x={PAD.left + 8}
             y={PAD.top + 11}
-            fill="#C8CDD5"
+            fill="var(--calm-body)"
             fontSize="10.5"
             fontFamily="JetBrains Mono, monospace"
           >
@@ -184,7 +184,7 @@ export default function CalmMotionPreview() {
             x={SVG_W - PAD.right}
             y={PAD.top + PLOT_H - 8}
             textAnchor="end"
-            fill="#C8CDD5"
+            fill="var(--calm-body)"
             fontSize="10.5"
             fontFamily="JetBrains Mono, monospace"
           >
@@ -195,7 +195,7 @@ export default function CalmMotionPreview() {
           <polyline
             points={fullTracePoints}
             fill="none"
-            stroke="#4B5563"
+            stroke="var(--calm-plot-trace)"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -207,7 +207,7 @@ export default function CalmMotionPreview() {
             y1={yOf(activeStage.d1)}
             x2={xOf(activeStage.t2)}
             y2={yOf(activeStage.d2)}
-            stroke="#00D4AA"
+            stroke="var(--calm-cta)"
             strokeWidth="3.5"
             strokeLinecap="round"
           />
@@ -217,16 +217,16 @@ export default function CalmMotionPreview() {
             cx={xOf(activeStage.t1)}
             cy={yOf(activeStage.d1)}
             r="4.5"
-            fill="#050505"
-            stroke="#00D4AA"
+            fill="var(--calm-ground)"
+            stroke="var(--calm-cta)"
             strokeWidth="2.25"
           />
           <circle
             cx={xOf(activeStage.t2)}
             cy={yOf(activeStage.d2)}
             r="4.5"
-            fill="#00D4AA"
-            stroke="#050505"
+            fill="var(--calm-cta)"
+            stroke="var(--calm-ground)"
             strokeWidth="1.5"
           />
         </svg>
@@ -251,9 +251,10 @@ export default function CalmMotionPreview() {
               <span className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums">
                 <span
                   aria-hidden="true"
-                  className={`inline-block w-1.5 h-1.5 rounded-full ${
-                    isSelected ? 'bg-[#00D4AA]' : 'bg-[#6B7280]'
-                  }`}
+                  className="inline-block w-1.5 h-1.5 rounded-full"
+                  style={{
+                    backgroundColor: isSelected ? 'var(--calm-cta)' : 'var(--calm-plot-axis)',
+                  }}
                 />
                 <span>{stage.interval}</span>
               </span>
@@ -261,9 +262,8 @@ export default function CalmMotionPreview() {
                 {stage.label}
               </span>
               <span
-                className={`font-mono text-xs tabular-nums ${
-                  isSelected ? 'text-[#00D4AA]' : 'text-[#C8CDD5]'
-                }`}
+                className="font-mono text-xs tabular-nums"
+                style={{ color: isSelected ? 'var(--calm-cta)' : 'var(--calm-body)' }}
               >
                 {stage.speed}
               </span>
@@ -274,7 +274,7 @@ export default function CalmMotionPreview() {
 
       {/* Single calm takeaway sentence */}
       <div className="hero-calm-takeaway" aria-live="polite">
-        <strong className="text-[#F5F5F5] font-semibold">
+        <strong className="font-semibold hero-calm-heading-text">
           {activeStage.takeawayTitle}
         </strong>{' '}
         <span>{activeStage.takeawayBody}</span>
@@ -285,7 +285,7 @@ export default function CalmMotionPreview() {
         <summary>View graph data table</summary>
         <div className="hero-calm-table-wrap">
           <table className="hero-calm-table">
-            <caption>Toy car distance-time stages (Spec 1.3-1.4)</caption>
+            <caption>Toy car distance-time stages</caption>
             <thead>
               <tr>
                 <th scope="col">Time</th>
@@ -297,16 +297,16 @@ export default function CalmMotionPreview() {
             <tbody>
               {JOURNEY_STAGES.map((stage) => (
                 <tr key={stage.id}>
-                  <th scope="row" className="font-mono font-normal tabular-nums text-[#F5F5F5]">
+                  <th scope="row" className="font-mono font-normal tabular-nums hero-calm-heading-text">
                     {stage.interval}
                   </th>
-                  <td className="font-mono tabular-nums text-[#C8CDD5]">
+                  <td className="font-mono tabular-nums hero-calm-body-text">
                     {stage.d1} to {stage.d2} m
                   </td>
-                  <td className="font-mono tabular-nums text-[#00D4AA]">
+                  <td className="font-mono tabular-nums hero-calm-cta-text">
                     {stage.speed}
                   </td>
-                  <td className="text-[#C8CDD5]">{stage.label}</td>
+                  <td className="hero-calm-body-text">{stage.label}</td>
                 </tr>
               ))}
             </tbody>

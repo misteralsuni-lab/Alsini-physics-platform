@@ -1336,3 +1336,70 @@ dialog.ramp-fullscreen-dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
+
+/* ==========================================================================
+   Shared Scoped Dark/Light Calm Theme Tokens (Opt-In Only)
+   Scoped to .calm-themed / [data-calm-theme] so legacy live `/` and
+   `/dashboard` keep rendering dark until explicitly migrated.
+   Locked Unit 1 Palette (NO charcoal #12151B, NO spec blue #7AB6FF).
+   ========================================================================== */
+
+:root[data-theme="dark"] .calm-themed,
+.calm-themed[data-calm-theme="dark"] {
+  color-scheme: dark;
+  --calm-ground: #050505;
+  --calm-bar: #0A0A0A;
+  --calm-bar-bg: rgba(10, 10, 10, 0.94);
+  --calm-card: #0D0D0D;
+  --calm-elevated: #141414;
+  --calm-hairline: #1F1F1F;
+  --calm-hairline-strong: #2B303A;
+  --calm-heading: #F5F5F5;
+  --calm-body: #D4D8E0;
+  --calm-muted: #9CA3AF;
+  --calm-cta: #00D4AA;
+  --calm-cta-hover: #1FE5BE;
+  --calm-cta-text: #050505;
+  --calm-cta-soft: rgba(0, 212, 170, 0.12);
+  --calm-cta-border: rgba(0, 212, 170, 0.4);
+  --calm-alert: #FF6B35;
+  --calm-alert-soft: rgba(255, 107, 53, 0.12);
+  --calm-alert-border: rgba(255, 107, 53, 0.36);
+  --calm-tertiary: #A79BFF;
+  --calm-tertiary-soft: rgba(167, 155, 255, 0.12);
+  --calm-tertiary-border: rgba(167, 155, 255, 0.36);
+  --calm-plot-grid: #1F1F1F;
+  --calm-plot-axis: #9CA3AF;
+  --calm-plot-trace: #2B303A;
+  accent-color: var(--calm-cta);
+}
+
+:root[data-theme="light"] .calm-themed,
+.calm-themed[data-calm-theme="light"] {
+  color-scheme: light;
+  --calm-ground: #F8F9FB;
+  --calm-bar: #FFFFFF;
+  --calm-bar-bg: rgba(255, 255, 255, 0.94);
+  --calm-card: #FFFFFF;
+  --calm-elevated: #F1F3F6;
+  --calm-hairline: #DCE0E6;
+  --calm-hairline-strong: #C2C8D1;
+  --calm-heading: #14171D;
+  --calm-body: #1A1D24;
+  --calm-muted: #525B6A;
+  --calm-cta: #0F766E;
+  --calm-cta-hover: #0D635C;
+  --calm-cta-text: #FFFFFF;
+  --calm-cta-soft: rgba(15, 118, 110, 0.09);
+  --calm-cta-border: rgba(15, 118, 110, 0.42);
+  --calm-alert: #C2410C;
+  --calm-alert-soft: rgba(194, 65, 12, 0.09);
+  --calm-alert-border: rgba(194, 65, 12, 0.34);
+  --calm-tertiary: #5B4CC4;
+  --calm-tertiary-soft: rgba(91, 76, 196, 0.09);
+  --calm-tertiary-border: rgba(91, 76, 196, 0.34);
+  --calm-plot-grid: #DCE0E6;
+  --calm-plot-axis: #525B6A;
+  --calm-plot-trace: #94A3B8;
+  accent-color: var(--calm-cta);
+}
