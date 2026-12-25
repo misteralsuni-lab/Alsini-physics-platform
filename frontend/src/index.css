@@ -1341,65 +1341,279 @@ dialog.ramp-fullscreen-dialog::backdrop {
    Shared Scoped Dark/Light Calm Theme Tokens (Opt-In Only)
    Scoped to .calm-themed / [data-calm-theme] so legacy live `/` and
    `/dashboard` keep rendering dark until explicitly migrated.
-   Locked Unit 1 Palette (NO charcoal #12151B, NO spec blue #7AB6FF).
+   Dark OLED (#050505 + #00D4AA) default; Light Mineral Indigo (#F8F9FB + #1D56B8).
+   Modern Web Guidance: color-scheme, light-dark() with attribute fallback,
+   WCAG 2.1 AA contrast, prefers-contrast: more, and forced-colors: active.
    ========================================================================== */
+
+.calm-themed {
+  color-scheme: dark;
+  /* Tier 1: Locked palette primitives (Dark OLED & Light Mineral Indigo pairs) */
+  --calm-ground-dark: #050505;
+  --calm-ground-light: #F8F9FB;
+  --calm-bar-dark: #0A0A0A;
+  --calm-bar-light: #FFFFFF;
+  --calm-bar-bg-dark: rgba(10, 10, 10, 0.94);
+  --calm-bar-bg-light: rgba(255, 255, 255, 0.94);
+  --calm-card-dark: #0D0D0D;
+  --calm-card-light: #FFFFFF;
+  --calm-elevated-dark: #141414;
+  --calm-elevated-light: #EFF2F6;
+  --calm-hairline-dark: #1F242D;
+  --calm-hairline-light: #D8DEE9;
+  --calm-hairline-strong-dark: #2B303A;
+  --calm-hairline-strong-light: #CBD5E1;
+  --calm-heading-dark: #FFFFFF;
+  --calm-heading-light: #111827;
+  --calm-body-dark: #C8CDD5;
+  --calm-body-light: #111827;
+  --calm-muted-dark: #9BA3B0;
+  --calm-muted-light: #4B5563;
+  --calm-cta-dark: #00D4AA;
+  --calm-cta-light: #1D56B8;
+  --calm-cta-hover-dark: #1FE5BE;
+  --calm-cta-hover-light: #164293;
+  --calm-cta-text-dark: #050505;
+  --calm-cta-text-light: #FFFFFF;
+  --calm-cta-soft-dark: rgba(0, 212, 170, 0.12);
+  --calm-cta-soft-light: rgba(29, 86, 184, 0.10);
+  --calm-cta-border-dark: rgba(0, 212, 170, 0.4);
+  --calm-cta-border-light: rgba(29, 86, 184, 0.42);
+  --calm-alert-dark: #FF6B35;
+  --calm-alert-light: #C84316;
+  --calm-alert-soft-dark: rgba(255, 107, 53, 0.12);
+  --calm-alert-soft-light: rgba(200, 67, 22, 0.10);
+  --calm-alert-border-dark: rgba(255, 107, 53, 0.36);
+  --calm-alert-border-light: rgba(200, 67, 22, 0.36);
+  --calm-tertiary-dark: #A79BFF;
+  --calm-tertiary-light: #5B4CC4;
+  --calm-tertiary-soft-dark: rgba(167, 155, 255, 0.12);
+  --calm-tertiary-soft-light: rgba(91, 76, 196, 0.09);
+  --calm-tertiary-border-dark: rgba(167, 155, 255, 0.36);
+  --calm-tertiary-border-light: rgba(91, 76, 196, 0.34);
+  --calm-plot-grid-dark: #1F242D;
+  --calm-plot-grid-light: #D8DEE9;
+  --calm-plot-axis-dark: #9BA3B0;
+  --calm-plot-axis-light: #334155;
+  --calm-plot-label-dark: #C8CDD5;
+  --calm-plot-label-light: #1E293B;
+  --calm-plot-trace-dark: #2B303A;
+  --calm-plot-trace-light: #94A3B8;
+  --calm-slider-track-dark: #2B303A;
+  --calm-slider-track-light: #CBD5E1;
+  --calm-selection-bg-dark: rgba(0, 212, 170, 0.25);
+  --calm-selection-bg-light: rgba(29, 86, 184, 0.18);
+  --calm-scrollbar-thumb-dark: #6B7280;
+  --calm-scrollbar-thumb-light: #64748B;
+  --calm-scrollbar-track-dark: #0D0D0D;
+  --calm-scrollbar-track-light: #EFF2F6;
+  --calm-scrim-dark: rgba(5, 5, 5, 0.68);
+  --calm-scrim-light: rgba(17, 24, 39, 0.42);
+
+  /* Non-color elevation defaults (dark) */
+  --calm-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --calm-shadow-md: 0 8px 28px rgba(0, 0, 0, 0.62);
+}
 
 :root[data-theme="dark"] .calm-themed,
 .calm-themed[data-calm-theme="dark"] {
   color-scheme: dark;
-  --calm-ground: #050505;
-  --calm-bar: #0A0A0A;
-  --calm-bar-bg: rgba(10, 10, 10, 0.94);
-  --calm-card: #0D0D0D;
-  --calm-elevated: #141414;
-  --calm-hairline: #1F1F1F;
-  --calm-hairline-strong: #2B303A;
-  --calm-heading: #F5F5F5;
-  --calm-body: #D4D8E0;
-  --calm-muted: #9CA3AF;
-  --calm-cta: #00D4AA;
-  --calm-cta-hover: #1FE5BE;
-  --calm-cta-text: #050505;
-  --calm-cta-soft: rgba(0, 212, 170, 0.12);
-  --calm-cta-border: rgba(0, 212, 170, 0.4);
-  --calm-alert: #FF6B35;
-  --calm-alert-soft: rgba(255, 107, 53, 0.12);
-  --calm-alert-border: rgba(255, 107, 53, 0.36);
-  --calm-tertiary: #A79BFF;
-  --calm-tertiary-soft: rgba(167, 155, 255, 0.12);
-  --calm-tertiary-border: rgba(167, 155, 255, 0.36);
-  --calm-plot-grid: #1F1F1F;
-  --calm-plot-axis: #9CA3AF;
-  --calm-plot-trace: #2B303A;
-  accent-color: var(--calm-cta);
+  --calm-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --calm-shadow-md: 0 8px 28px rgba(0, 0, 0, 0.62);
+}
+
+:root[data-theme="dark"] .calm-themed :where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, [data-calm-scroll]),
+.calm-themed[data-calm-theme="dark"] :where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, [data-calm-scroll]) {
+  color-scheme: dark;
 }
 
 :root[data-theme="light"] .calm-themed,
 .calm-themed[data-calm-theme="light"] {
   color-scheme: light;
-  --calm-ground: #F8F9FB;
-  --calm-bar: #FFFFFF;
-  --calm-bar-bg: rgba(255, 255, 255, 0.94);
-  --calm-card: #FFFFFF;
-  --calm-elevated: #F1F3F6;
-  --calm-hairline: #DCE0E6;
-  --calm-hairline-strong: #C2C8D1;
-  --calm-heading: #14171D;
-  --calm-body: #1A1D24;
-  --calm-muted: #525B6A;
-  --calm-cta: #0F766E;
-  --calm-cta-hover: #0D635C;
-  --calm-cta-text: #FFFFFF;
-  --calm-cta-soft: rgba(15, 118, 110, 0.09);
-  --calm-cta-border: rgba(15, 118, 110, 0.42);
-  --calm-alert: #C2410C;
-  --calm-alert-soft: rgba(194, 65, 12, 0.09);
-  --calm-alert-border: rgba(194, 65, 12, 0.34);
-  --calm-tertiary: #5B4CC4;
-  --calm-tertiary-soft: rgba(91, 76, 196, 0.09);
-  --calm-tertiary-border: rgba(91, 76, 196, 0.34);
-  --calm-plot-grid: #DCE0E6;
-  --calm-plot-axis: #525B6A;
-  --calm-plot-trace: #94A3B8;
+  --calm-shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.06), 0 4px 12px rgba(17, 24, 39, 0.04);
+  --calm-shadow-md: 0 4px 16px rgba(17, 24, 39, 0.09), 0 1px 3px rgba(17, 24, 39, 0.05);
+}
+
+/* Fallback for browsers without light-dark() */
+@supports not (color: light-dark(white, black)) {
+  :root[data-theme="dark"] .calm-themed,
+  .calm-themed[data-calm-theme="dark"] {
+    --calm-ground: var(--calm-ground-dark);
+    --calm-bar: var(--calm-bar-dark);
+    --calm-bar-bg: var(--calm-bar-bg-dark);
+    --calm-card: var(--calm-card-dark);
+    --calm-elevated: var(--calm-elevated-dark);
+    --calm-hairline: var(--calm-hairline-dark);
+    --calm-hairline-strong: var(--calm-hairline-strong-dark);
+    --calm-heading: var(--calm-heading-dark);
+    --calm-body: var(--calm-body-dark);
+    --calm-muted: var(--calm-muted-dark);
+    --calm-cta: var(--calm-cta-dark);
+    --calm-cta-hover: var(--calm-cta-hover-dark);
+    --calm-cta-text: var(--calm-cta-text-dark);
+    --calm-cta-soft: var(--calm-cta-soft-dark);
+    --calm-cta-border: var(--calm-cta-border-dark);
+    --calm-alert: var(--calm-alert-dark);
+    --calm-alert-soft: var(--calm-alert-soft-dark);
+    --calm-alert-border: var(--calm-alert-border-dark);
+    --calm-tertiary: var(--calm-tertiary-dark);
+    --calm-tertiary-soft: var(--calm-tertiary-soft-dark);
+    --calm-tertiary-border: var(--calm-tertiary-border-dark);
+    --calm-plot-grid: var(--calm-plot-grid-dark);
+    --calm-plot-axis: var(--calm-plot-axis-dark);
+    --calm-plot-label: var(--calm-plot-label-dark);
+    --calm-plot-trace: var(--calm-plot-trace-dark);
+    --calm-slider-track: var(--calm-slider-track-dark);
+    --calm-focus-ring: var(--calm-cta-dark);
+    --calm-selection-bg: var(--calm-selection-bg-dark);
+    --calm-selection-text: var(--calm-heading-dark);
+    --calm-scrollbar-thumb: var(--calm-scrollbar-thumb-dark);
+    --calm-scrollbar-track: var(--calm-scrollbar-track-dark);
+    --calm-scrim: var(--calm-scrim-dark);
+  }
+
+  :root[data-theme="light"] .calm-themed,
+  .calm-themed[data-calm-theme="light"] {
+    --calm-ground: var(--calm-ground-light);
+    --calm-bar: var(--calm-bar-light);
+    --calm-bar-bg: var(--calm-bar-bg-light);
+    --calm-card: var(--calm-card-light);
+    --calm-elevated: var(--calm-elevated-light);
+    --calm-hairline: var(--calm-hairline-light);
+    --calm-hairline-strong: var(--calm-hairline-strong-light);
+    --calm-heading: var(--calm-heading-light);
+    --calm-body: var(--calm-body-light);
+    --calm-muted: var(--calm-muted-light);
+    --calm-cta: var(--calm-cta-light);
+    --calm-cta-hover: var(--calm-cta-hover-light);
+    --calm-cta-text: var(--calm-cta-text-light);
+    --calm-cta-soft: var(--calm-cta-soft-light);
+    --calm-cta-border: var(--calm-cta-border-light);
+    --calm-alert: var(--calm-alert-light);
+    --calm-alert-soft: var(--calm-alert-soft-light);
+    --calm-alert-border: var(--calm-alert-border-light);
+    --calm-tertiary: var(--calm-tertiary-light);
+    --calm-tertiary-soft: var(--calm-tertiary-soft-light);
+    --calm-tertiary-border: var(--calm-tertiary-border-light);
+    --calm-plot-grid: var(--calm-plot-grid-light);
+    --calm-plot-axis: var(--calm-plot-axis-light);
+    --calm-plot-label: var(--calm-plot-label-light);
+    --calm-plot-trace: var(--calm-plot-trace-light);
+    --calm-slider-track: var(--calm-slider-track-light);
+    --calm-focus-ring: var(--calm-cta-light);
+    --calm-selection-bg: var(--calm-selection-bg-light);
+    --calm-selection-text: var(--calm-heading-light);
+    --calm-scrollbar-thumb: var(--calm-scrollbar-thumb-light);
+    --calm-scrollbar-track: var(--calm-scrollbar-track-light);
+    --calm-scrim: var(--calm-scrim-light);
+  }
+}
+
+/* Baseline Widely Available light-dark() semantic bindings driven by color-scheme */
+@supports (color: light-dark(white, black)) {
+  .calm-themed {
+    --calm-ground: light-dark(var(--calm-ground-light), var(--calm-ground-dark));
+    --calm-bar: light-dark(var(--calm-bar-light), var(--calm-bar-dark));
+    --calm-bar-bg: light-dark(var(--calm-bar-bg-light), var(--calm-bar-bg-dark));
+    --calm-card: light-dark(var(--calm-card-light), var(--calm-card-dark));
+    --calm-elevated: light-dark(var(--calm-elevated-light), var(--calm-elevated-dark));
+    --calm-hairline: light-dark(var(--calm-hairline-light), var(--calm-hairline-dark));
+    --calm-hairline-strong: light-dark(var(--calm-hairline-strong-light), var(--calm-hairline-strong-dark));
+    --calm-heading: light-dark(var(--calm-heading-light), var(--calm-heading-dark));
+    --calm-body: light-dark(var(--calm-body-light), var(--calm-body-dark));
+    --calm-muted: light-dark(var(--calm-muted-light), var(--calm-muted-dark));
+    --calm-cta: light-dark(var(--calm-cta-light), var(--calm-cta-dark));
+    --calm-cta-hover: light-dark(var(--calm-cta-hover-light), var(--calm-cta-hover-dark));
+    --calm-cta-text: light-dark(var(--calm-cta-text-light), var(--calm-cta-text-dark));
+    --calm-cta-soft: light-dark(var(--calm-cta-soft-light), var(--calm-cta-soft-dark));
+    --calm-cta-border: light-dark(var(--calm-cta-border-light), var(--calm-cta-border-dark));
+    --calm-alert: light-dark(var(--calm-alert-light), var(--calm-alert-dark));
+    --calm-alert-soft: light-dark(var(--calm-alert-soft-light), var(--calm-alert-soft-dark));
+    --calm-alert-border: light-dark(var(--calm-alert-border-light), var(--calm-alert-border-dark));
+    --calm-tertiary: light-dark(var(--calm-tertiary-light), var(--calm-tertiary-dark));
+    --calm-tertiary-soft: light-dark(var(--calm-tertiary-soft-light), var(--calm-tertiary-soft-dark));
+    --calm-tertiary-border: light-dark(var(--calm-tertiary-border-light), var(--calm-tertiary-border-dark));
+    --calm-plot-grid: light-dark(var(--calm-plot-grid-light), var(--calm-plot-grid-dark));
+    --calm-plot-axis: light-dark(var(--calm-plot-axis-light), var(--calm-plot-axis-dark));
+    --calm-plot-label: light-dark(var(--calm-plot-label-light), var(--calm-plot-label-dark));
+    --calm-plot-trace: light-dark(var(--calm-plot-trace-light), var(--calm-plot-trace-dark));
+    --calm-slider-track: light-dark(var(--calm-slider-track-light), var(--calm-slider-track-dark));
+    --calm-focus-ring: light-dark(var(--calm-cta-light), var(--calm-cta-dark));
+    --calm-selection-bg: light-dark(var(--calm-selection-bg-light), var(--calm-selection-bg-dark));
+    --calm-selection-text: light-dark(var(--calm-heading-light), var(--calm-heading-dark));
+    --calm-scrollbar-thumb: light-dark(var(--calm-scrollbar-thumb-light), var(--calm-scrollbar-thumb-dark));
+    --calm-scrollbar-track: light-dark(var(--calm-scrollbar-track-light), var(--calm-scrollbar-track-dark));
+    --calm-scrim: light-dark(var(--calm-scrim-light), var(--calm-scrim-dark));
+  }
+}
+
+/* Re-specify inherited color/UI properties on .calm-themed subtree */
+.calm-themed {
+  background-color: var(--calm-ground);
+  color: var(--calm-heading);
   accent-color: var(--calm-cta);
+  scrollbar-color: var(--calm-scrollbar-thumb) var(--calm-scrollbar-track);
+}
+
+.calm-themed ::selection {
+  background-color: var(--calm-selection-bg);
+  color: var(--calm-selection-text);
+}
+
+.calm-themed .skip-link:focus-visible {
+  background: var(--calm-cta);
+  color: var(--calm-cta-text);
+  outline: 2px solid var(--calm-heading);
+  outline-offset: 2px;
+}
+
+@supports not (scrollbar-color: auto) {
+  .calm-themed {
+    scrollbar-width: auto;
+  }
+
+  .calm-themed::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  .calm-themed::-webkit-scrollbar-thumb {
+    background: var(--calm-scrollbar-thumb);
+    border-radius: 6px;
+  }
+
+  .calm-themed::-webkit-scrollbar-track {
+    background: var(--calm-scrollbar-track);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .calm-themed {
+    --calm-hairline-dark: #3F4652;
+    --calm-hairline-strong-dark: #64748B;
+    --calm-body-dark: #F5F5F5;
+    --calm-muted-dark: #D1D5DB;
+    --calm-hairline-light: #94A3B8;
+    --calm-hairline-strong-light: #475569;
+    --calm-body-light: #0F172A;
+    --calm-muted-light: #334155;
+  }
+}
+
+@media (forced-colors: active) {
+  .calm-themed {
+    --calm-ground: Canvas;
+    --calm-bar: Canvas;
+    --calm-bar-bg: Canvas;
+    --calm-card: Canvas;
+    --calm-elevated: Canvas;
+    --calm-hairline: CanvasText;
+    --calm-hairline-strong: CanvasText;
+    --calm-heading: CanvasText;
+    --calm-body: CanvasText;
+    --calm-muted: CanvasText;
+    --calm-focus-ring: Highlight;
+    --calm-shadow-sm: none;
+    --calm-shadow-md: none;
+  }
 }

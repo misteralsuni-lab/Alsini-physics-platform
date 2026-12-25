@@ -123,7 +123,7 @@ const AppContent = ({ session }) => {
     } else if (location.pathname === '/dev/ramp-lab') {
       document.title = 'Spec 1.5 Ramp Lab (QA) | EDUVLE';
     } else if (import.meta.env.DEV && location.pathname === '/dev/hero-calm') {
-      document.title = 'Calm Student Hero Preview (Dev) | EDUVLE';
+      document.title = 'EDUVLE | Edexcel IGCSE Physics Learning Studio';
     } else if (
       import.meta.env.DEV &&
       (location.pathname === '/dev/dashboard-calm' ||

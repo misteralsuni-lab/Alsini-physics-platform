@@ -13,8 +13,8 @@
   scroll-padding-block-start: calc(4rem + env(safe-area-inset-top, 0px));
 }
 
-.hero-calm-page :where(a:any-link, button, summary):focus-visible {
-  outline: 2px solid var(--calm-cta);
+.hero-calm-page :where(a:any-link, button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--calm-focus-ring);
   outline-offset: 2px;
 }
 
@@ -139,6 +139,7 @@
 .hero-calm-theme-btn:hover {
   background-color: var(--calm-elevated);
   border-color: var(--calm-cta-border);
+  box-shadow: var(--calm-shadow-sm);
 }
 
 .hero-calm-main {
@@ -296,6 +297,7 @@
 .hero-calm-btn--primary:hover {
   background-color: var(--calm-cta-hover);
   border-color: var(--calm-cta-hover);
+  box-shadow: var(--calm-shadow-sm);
 }
 
 .hero-calm-btn--secondary {
@@ -308,6 +310,7 @@
 .hero-calm-btn--secondary:hover {
   background-color: var(--calm-elevated);
   border-color: var(--calm-cta-border);
+  box-shadow: var(--calm-shadow-sm);
 }
 
 .hero-calm-muted-link {
@@ -343,6 +346,7 @@
   background-color: var(--calm-card);
   border: 1px solid var(--calm-hairline-strong);
   border-radius: 0.5rem;
+  box-shadow: var(--calm-shadow-sm);
   padding: clamp(1rem, 3cqi, 1.375rem);
   display: flex;
   flex-direction: column;
@@ -414,16 +418,70 @@
   background-color: var(--calm-cta);
 }
 
+.hero-calm-segment-dot {
+  display: inline-block;
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  border-radius: 9999px;
+  background-color: var(--calm-plot-axis);
+  flex-shrink: 0;
+}
+
+.hero-calm-segment-btn[aria-pressed="true"] .hero-calm-segment-dot {
+  background-color: var(--calm-cta);
+}
+
+.hero-calm-segment-speed {
+  color: var(--calm-body);
+}
+
+.hero-calm-segment-btn[aria-pressed="true"] .hero-calm-segment-speed {
+  color: var(--calm-cta);
+}
+
 .hero-calm-takeaway {
   background-color: var(--calm-ground);
   border: 1px solid var(--calm-hairline);
-  border-inline-start: 2px solid var(--calm-cta);
   border-radius: 0.375rem;
   padding: 0.75rem 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
   font-size: 0.875rem;
   line-height: 1.55;
   color: var(--calm-body);
   text-wrap: pretty;
+}
+
+.hero-calm-takeaway-calc {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--calm-muted);
+}
+
+.hero-calm-formula-expr {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  vertical-align: middle;
+}
+
+.hero-calm-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  vertical-align: middle;
+}
+
+.hero-calm-frac-num {
+  padding: 0 0.25rem 0.125rem;
+  border-block-end: 1px solid currentColor;
+}
+
+.hero-calm-frac-den {
+  padding: 0.125rem 0.25rem 0;
 }
 
 /* Native accessible chart data table disclosure */
@@ -465,6 +523,36 @@
 
 .hero-calm-disclosure[open] > summary::before {
   rotate: 0deg;
+}
+
+.hero-calm-disclosure::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.hero-calm-disclosure:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-calm-btn:active,
+  .hero-calm-theme-btn:active,
+  .hero-calm-segment-btn:active {
+    scale: 0.98;
+  }
+
+  .hero-calm-disclosure > summary::before {
+    transition: rotate 180ms var(--eduvle-ease-out);
+  }
+
+  .hero-calm-disclosure::details-content {
+    transition:
+      block-size 220ms var(--eduvle-ease-out),
+      content-visibility 220ms var(--eduvle-ease-out),
+      display 220ms var(--eduvle-ease-out);
+    transition-behavior: allow-discrete;
+  }
 }
 
 .hero-calm-table-wrap {
@@ -557,6 +645,7 @@
 .hero-calm-block-card:hover {
   border-color: var(--calm-cta-border);
   background-color: var(--calm-elevated);
+  box-shadow: var(--calm-shadow-sm);
 }
 
 .hero-calm-ramp-pill {
@@ -573,6 +662,9 @@
 }
 
 .hero-calm-formula-pill {
+  display: flex;
+  align-items: center;
+  min-block-size: 2.75rem;
   background-color: var(--calm-ground);
   border: 1px solid var(--calm-hairline);
   border-radius: 0.375rem;

@@ -2,12 +2,17 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   THEME_STORAGE_KEY,
+  CALM_THEME_META,
   normalizeTheme,
   isCalmThemeRoute,
   getStoredTheme,
   resolveInitialTheme,
+  syncThemeMeta,
   applyTheme,
   toggleThemeValue,
+  toggleCalmTheme,
+  subscribeToThemeChanges,
+  restoreLegacyDarkTheme,
 } from './theme.js';
 
 function createMemoryStorage(initial = {}) {
@@ -16,6 +21,27 @@ function createMemoryStorage(initial = {}) {
     getItem: (key) => (store.has(key) ? store.get(key) : null),
     setItem: (key, val) => store.set(key, String(val)),
     removeItem: (key) => store.delete(key),
+  };
+}
+
+function createMockDoc() {
+  const attrs = {
+    'meta[name="color-scheme"]': { content: 'dark' },
+    'meta[name="theme-color"]': { content: '#050505' },
+  };
+  return {
+    attrs,
+    querySelector(selector) {
+      if (!attrs[selector]) return null;
+      return {
+        setAttribute(name, val) {
+          attrs[selector][name] = val;
+        },
+        getAttribute(name) {
+          return attrs[selector][name];
+        },
+      };
+    },
   };
 }
 
@@ -44,13 +70,12 @@ describe('shared CSP-safe theme helpers (src/lib/theme.js)', () => {
     assert.equal(getStoredTheme(blocked), null);
   });
 
-  it('resolves initial theme: defaults to dark on legacy routes, respects stored or calm-route OS light preference', () => {
-    assert.equal(resolveInitialTheme({ storedTheme: null, pathname: '/', prefersLight: true }), 'dark');
-    assert.equal(resolveInitialTheme({ storedTheme: null, pathname: '/dashboard', prefersLight: true }), 'dark');
-    assert.equal(resolveInitialTheme({ storedTheme: null, pathname: '/dev/hero-calm', prefersLight: true }), 'light');
-    assert.equal(resolveInitialTheme({ storedTheme: null, pathname: '/dev/hero-calm', prefersLight: false }), 'dark');
-    assert.equal(resolveInitialTheme({ storedTheme: 'light', pathname: '/', prefersLight: false }), 'light');
-    assert.equal(resolveInitialTheme({ storedTheme: 'dark', pathname: '/dev/hero-calm', prefersLight: true }), 'dark');
+  it('resolves initial theme: defaults to Dark OLED (#050505) unless a valid stored preference exists', () => {
+    assert.equal(resolveInitialTheme({ storedTheme: null, pathname: '/' }), 'dark');
+    assert.equal(resolveInitialTheme({ storedTheme: null, pathname: '/dashboard' }), 'dark');
+    assert.equal(resolveInitialTheme({ storedTheme: null, pathname: '/dev/hero-calm' }), 'dark');
+    assert.equal(resolveInitialTheme({ storedTheme: 'light', pathname: '/dev/hero-calm' }), 'light');
+    assert.equal(resolveInitialTheme({ storedTheme: 'dark', pathname: '/dev/hero-calm' }), 'dark');
   });
 
   it('identifies calm theme routes accurately', () => {
@@ -60,19 +85,23 @@ describe('shared CSP-safe theme helpers (src/lib/theme.js)', () => {
     assert.equal(isCalmThemeRoute('/dashboard'), false);
   });
 
-  it('applyTheme updates root data-theme, persists valid values, and degrades gracefully on blocked storage', () => {
+  it('applyTheme updates root data-theme, persists valid values, syncs meta when requested, and degrades gracefully on blocked storage', () => {
     const fakeRoot = { dataset: {} };
     const mem = createMemoryStorage();
+    const doc = createMockDoc();
 
-    const appliedLight = applyTheme('light', { root: fakeRoot, storage: mem });
+    const appliedLight = applyTheme('light', { root: fakeRoot, storage: mem, doc, syncMeta: true });
     assert.equal(appliedLight, 'light');
     assert.equal(fakeRoot.dataset.theme, 'light');
     assert.equal(mem.getItem(THEME_STORAGE_KEY), 'light');
+    assert.equal(doc.attrs['meta[name="color-scheme"]'].content, CALM_THEME_META.light.colorScheme);
+    assert.equal(doc.attrs['meta[name="theme-color"]'].content, CALM_THEME_META.light.themeColor);
 
-    const appliedFallback = applyTheme('invalid', { root: fakeRoot, storage: mem });
+    const appliedFallback = applyTheme('invalid', { root: fakeRoot, storage: mem, doc, syncMeta: true });
     assert.equal(appliedFallback, 'dark');
     assert.equal(fakeRoot.dataset.theme, 'dark');
     assert.equal(mem.getItem(THEME_STORAGE_KEY), 'dark');
+    assert.equal(doc.attrs['meta[name="theme-color"]'].content, CALM_THEME_META.dark.themeColor);
 
     const blocked = {
       setItem: () => {
@@ -86,5 +115,66 @@ describe('shared CSP-safe theme helpers (src/lib/theme.js)', () => {
   it('toggleThemeValue switches cleanly between dark and light', () => {
     assert.equal(toggleThemeValue('dark'), 'light');
     assert.equal(toggleThemeValue('light'), 'dark');
+  });
+
+  it('toggleCalmTheme toggles between Dark OLED and Light Mineral Indigo and persists selection', () => {
+    const fakeRoot = { dataset: {} };
+    const mem = createMemoryStorage();
+    const doc = createMockDoc();
+
+    const toLight = toggleCalmTheme('dark', { root: fakeRoot, storage: mem, doc });
+    assert.equal(toLight, 'light');
+    assert.equal(mem.getItem(THEME_STORAGE_KEY), 'light');
+    assert.equal(fakeRoot.dataset.theme, 'light');
+    assert.equal(doc.attrs['meta[name="theme-color"]'].content, '#F8F9FB');
+
+    const backToDark = toggleCalmTheme('light', { root: fakeRoot, storage: mem, doc });
+    assert.equal(backToDark, 'dark');
+    assert.equal(mem.getItem(THEME_STORAGE_KEY), 'dark');
+    assert.equal(fakeRoot.dataset.theme, 'dark');
+    assert.equal(doc.attrs['meta[name="theme-color"]'].content, '#050505');
+  });
+
+  it('subscribeToThemeChanges syncs cross-tab storage events and cleans up listeners', () => {
+    let storageListener = null;
+    const mem = createMemoryStorage();
+
+    const fakeWin = {
+      location: { pathname: '/dev/hero-calm' },
+      localStorage: mem,
+      addEventListener(type, fn) {
+        if (type === 'storage') storageListener = fn;
+      },
+      removeEventListener(type, fn) {
+        if (type === 'storage' && storageListener === fn) storageListener = null;
+      },
+    };
+
+    const observed = [];
+    const unsubscribe = subscribeToThemeChanges((next) => observed.push(next), { win: fakeWin });
+
+    mem.setItem(THEME_STORAGE_KEY, 'light');
+    storageListener({ key: THEME_STORAGE_KEY });
+    assert.deepEqual(observed, ['light']);
+
+    mem.setItem(THEME_STORAGE_KEY, 'dark');
+    storageListener({ key: THEME_STORAGE_KEY });
+    assert.deepEqual(observed, ['light', 'dark']);
+
+    unsubscribe();
+    assert.equal(storageListener, null);
+  });
+
+  it('syncThemeMeta and restoreLegacyDarkTheme restore dark defaults without mutating storage', () => {
+    const fakeRoot = { dataset: { theme: 'light' } };
+    const doc = createMockDoc();
+    syncThemeMeta('light', { doc });
+    assert.equal(doc.attrs['meta[name="color-scheme"]'].content, 'light');
+
+    const restored = restoreLegacyDarkTheme({ root: fakeRoot, doc });
+    assert.equal(restored, 'dark');
+    assert.equal(fakeRoot.dataset.theme, 'dark');
+    assert.equal(doc.attrs['meta[name="color-scheme"]'].content, 'dark');
+    assert.equal(doc.attrs['meta[name="theme-color"]'].content, '#050505');
   });
 });

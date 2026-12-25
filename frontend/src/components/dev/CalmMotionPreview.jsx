@@ -22,8 +22,13 @@ const JOURNEY_STAGES = [
     t2: 4,
     d2: 6,
     takeawayTitle: 'Straight sloped line:',
-    takeawayBody:
-      'Distance rises 6.0 m in 4.0 s, giving a steady speed of 1.5 m/s (gradient = distance / time).',
+    takeawayBody: 'Distance increases by 6.0 m in 4.0 s, giving a steady speed of 1.5 m/s.',
+    fraction: {
+      num: '6.0 m',
+      den: '4.0 s',
+      result: '1.5 m/s',
+      ariaLabel: 'speed equals 6.0 metres divided by 4.0 seconds equals 1.5 metres per second',
+    },
   },
   {
     id: 'rest',
@@ -35,8 +40,13 @@ const JOURNEY_STAGES = [
     t2: 7,
     d2: 6,
     takeawayTitle: 'Flat horizontal line:',
-    takeawayBody:
-      'Distance stays at 6.0 m for 3.0 s, so the gradient is zero and the toy car is stationary.',
+    takeawayBody: 'Distance stays at 6.0 m for 3.0 s, so the gradient is zero and the toy car is stationary.',
+    fraction: {
+      num: '0.0 m',
+      den: '3.0 s',
+      result: '0.0 m/s',
+      ariaLabel: 'speed equals 0.0 metres divided by 3.0 seconds equals 0.0 metres per second',
+    },
   },
   {
     id: 'faster',
@@ -48,8 +58,13 @@ const JOURNEY_STAGES = [
     t2: 10,
     d2: 12,
     takeawayTitle: 'Steeper straight line:',
-    takeawayBody:
-      'Distance rises 6.0 m in just 3.0 s, giving a steeper gradient and a faster speed of 2.0 m/s.',
+    takeawayBody: 'Distance increases by 6.0 m in 3.0 s, giving a steeper gradient and a faster speed of 2.0 m/s.',
+    fraction: {
+      num: '6.0 m',
+      den: '3.0 s',
+      result: '2.0 m/s',
+      ariaLabel: 'speed equals 6.0 metres divided by 3.0 seconds equals 2.0 metres per second',
+    },
   },
 ];
 
@@ -64,6 +79,12 @@ export default function CalmMotionPreview() {
 
   const xOf = (t) => PAD.left + (t / preset.tMax) * PLOT_W;
   const yOf = (d) => PAD.top + PLOT_H - (d / preset.dMax) * PLOT_H;
+
+  const x1 = xOf(activeStage.t1);
+  const y1 = yOf(activeStage.d1);
+  const x2 = xOf(activeStage.t2);
+  const y2 = yOf(activeStage.d2);
+  const isSloped = activeStage.d2 !== activeStage.d1;
 
   const fullTracePoints = preset.dtPoints
     .map((pt) => `${xOf(pt.t).toFixed(1)},${yOf(pt.y).toFixed(1)}`)
@@ -115,7 +136,7 @@ export default function CalmMotionPreview() {
                   x={PAD.left - 8}
                   y={py + 3.5}
                   textAnchor="end"
-                  fill="var(--calm-muted)"
+                  fill="var(--calm-plot-label)"
                   fontSize="10.5"
                   fontFamily="JetBrains Mono, monospace"
                 >
@@ -142,7 +163,7 @@ export default function CalmMotionPreview() {
                   x={px}
                   y={SVG_H - 12}
                   textAnchor="middle"
-                  fill="var(--calm-muted)"
+                  fill="var(--calm-plot-label)"
                   fontSize="10.5"
                   fontFamily="JetBrains Mono, monospace"
                 >
@@ -174,8 +195,9 @@ export default function CalmMotionPreview() {
           <text
             x={PAD.left + 8}
             y={PAD.top + 11}
-            fill="var(--calm-body)"
+            fill="var(--calm-plot-label)"
             fontSize="10.5"
+            fontWeight="500"
             fontFamily="JetBrains Mono, monospace"
           >
             Distance (m)
@@ -184,12 +206,22 @@ export default function CalmMotionPreview() {
             x={SVG_W - PAD.right}
             y={PAD.top + PLOT_H - 8}
             textAnchor="end"
-            fill="var(--calm-body)"
+            fill="var(--calm-plot-label)"
             fontSize="10.5"
+            fontWeight="500"
             fontFamily="JetBrains Mono, monospace"
           >
             Time (s)
           </text>
+
+          {/* Subtle active-interval highlight band */}
+          <rect
+            x={x1}
+            y={PAD.top}
+            width={Math.max(0, x2 - x1)}
+            height={PLOT_H}
+            fill="var(--calm-cta-soft)"
+          />
 
           {/* Subtle full journey trace */}
           <polyline
@@ -201,12 +233,36 @@ export default function CalmMotionPreview() {
             strokeLinejoin="round"
           />
 
+          {/* Static rise/run gradient guide for sloped segments (Spec 1.3-1.4) */}
+          {isSloped && (
+            <g aria-hidden="true">
+              <line
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y1}
+                stroke="var(--calm-cta-border)"
+                strokeWidth="1.25"
+                strokeDasharray="4 3"
+              />
+              <line
+                x1={x2}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                stroke="var(--calm-cta-border)"
+                strokeWidth="1.25"
+                strokeDasharray="4 3"
+              />
+            </g>
+          )}
+
           {/* Selected segment highlight */}
           <line
-            x1={xOf(activeStage.t1)}
-            y1={yOf(activeStage.d1)}
-            x2={xOf(activeStage.t2)}
-            y2={yOf(activeStage.d2)}
+            x1={x1}
+            y1={y1}
+            x2={x2}
+            y2={y2}
             stroke="var(--calm-cta)"
             strokeWidth="3.5"
             strokeLinecap="round"
@@ -214,16 +270,16 @@ export default function CalmMotionPreview() {
 
           {/* Start and end markers for selected segment */}
           <circle
-            cx={xOf(activeStage.t1)}
-            cy={yOf(activeStage.d1)}
+            cx={x1}
+            cy={y1}
             r="4.5"
             fill="var(--calm-ground)"
             stroke="var(--calm-cta)"
             strokeWidth="2.25"
           />
           <circle
-            cx={xOf(activeStage.t2)}
-            cy={yOf(activeStage.d2)}
+            cx={x2}
+            cy={y2}
             r="4.5"
             fill="var(--calm-cta)"
             stroke="var(--calm-ground)"
@@ -249,22 +305,13 @@ export default function CalmMotionPreview() {
               className="hero-calm-segment-btn"
             >
               <span className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums">
-                <span
-                  aria-hidden="true"
-                  className="inline-block w-1.5 h-1.5 rounded-full"
-                  style={{
-                    backgroundColor: isSelected ? 'var(--calm-cta)' : 'var(--calm-plot-axis)',
-                  }}
-                />
+                <span aria-hidden="true" className="hero-calm-segment-dot" />
                 <span>{stage.interval}</span>
               </span>
               <span className="font-display text-xs font-semibold leading-snug">
                 {stage.label}
               </span>
-              <span
-                className="font-mono text-xs tabular-nums"
-                style={{ color: isSelected ? 'var(--calm-cta)' : 'var(--calm-body)' }}
-              >
+              <span className="font-mono text-xs tabular-nums hero-calm-segment-speed">
                 {stage.speed}
               </span>
             </button>
@@ -272,18 +319,39 @@ export default function CalmMotionPreview() {
         })}
       </div>
 
-      {/* Single calm takeaway sentence */}
+      {/* Single takeaway sentence + stacked gradient calculation */}
       <div className="hero-calm-takeaway" aria-live="polite">
-        <strong className="font-semibold hero-calm-heading-text">
-          {activeStage.takeawayTitle}
-        </strong>{' '}
-        <span>{activeStage.takeawayBody}</span>
+        <p className="m-0">
+          <strong className="font-semibold hero-calm-heading-text">
+            {activeStage.takeawayTitle}
+          </strong>{' '}
+          <span>{activeStage.takeawayBody}</span>
+        </p>
+        <div
+          className="hero-calm-takeaway-calc"
+          aria-label={activeStage.fraction.ariaLabel}
+        >
+          <span className="hero-calm-formula-expr" aria-hidden="true">
+            <span>speed =</span>
+            <span className="hero-calm-frac">
+              <span className="hero-calm-frac-num">{activeStage.fraction.num}</span>
+              <span className="hero-calm-frac-den">{activeStage.fraction.den}</span>
+            </span>
+            <span>=</span>
+            <span className="hero-calm-cta-text font-semibold">{activeStage.fraction.result}</span>
+          </span>
+        </div>
       </div>
 
       {/* Semantic data table alternative (WCAG 1.1.1) tucked inside native <details> */}
       <details className="hero-calm-disclosure">
         <summary>View graph data table</summary>
-        <div className="hero-calm-table-wrap">
+        <div
+          className="hero-calm-table-wrap"
+          role="region"
+          aria-label="Toy car distance-time stages data table"
+          tabIndex={0}
+        >
           <table className="hero-calm-table">
             <caption>Toy car distance-time stages</caption>
             <thead>

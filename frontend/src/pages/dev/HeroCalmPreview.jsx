@@ -15,10 +15,11 @@ import { EduvleBrandMark } from '../../components/Navbar';
 import CalmMotionPreview from '../../components/dev/CalmMotionPreview';
 import { isOpenPreviewMode } from '../../lib/authHelpers';
 import {
-  THEME_STORAGE_KEY,
   applyTheme,
   resolveInitialTheme,
-  toggleThemeValue,
+  restoreLegacyDarkTheme,
+  subscribeToThemeChanges,
+  toggleCalmTheme,
 } from '../../lib/theme';
 import './heroCalm.css';
 
@@ -34,9 +35,9 @@ const SESSION_STEPS = [
       'Inspect straight-line gradients, shaded areas, or the Ramp Lab investigation one guided step at a time.',
   },
   {
-    step: '3. Calm Exam Check (5 min)',
+    step: '3. Clear Exam Check (5 min)',
     detail:
-      'Finish an untimed mark-scheme check with step-by-step hints from your docked AI Physics Tutor.',
+      'Finish an untimed mark-scheme check with step-by-step hints from your on-demand AI Physics Tutor.',
   },
 ];
 
@@ -45,7 +46,12 @@ const CHAPTER_1_BLOCKS = [
     block: 'Block 1',
     duration: '~5 min',
     title: 'Distance-Time Graphs & Speed',
-    formula: 'v = s / t',
+    formula: {
+      lhs: 'v =',
+      num: 's',
+      den: 't',
+      ariaLabel: 'speed v equals distance moved s divided by time taken t',
+    },
     outcome:
       'Read speed from straight-line gradients and tell distance apart from displacement.',
   },
@@ -53,7 +59,12 @@ const CHAPTER_1_BLOCKS = [
     block: 'Block 2',
     duration: '~5 min',
     title: 'Practical & Acceleration',
-    formula: 'a = (v - u) / t',
+    formula: {
+      lhs: 'a =',
+      num: 'v - u',
+      den: 't',
+      ariaLabel: 'acceleration a equals v minus u divided by time taken t',
+    },
     pill: 'Ramp Lab',
     outcome:
       'Investigate a toy car on a ramp with light gates and calculate acceleration.',
@@ -62,7 +73,10 @@ const CHAPTER_1_BLOCKS = [
     block: 'Block 3',
     duration: '~5 min',
     title: 'Velocity-Time Graphs',
-    formula: 'gradient = a · area = s',
+    formula: {
+      text: 'gradient = a · area = s',
+      ariaLabel: 'gradient equals acceleration a and area equals distance s',
+    },
     outcome:
       'Find acceleration from slope and distance from shaded areas under the graph.',
   },
@@ -70,7 +84,10 @@ const CHAPTER_1_BLOCKS = [
     block: 'Block 4',
     duration: '~5 min',
     title: 'Uniform Acceleration',
-    formula: 'v² = u² + 2as',
+    formula: {
+      text: 'v² = u² + 2as',
+      ariaLabel: 'v squared equals u squared plus 2 a s',
+    },
     outcome:
       'Solve constant-acceleration questions using clear u, v, a, s checklists.',
   },
@@ -87,7 +104,7 @@ const UPCOMING_UNITS = [
 const ADULTS_ITEMS = [
   {
     icon: BookOpen,
-    title: 'Pearson Edexcel IGCSE Physics (4XPH1) alignment',
+    title: 'Pearson Edexcel IGCSE Physics (4PH1 & 4XPH1) alignment',
     body:
       'Every graph, worked step, and mark-scheme prompt stays strictly within the taught syllabus with zero out-of-scope distractions.',
   },
@@ -95,13 +112,13 @@ const ADULTS_ITEMS = [
     icon: ShieldCheck,
     title: 'Cognitive-load design & Socratic AI guardrails',
     body:
-      'Untimed checks, crisp scannable steps, Ctrl+K quick jump, and a docked AI Tutor that coaches with hints instead of dumping answers.',
+      'Untimed checks, crisp scannable steps, Ctrl+K quick jump, and an on-demand AI Physics Tutor that coaches with hints instead of dumping answers.',
   },
   {
     icon: Sparkles,
     title: 'Free student access + Edexcel A-Level Physics Coming Soon',
     body:
-      'Chapter 1 is free for students today, with Edexcel A-Level Physics in development. Follow release updates on Telegram.',
+      'Try lessons and virtual labs free, no account needed. Sign in free for AI hints, past-paper quizzes, and saved progress. Edexcel A-Level Physics coming soon.',
     telegramHref: 'https://t.me/+K6arhuYMZss2YzE0',
   },
 ];
@@ -120,23 +137,22 @@ export default function HeroCalmPreview({
   const isLight = theme === 'light';
 
   const handleToggleTheme = () => {
-    setTheme((prev) => applyTheme(toggleThemeValue(prev)));
+    setTheme((prev) => toggleCalmTheme(prev));
   };
 
-  // Keep DOM attribute and cross-tab storage synchronized while leaving live `/` dark on unmount.
+  // Sync DOM attribute + <meta> tags while mounted; restore dark defaults on unmount so live `/` stays dark.
   useEffect(() => {
-    applyTheme(theme, { persist: false });
+    applyTheme(theme, { persist: false, syncMeta: true });
   }, [theme]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const handleStorage = (event) => {
-      if (event.key === null || event.key === THEME_STORAGE_KEY) {
-        setTheme(resolveInitialTheme());
-      }
+    const unsubscribe = subscribeToThemeChanges((nextTheme) => {
+      setTheme(nextTheme);
+    });
+    return () => {
+      unsubscribe();
+      restoreLegacyDarkTheme();
     };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
   return (
@@ -200,16 +216,16 @@ export default function HeroCalmPreview({
             <div className="hero-calm-copy" data-calm-above-fold-copy="true">
               <p className="hero-calm-eyebrow">
                 <span className="hero-calm-eyebrow-dot" aria-hidden="true" />
-                <span>Edexcel IGCSE Physics · 4XPH1</span>
+                <span>Edexcel IGCSE Physics · 4PH1 &amp; 4XPH1</span>
               </p>
 
               <h1 id="calm-hero-heading" tabIndex={-1} className="hero-calm-h1">
                 Understand IGCSE Physics,{' '}
-                <span className="hero-calm-cta-text">one calm step</span> at a time.
+                <span className="hero-calm-cta-text">one step</span> at a time.
               </h1>
 
               <p className="hero-calm-lead">
-                Interactive motion graphs, clear worked steps, and a calm AI Physics Tutor built for Pearson Edexcel IGCSE.
+                Interactive motion graphs, clear worked steps, and a focused AI Physics Tutor for Pearson Edexcel IGCSE.
               </p>
 
               <div className="hero-calm-actions">
@@ -228,7 +244,7 @@ export default function HeroCalmPreview({
               </div>
 
               <p className="hero-calm-micro-proof">
-                No account needed · Free preview
+                Try lessons and virtual labs free, no account needed. Sign in free for AI hints, past-paper quizzes, and saved progress.
               </p>
             </div>
 
@@ -271,7 +287,7 @@ export default function HeroCalmPreview({
                 Unit 1 · Chapter 1
               </p>
               <h2 className="hero-calm-h2">
-                Movement and Position in four calm blocks.
+                Movement and Position in four focused blocks.
               </h2>
               <p className="text-sm sm:text-base hero-calm-muted-text leading-relaxed text-pretty m-0">
                 Start with interactive graphs and the Ramp Lab practical, then check your method at your own pace.
@@ -299,7 +315,22 @@ export default function HeroCalmPreview({
                     )}
                   </div>
 
-                  <div className="hero-calm-formula-pill">{item.formula}</div>
+                  <div
+                    className="hero-calm-formula-pill"
+                    aria-label={item.formula.ariaLabel}
+                  >
+                    {item.formula.num ? (
+                      <span className="hero-calm-formula-expr" aria-hidden="true">
+                        <span>{item.formula.lhs}</span>
+                        <span className="hero-calm-frac">
+                          <span className="hero-calm-frac-num">{item.formula.num}</span>
+                          <span className="hero-calm-frac-den">{item.formula.den}</span>
+                        </span>
+                      </span>
+                    ) : (
+                      <span aria-hidden="true">{item.formula.text}</span>
+                    )}
+                  </div>
 
                   <p className="text-sm hero-calm-body-text leading-relaxed text-pretty m-0">
                     {item.outcome}
@@ -397,6 +428,7 @@ export default function HeroCalmPreview({
             <button
               type="button"
               aria-pressed={isLight}
+              aria-label={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
               onClick={handleToggleTheme}
               className="hero-calm-theme-btn"
             >
@@ -408,9 +440,11 @@ export default function HeroCalmPreview({
               <span>{isLight ? 'Dark Mode' : 'Light Mode'}</span>
             </button>
 
-            <Link to="/" className="hero-calm-footer-link font-mono text-xs">
-              Compare live /
-            </Link>
+            {import.meta.env.DEV && (
+              <Link to="/" className="hero-calm-footer-link font-mono text-xs">
+                Compare: live /
+              </Link>
+            )}
           </div>
         </div>
       </footer>
