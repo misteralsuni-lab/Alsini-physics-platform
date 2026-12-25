@@ -16,10 +16,11 @@ import {
   resolveTeacherDevMode,
 } from '../../lib/authHelpers';
 import {
-  THEME_STORAGE_KEY,
   applyTheme,
   resolveInitialTheme,
-  toggleThemeValue,
+  restoreLegacyDarkTheme,
+  subscribeToThemeChanges,
+  toggleCalmTheme,
 } from '../../lib/theme';
 import {
   CALM_TUTOR_WIDTH_STORAGE_KEY,
@@ -52,27 +53,26 @@ export default function DashboardCalmPreview({ session = null, isOpenPreview = f
   const isPreviewGuest = isPreviewGuestSession(session, openPreviewActive || !session);
   const canToggleTeacherMode = canUseTeacherDevMode(currentUser, import.meta.env.DEV);
 
-  // Shared CSP-safe Dark/Light theme layer (09b876b)
+  // Shared CSP-safe Dark/Light theme engine (Pass 1 finalized tokens)
   const [theme, setTheme] = useState(() => resolveInitialTheme());
   const isLight = theme === 'light';
 
   const handleToggleTheme = useCallback(() => {
-    setTheme((prev) => applyTheme(toggleThemeValue(prev)));
+    setTheme((prev) => toggleCalmTheme(prev));
   }, []);
 
   useEffect(() => {
-    applyTheme(theme, { persist: false });
+    applyTheme(theme, { persist: false, syncMeta: true });
   }, [theme]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const handleStorage = (event) => {
-      if (event.key === null || event.key === THEME_STORAGE_KEY) {
-        setTheme(resolveInitialTheme());
-      }
+    const unsubscribe = subscribeToThemeChanges((nextTheme) => {
+      setTheme(nextTheme);
+    });
+    return () => {
+      unsubscribe();
+      restoreLegacyDarkTheme();
     };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
   // View state: 'focus' (D2 ZPD Launchpad) vs 'study' (Active Study Shell)
@@ -335,7 +335,6 @@ export default function DashboardCalmPreview({ session = null, isOpenPreview = f
         blocks={blocks}
         activeBlockId={activeBlock?.id || null}
         completedBlockIds={completedBlockIds}
-        progressPercent={zpd.percentComplete}
         isTeacherMode={isTeacherMode}
         isChapter1RampLab={isChapter1RampLab}
         isSyllabusOpen={isSyllabusOpen}
@@ -352,7 +351,7 @@ export default function DashboardCalmPreview({ session = null, isOpenPreview = f
 
       <div className="calm-stage-body">
         <main id="calm-workspace-main" tabIndex={-1} className="calm-main-column">
-          <div className="calm-scroll-viewport">
+          <div className="calm-scroll-viewport" data-calm-scroll="true">
             {viewMode === 'focus' ? (
               <ZpdFocusHome
                 chapterTitle={chapterTitle}

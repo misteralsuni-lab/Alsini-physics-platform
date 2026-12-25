@@ -24,11 +24,12 @@ import {
   computeVTAreaDecomposition,
   evaluateMotionStoryMatches,
   buildSafeInteractiveState,
+  buildCleanAxisTicks,
 } from '../../lib/kinematicsMath';
 
 const SVG_W = 580;
-const SVG_H = 236;
-const PAD = { left: 50, right: 24, top: 20, bottom: 34 };
+const SVG_H = 228;
+const PAD = { left: 50, right: 24, top: 18, bottom: 42 };
 const PLOT_W = SVG_W - PAD.left - PAD.right;
 const PLOT_H = SVG_H - PAD.top - PAD.bottom;
 
@@ -40,31 +41,26 @@ function makeScales(tMax, yMax) {
     const rect = svgEl.getBoundingClientRect();
     if (!rect.width) return 0;
     const svgX = ((clientX - rect.left) / rect.width) * SVG_W;
-    const ratio = (svgX - PAD.left) / PLOT_W;
-    return clamp(ratio * tMax, 0, tMax);
+    return clamp(((svgX - PAD.left) / PLOT_W) * tMax, 0, tMax);
   };
   return { xOf, yOf, tFromClientX };
-}
-
-function buildTicks(maxVal, count = 5) {
-  const step = maxVal / count;
-  const out = [];
-  for (let i = 0; i <= count; i += 1) {
-    out.push(roundTo(step * i, 1));
-  }
-  return out;
 }
 
 export default function InteractiveKinematicsGraph({
   block,
   isTeacherMode = false,
+  calmVariant = false,
   onSyncTutor,
 }) {
   const blockIndex = block?.block_index || 1;
   const preset = CHAPTER1_GRAPH_PRESETS[blockIndex] || CHAPTER1_GRAPH_PRESETS[1];
+  const isBlock1CalmDtOnly = calmVariant && blockIndex === 1;
 
   const [graphMode, setGraphMode] = useState(preset.defaultGraphMode);
-  const [currentTime, setCurrentTime] = useState(preset.defaultCaliper?.t2 ?? 0);
+  const activeGraphMode = isBlock1CalmDtOnly ? 'd-t' : graphMode;
+  const [currentTime, setCurrentTime] = useState(() =>
+    roundTo(((preset.defaultCaliper?.t1 ?? 0) + (preset.defaultCaliper?.t2 ?? 0)) / 2, 1)
+  );
   const [isPlaying, setIsPlaying] = useState(false);
 
   // Gradient calipers state
@@ -136,11 +132,11 @@ export default function InteractiveKinematicsGraph({
     return evaluatePiecewiseGradient(preset.vtPoints, currentTime);
   }, [preset, currentTime]);
 
-  // Caliper operates on the active primary graph (d-t when graphMode==='d-t', otherwise v-t)
-  const caliperOnVT = graphMode === 'v-t' || (graphMode === 'synced' && !preset.dtPoints);
+  // Caliper operates on the active primary graph (d-t when activeGraphMode==='d-t', otherwise v-t)
+  const caliperOnVT = activeGraphMode === 'v-t' || (activeGraphMode === 'synced' && !preset.dtPoints);
   const caliperValueAt = useCallback(
-    (t) => {
-      if (caliperOnVT) return evaluatePiecewise(vtSeries, t);
+    (t, side = 'left') => {
+      if (caliperOnVT) return evaluatePiecewise(vtSeries, t, { side });
       return preset.dtPoints
         ? evaluatePiecewise(preset.dtPoints, t)
         : integratePiecewiseVT(vtSeries, t, 0);
@@ -148,14 +144,14 @@ export default function InteractiveKinematicsGraph({
     [caliperOnVT, vtSeries, preset.dtPoints]
   );
 
-  const caliperData = useMemo(
-    () =>
-      computeCaliperGradient(
-        { t: caliperT1, y: caliperValueAt(caliperT1) },
-        { t: caliperT2, y: caliperValueAt(caliperT2) }
-      ),
-    [caliperT1, caliperT2, caliperValueAt]
-  );
+  const caliperData = useMemo(() => {
+    const tLow = Math.min(caliperT1, caliperT2);
+    const tHigh = Math.max(caliperT1, caliperT2);
+    return computeCaliperGradient(
+      { t: tLow, y: caliperValueAt(tLow, 'right') },
+      { t: tHigh, y: caliperValueAt(tHigh, 'left') }
+    );
+  }, [caliperT1, caliperT2, caliperValueAt]);
 
   const areaData = useMemo(
     () => computeVTAreaDecomposition(vtSeries, areaStart, areaEnd),
@@ -169,9 +165,9 @@ export default function InteractiveKinematicsGraph({
 
   const dtScales = useMemo(() => makeScales(preset.tMax, preset.dMax), [preset.tMax, preset.dMax]);
   const vtScales = useMemo(() => makeScales(preset.tMax, preset.vMax), [preset.tMax, preset.vMax]);
-  const tTicks = useMemo(() => buildTicks(preset.tMax, 5), [preset.tMax]);
-  const dTicks = useMemo(() => buildTicks(preset.dMax, 4), [preset.dMax]);
-  const vTicks = useMemo(() => buildTicks(preset.vMax, 4), [preset.vMax]);
+  const tTicks = useMemo(() => buildCleanAxisTicks(preset.tMax, 5), [preset.tMax]);
+  const dTicks = useMemo(() => buildCleanAxisTicks(preset.dMax, 4), [preset.dMax]);
+  const vTicks = useMemo(() => buildCleanAxisTicks(preset.vMax, preset.vMax === 3 ? 6 : 4), [preset.vMax]);
 
   const snapTime = useCallback(
     (rawT) => {
@@ -217,7 +213,7 @@ export default function InteractiveKinematicsGraph({
             : preset.formulaRef;
 
       const graphPayload = {
-        graphType: graphMode,
+        graphType: activeGraphMode,
         t: roundTo(currentTime, 2),
         ...(showCalipers
           ? {
@@ -227,7 +223,7 @@ export default function InteractiveKinematicsGraph({
               },
             }
           : {}),
-        ...(showArea && graphMode !== 'd-t'
+        ...(showArea && activeGraphMode !== 'd-t'
           ? {
               shadedArea: {
                 tStart: areaData.tStart,
@@ -249,12 +245,12 @@ export default function InteractiveKinematicsGraph({
         graph: graphPayload,
       });
 
-      let label = `${graphMode.toUpperCase()} Graph · t = ${roundTo(currentTime, 1)} s`;
+      let label = `${activeGraphMode.toUpperCase()} Graph · t = ${roundTo(currentTime, 1)} s`;
       let detail = `Position ${roundTo(currentDistance, 1)} m · Speed ${roundTo(currentVelocity, 1)} m/s`;
       if (focusKind === 'caliper' && caliperData.isValid) {
         const unit = caliperOnVT ? 'm/s²' : 'm/s';
         label = `${caliperOnVT ? 'v-t' : 'd-t'} Gradient Caliper · ${caliperData.gradient} ${unit}`;
-        detail = `Measured from t = ${caliperData.p1.t} s to ${caliperData.p2.t} s (Δy = ${caliperData.deltaY}, Δt = ${caliperData.deltaT} s).`;
+        detail = `Measured from t = ${caliperData.p1.t} s to ${caliperData.p2.t} s (${caliperOnVT ? 'v - u' : 's'} = ${caliperData.deltaY} ${caliperOnVT ? 'm/s' : 'm'}, t = ${caliperData.deltaT} s).`;
       } else if (focusKind === 'area') {
         label = `v-t Shaded Area · ${areaData.totalArea} m`;
         detail = `Shaded from ${areaData.tStart} s to ${areaData.tEnd} s (Rectangle ${areaData.rectangleArea} m + Triangle ${areaData.triangleArea} m).`;
@@ -276,7 +272,7 @@ export default function InteractiveKinematicsGraph({
       onSyncTutor,
       block,
       preset,
-      graphMode,
+      activeGraphMode,
       currentTime,
       currentDistance,
       currentVelocity,
@@ -305,7 +301,7 @@ export default function InteractiveKinematicsGraph({
     const yTicks = isVT ? vTicks : dTicks;
     const yUnit = isVT ? 'm/s' : 'm';
     const yAxisTitle = isVT ? 'Velocity (m/s)' : 'Distance (m)';
-    const traceColor = isVT ? '#FF6B35' : '#00D4AA';
+    const traceColor = isVT ? 'var(--calm-alert, #FF6B35)' : 'var(--calm-cta, #00D4AA)';
     const polyline = isVT ? vtPolyline : dtPolyline;
     const clickableVertices = isVT ? vtSeries : preset.dtPoints || [];
     const currentY = isVT ? currentVelocity : currentDistance;
@@ -320,7 +316,7 @@ export default function InteractiveKinematicsGraph({
             <span className="text-[#F5F5F5]">{isVT ? 'Velocity-Time (v-t)' : 'Distance-Time (d-t)'}</span>
           </span>
           <span className="tabular-nums text-[#9CA3AF]">
-            t = {currentTime.toFixed(1)} s · {isVT ? `v = ${currentVelocity.toFixed(1)} m/s` : `d = ${currentDistance.toFixed(1)} m`}
+            t = {currentTime.toFixed(1)} s · {isVT ? `v = ${currentVelocity.toFixed(1)} m/s` : `s = ${currentDistance.toFixed(1)} m`}
           </span>
         </div>
 
@@ -336,7 +332,7 @@ export default function InteractiveKinematicsGraph({
             setIsPlaying(false);
             setCurrentTime(t);
           }}
-          className="w-full h-auto bg-[#050505] border border-white/[0.08] rounded-md touch-none cursor-crosshair select-none"
+          className={`w-full h-auto bg-[#050505] border border-white/[0.08] rounded-md touch-none cursor-crosshair select-none ${calmVariant ? 'max-h-[176px]' : ''}`}
         >
           {/* Vertical Gridlines */}
           {tTicks.map((tv) => (
@@ -346,18 +342,18 @@ export default function InteractiveKinematicsGraph({
                 y1={PAD.top}
                 x2={scales.xOf(tv)}
                 y2={PAD.top + PLOT_H}
-                stroke="rgba(255,255,255,0.06)"
+                stroke="var(--calm-plot-grid, rgba(255,255,255,0.06))"
                 strokeWidth="1"
               />
               <text
                 x={scales.xOf(tv)}
-                y={SVG_H - 12}
+                y={PAD.top + PLOT_H + 14}
                 textAnchor="middle"
-                fill="#6B7280"
+                fill="var(--calm-plot-label, #6B7280)"
                 fontSize="10"
                 fontFamily="JetBrains Mono, monospace"
               >
-                {tv}s
+                {tv} s
               </text>
             </g>
           ))}
@@ -370,14 +366,14 @@ export default function InteractiveKinematicsGraph({
                 y1={scales.yOf(yv)}
                 x2={PAD.left + PLOT_W}
                 y2={scales.yOf(yv)}
-                stroke="rgba(255,255,255,0.06)"
+                stroke="var(--calm-plot-grid, rgba(255,255,255,0.06))"
                 strokeWidth="1"
               />
               <text
                 x={PAD.left - 8}
                 y={scales.yOf(yv) + 3}
                 textAnchor="end"
-                fill="#6B7280"
+                fill="var(--calm-plot-label, #6B7280)"
                 fontSize="10"
                 fontFamily="JetBrains Mono, monospace"
               >
@@ -386,17 +382,12 @@ export default function InteractiveKinematicsGraph({
             </g>
           ))}
 
-          {/* Axis Labels */}
-          <text
-            x={14}
-            y={PAD.top + PLOT_H / 2}
-            textAnchor="middle"
-            transform={`rotate(-90 14 ${PAD.top + PLOT_H / 2})`}
-            fill="#6B7280"
-            fontSize="9.5"
-            fontFamily="IBM Plex Sans, sans-serif"
-          >
+          {/* Axis Labels (Y-axis + X-axis "Time (s)") */}
+          <text x={14} y={PAD.top + PLOT_H / 2} textAnchor="middle" transform={`rotate(-90 14 ${PAD.top + PLOT_H / 2})`} fill="var(--calm-plot-label, #6B7280)" fontSize="9.5" fontFamily="IBM Plex Sans, sans-serif">
             {yAxisTitle}
+          </text>
+          <text x={PAD.left + PLOT_W / 2} y={SVG_H - 5} textAnchor="middle" fill="var(--calm-plot-label, #6B7280)" fontSize="9.5" fontFamily="IBM Plex Sans, sans-serif">
+            Time (s)
           </text>
 
           {/* Shaded v-t Area Decomposition (Rectangle + Triangle) */}
@@ -417,9 +408,9 @@ export default function InteractiveKinematicsGraph({
                       y={yBase}
                       width={Math.max(0, x2 - x1)}
                       height={Math.max(0, yZero - yBase)}
-                      fill="#00D4AA"
+                      fill="var(--calm-cta, #00D4AA)"
                       fillOpacity="0.16"
-                      stroke="#00D4AA"
+                      stroke="var(--calm-cta, #00D4AA)"
                       strokeOpacity="0.35"
                       strokeWidth="1"
                     />
@@ -427,9 +418,9 @@ export default function InteractiveKinematicsGraph({
                   {piece.triangleArea > 0 && (
                     <polygon
                       points={`${x1},${yBase} ${x1},${yStart} ${x2},${yEnd} ${x2},${yBase}`}
-                      fill="#6C5CE7"
+                      fill="var(--calm-tertiary, #6C5CE7)"
                       fillOpacity="0.24"
-                      stroke="#6C5CE7"
+                      stroke="var(--calm-tertiary, #6C5CE7)"
                       strokeOpacity="0.5"
                       strokeWidth="1"
                     />
@@ -444,7 +435,7 @@ export default function InteractiveKinematicsGraph({
             y1={PAD.top}
             x2={PAD.left}
             y2={PAD.top + PLOT_H}
-            stroke="rgba(255,255,255,0.25)"
+            stroke="var(--calm-plot-axis, rgba(255,255,255,0.25))"
             strokeWidth="1.2"
           />
           <line
@@ -452,7 +443,7 @@ export default function InteractiveKinematicsGraph({
             y1={PAD.top + PLOT_H}
             x2={PAD.left + PLOT_W}
             y2={PAD.top + PLOT_H}
-            stroke="rgba(255,255,255,0.25)"
+            stroke="var(--calm-plot-axis, rgba(255,255,255,0.25))"
             strokeWidth="1.2"
           />
 
@@ -467,48 +458,26 @@ export default function InteractiveKinematicsGraph({
           />
 
           {/* Gradient Caliper Rise/Run Right Triangle */}
-          {showCalipersHere && caliperData.isValid && (
-            <g>
-              <line
-                x1={scales.xOf(caliperData.p1.t)}
-                y1={scales.yOf(caliperData.p1.y)}
-                x2={scales.xOf(caliperData.p2.t)}
-                y2={scales.yOf(caliperData.p1.y)}
-                stroke="#FF6B35"
-                strokeDasharray="4 3"
-                strokeWidth="1.4"
-              />
-              <line
-                x1={scales.xOf(caliperData.p2.t)}
-                y1={scales.yOf(caliperData.p1.y)}
-                x2={scales.xOf(caliperData.p2.t)}
-                y2={scales.yOf(caliperData.p2.y)}
-                stroke="#FF6B35"
-                strokeDasharray="4 3"
-                strokeWidth="1.4"
-              />
-              <text
-                x={(scales.xOf(caliperData.p1.t) + scales.xOf(caliperData.p2.t)) / 2}
-                y={scales.yOf(caliperData.p1.y) + 14}
-                textAnchor="middle"
-                fill="#FF6B35"
-                fontSize="10"
-                fontFamily="JetBrains Mono, monospace"
-              >
-                Δt = {caliperData.deltaT}s
-              </text>
-              <text
-                x={Math.min(SVG_W - 44, scales.xOf(caliperData.p2.t) + 8)}
-                y={(scales.yOf(caliperData.p1.y) + scales.yOf(caliperData.p2.y)) / 2}
-                textAnchor="start"
-                fill="#FF6B35"
-                fontSize="10"
-                fontFamily="JetBrains Mono, monospace"
-              >
-                Δ{isVT ? 'v' : 'd'} = {caliperData.deltaY}
-              </text>
-            </g>
-          )}
+          {showCalipersHere && caliperData.isValid && (() => {
+            const cx1 = scales.xOf(caliperData.p1.t);
+            const cy1 = scales.yOf(caliperData.p1.y);
+            const cx2 = scales.xOf(caliperData.p2.t);
+            const cy2 = scales.yOf(caliperData.p2.y);
+            const flipRiseLeft = cx2 > SVG_W - 115;
+            const runLabelY = cy1 > PAD.top + PLOT_H - 18 ? cy1 - 6 : cy1 + 14;
+            return (
+              <g>
+                <line x1={cx1} y1={cy1} x2={cx2} y2={cy1} stroke="var(--calm-alert, #FF6B35)" strokeDasharray="4 3" strokeWidth="1.4" />
+                <line x1={cx2} y1={cy1} x2={cx2} y2={cy2} stroke="var(--calm-alert, #FF6B35)" strokeDasharray="4 3" strokeWidth="1.4" />
+                <text x={(cx1 + cx2) / 2} y={runLabelY} textAnchor="middle" fill="var(--calm-alert, #FF6B35)" fontSize="10" fontFamily="JetBrains Mono, monospace">
+                  time = {caliperData.deltaT} s
+                </text>
+                <text x={flipRiseLeft ? cx2 - 8 : cx2 + 8} y={(cy1 + cy2) / 2} textAnchor={flipRiseLeft ? 'end' : 'start'} fill="var(--calm-alert, #FF6B35)" fontSize="10" fontFamily="JetBrains Mono, monospace">
+                  {isVT ? 'v − u' : 's'} = {caliperData.deltaY} {yUnit}
+                </text>
+              </g>
+            );
+          })()}
 
           {/* Synchronized Time Playhead */}
           <line
@@ -516,8 +485,8 @@ export default function InteractiveKinematicsGraph({
             y1={PAD.top}
             x2={scales.xOf(currentTime)}
             y2={PAD.top + PLOT_H}
-            stroke="#F5F5F5"
-            strokeOpacity="0.35"
+            stroke="var(--calm-plot-axis, #F5F5F5)"
+            strokeOpacity="0.45"
             strokeDasharray="3 3"
             strokeWidth="1"
           />
@@ -526,7 +495,7 @@ export default function InteractiveKinematicsGraph({
             cy={scales.yOf(currentY)}
             r="5"
             fill={traceColor}
-            stroke="#050505"
+            stroke="var(--calm-ground, #050505)"
             strokeWidth="1.5"
           />
 
@@ -573,7 +542,7 @@ export default function InteractiveKinematicsGraph({
                 cx={scales.xOf(pt.t)}
                 cy={scales.yOf(pt.y)}
                 r="4"
-                fill="#050505"
+                fill="var(--calm-ground, #050505)"
                 stroke={traceColor}
                 strokeWidth="2"
               />
@@ -587,7 +556,8 @@ export default function InteractiveKinematicsGraph({
               { kind: 'caliper2', t: caliperT2, label: 'P2', setT: setCaliperT2 },
             ].map((h) => {
               const cx = scales.xOf(h.t);
-              const cy = scales.yOf(caliperValueAt(h.t));
+              const handleSide = h.t <= Math.min(caliperT1, caliperT2) ? 'right' : 'left';
+              const cy = scales.yOf(caliperValueAt(h.t, handleSide));
               return (
                 <g
                   key={h.kind}
@@ -610,17 +580,9 @@ export default function InteractiveKinematicsGraph({
                   }}
                   className="cursor-ew-resize focus:outline-none"
                 >
-                  <circle cx={cx} cy={cy} r="12" fill="#FF6B35" fillOpacity="0.14" />
-                  <circle cx={cx} cy={cy} r="5.5" fill="#FF6B35" stroke="#050505" strokeWidth="1.5" />
-                  <text
-                    x={cx}
-                    y={Math.max(14, cy - 11)}
-                    textAnchor="middle"
-                    fill="#FF6B35"
-                    fontSize="9.5"
-                    fontFamily="JetBrains Mono, monospace"
-                    fontWeight="600"
-                  >
+                  <circle cx={cx} cy={cy} r="12" fill="var(--calm-alert, #FF6B35)" fillOpacity="0.14" />
+                  <circle cx={cx} cy={cy} r="5.5" fill="var(--calm-alert, #FF6B35)" stroke="var(--calm-ground, #050505)" strokeWidth="1.5" />
+                  <text x={cx} y={Math.max(14, cy - 11)} textAnchor="middle" fill="var(--calm-alert, #FF6B35)" fontSize="9.5" fontFamily="JetBrains Mono, monospace" fontWeight="600">
                     {h.label}
                   </text>
                 </g>
@@ -657,8 +619,8 @@ export default function InteractiveKinematicsGraph({
                   }}
                   className="cursor-ew-resize focus:outline-none"
                 >
-                  <line x1={hx} y1={PAD.top} x2={hx} y2={hy} stroke="#6C5CE7" strokeWidth="1.2" strokeDasharray="2 2" />
-                  <rect x={hx - 6} y={hy - 7} width="12" height="14" rx="3" fill="#6C5CE7" stroke="#050505" strokeWidth="1.2" />
+                  <line x1={hx} y1={PAD.top} x2={hx} y2={hy} stroke="var(--calm-tertiary, #6C5CE7)" strokeWidth="1.2" strokeDasharray="2 2" />
+                  <rect x={hx - 6} y={hy - 7} width="12" height="14" rx="3" fill="var(--calm-tertiary, #6C5CE7)" stroke="var(--calm-ground, #050505)" strokeWidth="1.2" />
                 </g>
               );
             })}
@@ -673,17 +635,19 @@ export default function InteractiveKinematicsGraph({
       className="bg-[#0D0D0D] border border-[#1F1F1F] rounded-lg overflow-hidden"
     >
       {/* Header & Mode Controls */}
-      <div className="px-4 py-3 border-b border-white/[0.08] bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-3">
+      <div className={`${calmVariant ? 'px-3.5 py-2' : 'px-4 py-3'} border-b border-white/[0.08] bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-2`}>
         <div>
           <h3 className="font-studio-display text-[15px] font-medium text-[#F5F5F5]">
             {preset.title}
           </h3>
-          <p className="text-[12.5px] text-[#9CA3AF] mt-0.5">{preset.subtitle}</p>
+          {!calmVariant && (
+            <p className="text-[12.5px] text-[#9CA3AF] mt-0.5">{preset.subtitle}</p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {/* Graph Mode Switcher */}
-          {preset.allowSyncedToggle && (
+          {/* Graph Mode Switcher (hidden on Block 1 calmVariant: d-t only) */}
+          {preset.allowSyncedToggle && !isBlock1CalmDtOnly && (
             <div className="flex items-center bg-[#050505] border border-white/[0.08] rounded-md p-0.5 text-[11.5px]">
               {[
                 { id: 'd-t', label: 'd-t' },
@@ -696,7 +660,7 @@ export default function InteractiveKinematicsGraph({
                   onClick={() => setGraphMode(m.id)}
                   className={[
                     'px-2 py-1 rounded font-studio-mono transition-colors duration-150',
-                    graphMode === m.id
+                    activeGraphMode === m.id
                       ? 'bg-[#141414] text-[#00D4AA]'
                       : 'text-[#8A8F98] hover:text-[#F5F5F5]',
                   ].join(' ')}
@@ -723,8 +687,8 @@ export default function InteractiveKinematicsGraph({
             <span>Calipers</span>
           </button>
 
-          {/* Shaded Area Toggle (when v-t is visible) */}
-          {graphMode !== 'd-t' && (
+          {/* Shaded Area Toggle (when v-t is visible; hidden on Block 1 calmVariant) */}
+          {activeGraphMode !== 'd-t' && !isBlock1CalmDtOnly && (
             <button
               type="button"
               onClick={() => setShowArea((prev) => !prev)}
@@ -741,21 +705,23 @@ export default function InteractiveKinematicsGraph({
             </button>
           )}
 
-          {/* Sync Current Graph State to Tutor */}
-          <button
-            type="button"
-            onClick={() => emitTutorSync(showArea && graphMode !== 'd-t' ? 'area' : 'caliper')}
-            className="h-7 px-2.5 rounded-md bg-[#00D4AA]/12 border border-[#00D4AA]/35 hover:bg-[#00D4AA]/20 text-[#00D4AA] text-[11.5px] font-medium flex items-center gap-1.5 transition-colors duration-150"
-          >
-            <Sparkles className="w-3.5 h-3.5" strokeWidth={1.5} />
-            <span>Ask Tutor</span>
-          </button>
+          {/* Sync Current Graph State to Tutor (hidden on calmVariant: single bottom-right floating pill) */}
+          {!calmVariant && (
+            <button
+              type="button"
+              onClick={() => emitTutorSync(showArea && activeGraphMode !== 'd-t' ? 'area' : 'caliper')}
+              className="h-7 px-2.5 rounded-md bg-[#00D4AA]/12 border border-[#00D4AA]/35 hover:bg-[#00D4AA]/20 text-[#00D4AA] text-[11.5px] font-medium flex items-center gap-1.5 transition-colors duration-150"
+            >
+              <Sparkles className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Ask Tutor</span>
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="p-4 space-y-4">
+      <div className={calmVariant ? 'p-2.5 space-y-2' : 'p-4 space-y-4'}>
         {/* Synchronized 1D Motion Track + Time Scrubber */}
-        <div className="p-3.5 rounded-md bg-[#050505] border border-white/[0.08] space-y-3">
+        <div className={`${calmVariant ? 'px-2.5 py-2 space-y-1.5' : 'p-3.5 space-y-3'} rounded-md bg-[#050505] border border-white/[0.08]`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <button
@@ -788,7 +754,7 @@ export default function InteractiveKinematicsGraph({
                 t = <strong className="text-[#F5F5F5] font-medium">{currentTime.toFixed(1)} s</strong>
               </span>
               <span className="text-[#9CA3AF]">
-                d = <strong className="text-[#00D4AA] font-medium">{currentDistance.toFixed(1)} m</strong>
+                s = <strong className="text-[#00D4AA] font-medium">{currentDistance.toFixed(1)} m</strong>
               </span>
               <span className="text-[#9CA3AF]">
                 v = <strong className="text-[#FF6B35] font-medium">{currentVelocity.toFixed(1)} m/s</strong>
@@ -801,30 +767,23 @@ export default function InteractiveKinematicsGraph({
             </div>
           </div>
 
-          {/* 1D Track Ruler */}
-          <div className="relative pt-5 pb-2 px-2">
-            <div className="h-[3px] w-full bg-[#1F1F1F] rounded-full relative">
-              <div
-                className="h-full bg-[#00D4AA]/50 rounded-full"
-                style={{ width: `${trackPct}%` }}
-              />
-              {/* Moving Object Marker */}
-              <div
-                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 flex flex-col items-center"
-                style={{ left: `${trackPct}%` }}
-              >
-                <div className="px-1.5 py-0.5 rounded bg-[#00D4AA] text-[#050505] font-studio-mono text-[10px] font-semibold leading-none whitespace-nowrap mb-1">
-                  {currentDistance.toFixed(1)}m
+            {/* 1D Track Ruler (badge floats cleanly above dot so it never overlaps dot or 6 m tick) */}
+            <div className={calmVariant ? 'relative pt-6 pb-0.5 px-2' : 'relative pt-6 pb-1 px-2'}>
+              <div className="h-[3px] w-full bg-[#1F1F1F] rounded-full relative">
+                <div className="h-full bg-[#00D4AA]/50 rounded-full" style={{ width: `${trackPct}%` }} />
+                <div className="absolute top-1/2 -translate-x-1/2" style={{ left: `${trackPct}%` }}>
+                  <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#00D4AA] text-[#050505] font-studio-mono text-[10px] font-semibold leading-none whitespace-nowrap">
+                    {currentDistance.toFixed(1)} m
+                  </div>
+                  <div className="-translate-y-1/2 w-3.5 h-3.5 rounded-full bg-[#00D4AA] border-2 border-[#050505]" />
                 </div>
-                <div className="w-3.5 h-3.5 rounded-full bg-[#00D4AA] border-2 border-[#050505]" />
+              </div>
+              <div className="flex justify-between font-studio-mono text-[10px] text-[#6B7280] mt-2.5">
+                <span>0 m</span>
+                <span>{roundTo(preset.dMax / 2, 0)} m</span>
+                <span>{preset.dMax} m</span>
               </div>
             </div>
-            <div className="flex justify-between font-studio-mono text-[10px] text-[#6B7280] mt-2">
-              <span>0 m</span>
-              <span>{roundTo(preset.dMax / 2, 0)} m</span>
-              <span>{preset.dMax} m</span>
-            </div>
-          </div>
 
           {/* Time Scrubber Input */}
           <div className="flex items-center gap-3">
@@ -838,6 +797,7 @@ export default function InteractiveKinematicsGraph({
               max={preset.tMax}
               step={preset.tMax <= 5 ? 0.1 : 0.2}
               value={currentTime}
+              style={{ '--slider-pct': `${(currentTime / Math.max(0.01, preset.tMax)) * 100}%` }}
               onChange={(e) => {
                 setIsPlaying(false);
                 setCurrentTime(Number(e.target.value));
@@ -847,64 +807,68 @@ export default function InteractiveKinematicsGraph({
           </div>
         </div>
 
-        {/* SVG Oscilloscope Plots */}
-        {graphMode === 'synced' ? (
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        {/* SVG Oscilloscope Plots (vertical stack in Synced mode prevents cramped titles & orphaned units) */}
+        {activeGraphMode === 'synced' ? (
+          <div className="space-y-4">
             {renderGraphSvg('d-t')}
             {renderGraphSvg('v-t')}
           </div>
         ) : (
-          renderGraphSvg(graphMode)
+          renderGraphSvg(activeGraphMode)
         )}
 
         {/* Live Telemetry Readout Cards (Calipers & Area Decomposition) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className={`grid grid-cols-1 ${showArea && activeGraphMode !== 'd-t' ? 'md:grid-cols-2' : ''} gap-3`}>
           {showCalipers && (
-            <div className="p-3.5 rounded-md bg-[#050505] border border-[#FF6B35]/25 space-y-2">
+            <div className={`${calmVariant ? 'px-3 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1' : 'p-3.5 space-y-2'} rounded-md bg-[#050505] border border-[#FF6B35]/25`}>
               <div className="flex items-center justify-between gap-2">
                 <span className="font-studio-mono text-[10.5px] uppercase tracking-[0.07em] text-[#FF6B35]">
                   Gradient Calipers ({caliperOnVT ? 'Acceleration' : 'Speed'})
                 </span>
-                <button
-                  type="button"
-                  onClick={() => emitTutorSync('caliper')}
-                  className="text-[11px] font-studio-mono text-[#9CA3AF] hover:text-[#00D4AA] transition-colors"
-                >
-                  Ask Tutor →
-                </button>
+                {!calmVariant && (
+                  <button
+                    type="button"
+                    onClick={() => emitTutorSync('caliper')}
+                    className="text-[11px] font-studio-mono text-[#9CA3AF] hover:text-[#00D4AA] transition-colors"
+                  >
+                    Ask Tutor →
+                  </button>
+                )}
               </div>
               {caliperData.isValid ? (
-                <div className="text-[14px] text-[#F5F5F5]">
+                <div className="text-[14px] text-[#F5F5F5] [&>p]:m-0">
                   <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
                     {caliperOnVT
-                      ? `$a = \\dfrac{\\Delta v}{\\Delta t} = \\dfrac{${caliperData.deltaY}}{${caliperData.deltaT}} = ${caliperData.gradient}\\text{ m/s}^2$`
-                      : `$v = \\dfrac{\\Delta d}{\\Delta t} = \\dfrac{${caliperData.deltaY}}{${caliperData.deltaT}} = ${caliperData.gradient}\\text{ m/s}$`}
+                      ? `$a = \\dfrac{v - u}{t} = \\dfrac{${caliperData.deltaY}}{${caliperData.deltaT}} = ${caliperData.gradient}\\text{ m/s}^2$`
+                      : `$v = \\dfrac{s}{t} = \\dfrac{${caliperData.deltaY}}{${caliperData.deltaT}} = ${caliperData.gradient}\\text{ m/s}$`}
                   </ReactMarkdown>
                 </div>
               ) : (
-                <p className="text-[12.5px] text-[#9CA3AF]">
+                <p className="text-[12.5px] text-[#9CA3AF] m-0">
                   Drag P1 and P2 apart to measure a non-zero time interval.
                 </p>
               )}
-              <p className="text-[11.5px] text-[#6B7280]">
-                Drag orange handles P1 &amp; P2 on the graph (or focus and use ← / → keys).
+              <p className="text-[11px] text-[#6B7280] m-0">
+                Drag orange handles P1 &amp; P2 (or focus and use ← / → keys).
               </p>
             </div>
           )}
 
-          {showArea && graphMode !== 'd-t' && (
-            <div className="p-3.5 rounded-md bg-[#050505] border border-[#6C5CE7]/30 space-y-2">
+          {showArea && activeGraphMode !== 'd-t' && (
+            <div className={`${calmVariant ? 'p-3 space-y-1.5' : 'p-3.5 space-y-2'} rounded-md bg-[#050505] border border-[#6C5CE7]/30`}>
               <div className="flex items-center justify-between gap-2">
                 <span className="font-studio-mono text-[10.5px] uppercase tracking-[0.07em] text-[#A79BFF]">
                   Area Under v-t Graph (Distance)
                 </span>
-                <button
-                  type="button"
-                  onClick={() => emitTutorSync('area')}
-                  className="text-[11px] font-studio-mono text-[#9CA3AF] hover:text-[#00D4AA] transition-colors"
-                >
-                  Ask Tutor →
-                </button>
+                {!calmVariant && (
+                  <button
+                    type="button"
+                    onClick={() => emitTutorSync('area')}
+                    className="text-[11px] font-studio-mono text-[#9CA3AF] hover:text-[#00D4AA] transition-colors"
+                  >
+                    Ask Tutor →
+                  </button>
+                )}
               </div>
               <div className="font-studio-mono tabular-nums text-[13px] text-[#F5F5F5] flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-[#00D4AA]">Rect {areaData.rectangleArea} m</span>
@@ -913,8 +877,8 @@ export default function InteractiveKinematicsGraph({
                 <span className="text-[#6B7280]">=</span>
                 <strong className="text-[#F5F5F5]">{areaData.totalArea} m</strong>
               </div>
-              <p className="text-[11.5px] text-[#6B7280]">
-                Interval {areaData.tStart} s → {areaData.tEnd} s ({areaData.shape}). Drag purple handles A &amp; B along the time axis.
+              <p className="text-[11.5px] text-[#6B7280] m-0">
+                Total distance ({areaData.tStart} s to {areaData.tEnd} s). Drag purple handles A &amp; B along the time axis.
               </p>
             </div>
           )}
@@ -923,7 +887,7 @@ export default function InteractiveKinematicsGraph({
         {/* Drag-to-Match Motion Story Challenge behind native <details>/<summary> to lower initial cognitive load */}
         {preset.motionStory && (
           <details className="studio-disclosure rounded-md bg-[#0A0A0A] border border-white/[0.08] overflow-hidden">
-            <summary className="px-4 py-3 hover:bg-[#141414] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60">
+            <summary className={`${calmVariant ? 'px-3.5 py-2' : 'px-4 py-3'} hover:bg-[#141414] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60`}>
               <GitCompare className="w-4 h-4 text-[#00D4AA] shrink-0" strokeWidth={1.5} aria-hidden="true" />
               <span className="font-studio-display text-[13.5px] font-medium text-[#F5F5F5]">
                 Match the Motion Story

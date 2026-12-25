@@ -41,7 +41,6 @@ export default function CalmTopBar({
   blocks = [],
   activeBlockId = null,
   completedBlockIds = [],
-  progressPercent = 0,
   isTeacherMode = false,
   isChapter1RampLab = false,
   isSyllabusOpen = false,
@@ -65,7 +64,6 @@ export default function CalmTopBar({
   );
 
   const completedSet = new Set(completedBlockIds);
-  const safePercent = Math.max(0, Math.min(100, Number(progressPercent) || 0));
 
   const closeTopicPopover = () => {
     if (isNative) {
@@ -143,6 +141,7 @@ export default function CalmTopBar({
                 ref={topicPopoverRef}
                 id={topicPopoverId}
                 popover="auto"
+                data-calm-scroll="true"
                 className="calm-topic-popover"
               >
                 <div className="calm-topic-popover-section">
@@ -260,14 +259,6 @@ export default function CalmTopBar({
             <span className="hidden sm:inline">{isLight ? 'Dark' : 'Light'}</span>
           </button>
         </div>
-      </div>
-
-      {/* Silent 3px Chapter Progress Hairline */}
-      <div className="calm-topbar-hairline" aria-hidden="true">
-        <div
-          className="calm-topbar-hairline-fill"
-          style={{ width: `${Math.max(safePercent, viewMode === 'study' ? 8 : 0)}%` }}
-        />
       </div>
     </header>
   );

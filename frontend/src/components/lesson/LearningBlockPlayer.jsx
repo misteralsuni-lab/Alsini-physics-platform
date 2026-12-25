@@ -17,11 +17,10 @@ import FoundationDemos from './FoundationDemos';
 import InteractiveKinematicsGraph from './InteractiveKinematicsGraph';
 import FormulaTriangleScaffold from './FormulaTriangleScaffold';
 import BlockSelfCheck from './BlockSelfCheck';
+import CompactDtGraphCard from './CompactDtGraphCard';
 import { buildSafeInteractiveState } from '../../lib/kinematicsMath';
-import {
-  cleanStudentHeading,
-  formatStudentOrTeacherText,
-} from '../../lib/studentModeText';
+import { cleanStudentHeading, formatStudentOrTeacherText } from '../../lib/studentModeText';
+import { CALM_BLOCK1_FOUNDATION_MD, formatWorkedExampleStage, normalizeCalmProseMath } from '../../lib/calmStudyContent';
 import { usePopoverFallback } from '../../lib/usePopoverFallback';
 
 const VIEW_MODE_STORAGE_KEY = 'eduvle.studio.blockViewMode';
@@ -55,8 +54,8 @@ const BLOCK_ACTIVE_FORMULAS = {
   3: {
     code: 'EQ-CH1-06',
     name: 'v-t Gradient & Area',
-    inlineLatex: '$a = \\dfrac{\\Delta v}{\\Delta t},\\; s = \\text{area}$',
-    displayLatex: '$$a = \\dfrac{\\Delta v}{\\Delta t} \\qquad s = \\text{area under } v\\text{-}t\\text{ graph}$$',
+    inlineLatex: '$a = \\dfrac{v - u}{t},\\; s = \\text{area}$',
+    displayLatex: '$$a = \\dfrac{v - u}{t} \\qquad s = \\text{area under } v\\text{-}t\\text{ graph}$$',
     units: 'Gradient gives acceleration (m/s²) · Shaded area gives distance (m)',
     note: 'Split the area under a velocity-time graph into rectangles (v × t) and triangles (½ × b × h).',
     triangleVariant: null,
@@ -82,7 +81,7 @@ const BLOCK_GUIDED_EXAMPLES = {
       prompt: 'A runner covers $100\\text{ m}$ in $12.5\\text{ s}$. Calculate the runner’s average speed.',
       steps: [
         'List known values: $s = 100\\text{ m}$, $t = 12.5\\text{ s}$.',
-        'Write the equation using a stacked fraction: $v = \\dfrac{s}{t}$.',
+        'Write the equation: $v = \\dfrac{s}{t}$.',
         'Substitute with units: $v = \\dfrac{100\\text{ m}}{12.5\\text{ s}} = 8.0\\text{ m/s}$.',
       ],
     },
@@ -91,11 +90,11 @@ const BLOCK_GUIDED_EXAMPLES = {
       stage: 'We Do · Guided Walkthrough',
       title: 'Reading Gradient from a Distance-Time Graph',
       formulaRef: 'ch1.dt_gradient',
-      prompt: 'Between $t = 7.0\\text{ s}$ and $t = 10.0\\text{ s}$ on the graph above, distance rises from $6.0\\text{ m}$ to $12.0\\text{ m}$. Find the speed.',
+      prompt: 'Between $7.0\\text{ s}$ and $10.0\\text{ s}$ on this graph, distance rises from $6.0\\text{ m}$ to $12.0\\text{ m}$. Find the speed.',
       steps: [
-        'Find the vertical change: $\\Delta d = 12.0 - 6.0 = 6.0\\text{ m}$.',
-        'Find the horizontal time interval: $\\Delta t = 10.0 - 7.0 = 3.0\\text{ s}$.',
-        'Compute the gradient: $v = \\dfrac{\\Delta d}{\\Delta t} = \\dfrac{6.0\\text{ m}}{3.0\\text{ s}} = 2.0\\text{ m/s}$.',
+        'Find the distance moved: $s = 12.0 - 6.0 = 6.0\\text{ m}$.',
+        'Find the time taken: $t = 10.0 - 7.0 = 3.0\\text{ s}$.',
+        'Compute the gradient (speed): $v = \\dfrac{s}{t} = \\dfrac{6.0\\text{ m}}{3.0\\text{ s}} = 2.0\\text{ m/s}$.',
       ],
     },
   ],
@@ -145,8 +144,8 @@ const BLOCK_GUIDED_EXAMPLES = {
       formulaRef: 'ch1.vt_gradient',
       prompt: 'During the final braking phase ($8.0\\text{ s}$ to $10.0\\text{ s}$), velocity drops from $8.0\\text{ m/s}$ to $0\\text{ m/s}$.',
       steps: [
-        'Calculate change in velocity: $\\Delta v = 0 - 8.0 = -8.0\\text{ m/s}$.',
-        'Divide by time taken: $a = \\dfrac{-8.0}{2.0} = -4.0\\text{ m/s}^2$ (negative sign indicates deceleration).',
+        'Calculate change in velocity: $v - u = 0 - 8.0 = -8.0\\text{ m/s}$.',
+        'Divide by time taken ($t = 2.0\\text{ s}$): $a = \\dfrac{v - u}{t} = \\dfrac{-8.0}{2.0} = -4.0\\text{ m/s}^2$ (negative sign indicates deceleration).',
       ],
     },
   ],
@@ -179,13 +178,8 @@ function readInitialViewMode() {
 function isEditableOrInteractiveTarget(target) {
   if (!target || typeof target !== 'object') return false;
   const tag = target.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-  if (target.isContentEditable) return true;
-  if (typeof target.closest === 'function') {
-    if (target.closest('[role="slider"], [role="dialog"], [contenteditable="true"]')) {
-      return true;
-    }
-  }
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return true;
+  if (typeof target.closest === 'function' && target.closest('[role="slider"], [role="dialog"], [contenteditable="true"]')) return true;
   return false;
 }
 
@@ -310,6 +304,7 @@ export default function LearningBlockPlayer({
   activeBlock,
   progressByBlockId = {},
   isTeacherMode = false,
+  calmVariant = false,
   onSelectBlock,
   onSaveProgress,
   onLaunchPractical,
@@ -317,17 +312,14 @@ export default function LearningBlockPlayer({
 }) {
   const [viewMode, setViewMode] = useState(readInitialViewMode); // 'slide' | 'page'
   const [slideState, setSlideState] = useState({ blockId: null, index: 0 });
-  const [triangleState, setTriangleState] = useState({ blockId: null, open: false });
+  const [triangleState, setTriangleState] = useState({ key: null, open: false });
 
   const topAnchorRef = useRef(null);
   const stageRefs = useRef({});
 
   const blockIndex = activeBlock?.block_index || 1;
   const activeBlockId = activeBlock?.id || null;
-
   const slideIndex = slideState.blockId === activeBlockId ? slideState.index : 0;
-  const showSlideTriangle =
-    triangleState.blockId === activeBlockId ? triangleState.open : false;
 
   // Build ordered slides for Slide-Switcher Mode (one focused idea per slide)
   const slides = useMemo(() => {
@@ -339,19 +331,21 @@ export default function LearningBlockPlayer({
         { id: 'demo-2', label: '1D Direction Demo', stageTag: 'Stage 1 · Visual Demo 2' },
         { id: 'graph', label: 'Touchable d-t Graph', stageTag: 'Stage 2 · Live Motion & Graphs' },
         { id: 'modelling', label: 'Guided Modelling', stageTag: 'Stage 3 · Worked Examples' },
-        { id: 'self-check', label: 'AfL Self-Check', stageTag: 'Stage 4 · Check Understanding' },
+        { id: 'self-check', label: isTeacherMode ? 'AfL Self-Check' : 'Self-Check', stageTag: 'Stage 4 · Check Understanding' },
       ];
     }
     return [
       { id: 'foundation', label: 'Core Ideas', stageTag: 'Stage 1 · Foundation' },
       { id: 'graph', label: 'Interactive Graph', stageTag: 'Stage 2 · Live Motion & Graphs' },
       { id: 'modelling', label: 'Guided Modelling', stageTag: 'Stage 3 · Worked Examples' },
-      { id: 'self-check', label: 'AfL Self-Check', stageTag: 'Stage 4 · Check Understanding' },
+      { id: 'self-check', label: isTeacherMode ? 'AfL Self-Check' : 'Self-Check', stageTag: 'Stage 4 · Check Understanding' },
     ];
-  }, [activeBlockId, blockIndex]);
+  }, [activeBlockId, blockIndex, isTeacherMode]);
 
   const safeSlideIndex = Math.min(slideIndex, Math.max(0, slides.length - 1));
   const currentSlide = slides[safeSlideIndex] || slides[0] || null;
+  const triangleScopeKey = `${activeBlockId || 'none'}:${currentSlide?.id || 'page'}`;
+  const showSlideTriangle = triangleState.key === triangleScopeKey ? triangleState.open : false;
 
   // Scroll back to top whenever switching learning blocks (slide state resets automatically by blockId)
   useEffect(() => {
@@ -398,10 +392,10 @@ export default function LearningBlockPlayer({
   };
 
   const toggleSlideTriangle = () => {
-    setTriangleState((prev) => {
-      const cur = prev.blockId === activeBlockId ? prev.open : false;
-      return { blockId: activeBlockId, open: !cur };
-    });
+    setTriangleState((prev) => ({
+      key: triangleScopeKey,
+      open: prev.key === triangleScopeKey ? !prev.open : true,
+    }));
   };
 
   const goToSlide = (nextIdx) => {
@@ -429,10 +423,17 @@ export default function LearningBlockPlayer({
   const prevBlock = currentIdx > 0 ? blocks[currentIdx - 1] : null;
   const nextBlock = currentIdx >= 0 && currentIdx < blocks.length - 1 ? blocks[currentIdx + 1] : null;
 
-  const foundationMd = formatStudentOrTeacherText(
-    activeBlock.metadata?.foundation || '',
-    isTeacherMode
-  );
+  const rawFoundationMd = formatStudentOrTeacherText(activeBlock.metadata?.foundation || '', isTeacherMode);
+  const foundationMd =
+    calmVariant && blockIndex === 1 && !isTeacherMode
+      ? CALM_BLOCK1_FOUNDATION_MD
+      : calmVariant
+        ? normalizeCalmProseMath(rawFoundationMd)
+        : rawFoundationMd;
+  const formatProse = (text) => {
+    const cleaned = formatStudentOrTeacherText(text, isTeacherMode);
+    return calmVariant && !isTeacherMode ? normalizeCalmProseMath(cleaned) : cleaned;
+  };
   const vocabList = Array.isArray(activeBlock.metadata?.vocabulary)
     ? activeBlock.metadata.vocabulary
     : [];
@@ -537,14 +538,10 @@ export default function LearningBlockPlayer({
                 className="p-3.5 rounded-md bg-[#050505] border border-white/[0.09] space-y-1.5"
               >
                 <div className="font-studio-display text-[0.9375rem] font-bold text-[#FFFFFF]">
-                  <ScannableMarkdown variant="lesson" inline>
-                    {formatStudentOrTeacherText(item.term, isTeacherMode)}
-                  </ScannableMarkdown>
+                  <ScannableMarkdown variant="lesson" inline>{formatProse(item.term)}</ScannableMarkdown>
                 </div>
                 <div className="text-[0.875rem] text-[#C8CDD5] leading-relaxed">
-                  <ScannableMarkdown variant="lesson" inline>
-                    {formatStudentOrTeacherText(item.definition, isTeacherMode)}
-                  </ScannableMarkdown>
+                  <ScannableMarkdown variant="lesson" inline>{formatProse(item.definition)}</ScannableMarkdown>
                 </div>
               </div>
             ))}
@@ -557,9 +554,11 @@ export default function LearningBlockPlayer({
   const renderModellingContent = (includeActiveFormulaBar) => (
     <section aria-label="Guided modelling worked examples" className="space-y-4">
       <div>
-        <p className="font-studio-mono text-[0.75rem] uppercase tracking-wider font-semibold text-[#00D4AA]">
-          Stage 3 · Guided Modelling
-        </p>
+        {(!calmVariant || isTeacherMode) && (
+          <p className="font-studio-mono text-[0.75rem] uppercase tracking-wider font-semibold text-[#00D4AA]">
+            Stage 3 · Guided Modelling
+          </p>
+        )}
         <h3 className="font-studio-display text-[1.25rem] font-bold tracking-tight text-[#FFFFFF] mt-0.5">
           Step-by-Step Worked Examples
         </h3>
@@ -576,38 +575,43 @@ export default function LearningBlockPlayer({
 
       <div className="space-y-3.5">
         {guidedModels.map((ex, idx) => (
-          <div
-            key={`${ex.title}-${idx}`}
-            className="bg-[#0D0D0D] border border-[#24262B] rounded-lg overflow-hidden"
-          >
+          <div key={`${ex.title}-${idx}`} className="bg-[#0D0D0D] border border-[#24262B] rounded-lg overflow-hidden">
             <div className="px-4 py-2.5 bg-[#0A0A0A] border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-studio-mono text-[0.75rem] uppercase tracking-wider font-semibold text-[#00D4AA] bg-[#00D4AA]/[0.08] border border-[#00D4AA]/25 px-1.5 py-0.5 rounded">
-                  {ex.stage}
+                  {formatWorkedExampleStage(ex.stage, { calmVariant, isTeacherMode })}
                 </span>
-                <h4 className="font-studio-display text-[1rem] font-bold text-[#FFFFFF]">
-                  {ex.title}
-                </h4>
+                <h4 className="font-studio-display text-[1rem] font-bold text-[#FFFFFF]">{ex.title}</h4>
                 {isTeacherMode && ex.code && (
                   <span className="font-studio-mono text-[0.6875rem] text-[#A1A9B7] bg-[#141414] border border-white/[0.08] px-1.5 py-0.5 rounded">
                     [{ex.code}]
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => askTutorAboutModel(ex)}
-                className="min-h-[1.75rem] px-2.5 py-1 rounded-md bg-[#141414] border border-white/[0.1] hover:border-[#00D4AA]/40 text-[0.75rem] text-[#C8CDD5] hover:text-[#00D4AA] flex items-center gap-1 transition-colors"
-              >
-                <Sparkles className="w-3 h-3" aria-hidden="true" />
-                <span>Ask Tutor</span>
-              </button>
+              {!calmVariant && (
+                <button
+                  type="button"
+                  onClick={() => askTutorAboutModel(ex)}
+                  className="min-h-[1.75rem] px-2.5 py-1 rounded-md bg-[#141414] border border-white/[0.1] hover:border-[#00D4AA]/40 text-[0.75rem] text-[#C8CDD5] hover:text-[#00D4AA] flex items-center gap-1 transition-colors"
+                >
+                  <Sparkles className="w-3 h-3" aria-hidden="true" />
+                  <span>Ask Tutor</span>
+                </button>
+              )}
             </div>
             <div className="p-4 sm:p-5 space-y-3.5">
-              <ScannableMarkdown variant="lesson" className="text-[#FFFFFF]">
-                {formatStudentOrTeacherText(ex.prompt, isTeacherMode)}
-              </ScannableMarkdown>
-              {/* First example ("I Do") starts open; "We Do" walkthrough uses native disclosure so students can think first */}
+              {calmVariant && ex.code === 'WE-2' ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+                  <CompactDtGraphCard />
+                  <ScannableMarkdown variant="lesson" className="text-[#FFFFFF]">
+                    {formatProse(ex.prompt)}
+                  </ScannableMarkdown>
+                </div>
+              ) : (
+                <ScannableMarkdown variant="lesson" className="text-[#FFFFFF]">
+                  {formatProse(ex.prompt)}
+                </ScannableMarkdown>
+              )}
               <details
                 open={idx === 0 || undefined}
                 className="studio-disclosure rounded-md bg-[#050505] border border-white/[0.09] overflow-hidden"
@@ -617,17 +621,12 @@ export default function LearningBlockPlayer({
                 </summary>
                 <ol role="list" className="p-3.5 space-y-3 list-none border-t border-white/[0.06]">
                   {ex.steps.map((step, sIdx) => (
-                    <li
-                      key={sIdx}
-                      className="flex items-start gap-3 px-3.5 py-2.5 rounded-md bg-[#0A0A0A] border border-white/[0.08]"
-                    >
+                    <li key={sIdx} className="flex items-start gap-3 px-3.5 py-2.5 rounded-md bg-[#0A0A0A] border border-white/[0.08]">
                       <span className="font-studio-mono tabular-nums text-[0.75rem] font-semibold text-[#00D4AA] bg-[#141414] border border-[#00D4AA]/30 min-w-[1.5rem] min-h-[1.5rem] rounded flex items-center justify-center shrink-0 mt-0.5">
                         {sIdx + 1}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <ScannableMarkdown variant="lesson">
-                          {formatStudentOrTeacherText(step, isTeacherMode)}
-                        </ScannableMarkdown>
+                        <ScannableMarkdown variant="lesson">{formatProse(step)}</ScannableMarkdown>
                       </div>
                     </li>
                   ))}
@@ -689,7 +688,7 @@ export default function LearningBlockPlayer({
   const isLastSlide = safeSlideIndex >= slides.length - 1;
 
   return (
-    <div ref={topAnchorRef} className="min-h-full flex flex-col">
+    <div ref={topAnchorRef} data-block-view={viewMode} data-slide-id={currentSlide?.id || ''} className="min-h-full flex flex-col">
       <div className="flex-1 max-w-[840px] w-full mx-auto px-4 sm:px-6 py-5 pb-12 space-y-5">
         {/* Compact Block Header with quiet top-right View as Page / View as Slides toggle */}
         <header className="pb-4 border-b border-white/[0.08] space-y-2.5">
@@ -777,7 +776,7 @@ export default function LearningBlockPlayer({
            ================================================================ */}
         {viewMode === 'slide' && currentSlide ? (
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
+            <div data-slide-stage-bar="true" className="flex items-center justify-between gap-2">
               <p className="font-studio-mono text-[0.6875rem] uppercase tracking-[0.08em] text-[#00D4AA]">
                 {currentSlide.stageTag}
               </p>
@@ -794,28 +793,15 @@ export default function LearningBlockPlayer({
             {currentSlide.id === 'foundation' && renderFoundationContent()}
 
             {currentSlide.id === 'demo-1' && (
-              <FoundationDemos
-                block={activeBlock}
-                variant="classroom-loop"
-                onSyncTutor={onSyncTutor}
-              />
+              <FoundationDemos block={activeBlock} variant="classroom-loop" calmVariant={calmVariant} onSyncTutor={onSyncTutor} />
             )}
 
             {currentSlide.id === 'demo-2' && (
-              <FoundationDemos
-                block={activeBlock}
-                variant="blindfold-direction"
-                onSyncTutor={onSyncTutor}
-              />
+              <FoundationDemos block={activeBlock} variant="blindfold-direction" calmVariant={calmVariant} onSyncTutor={onSyncTutor} />
             )}
 
             {currentSlide.id === 'graph' && (
-              <InteractiveKinematicsGraph
-                key={activeBlock.id}
-                block={activeBlock}
-                isTeacherMode={isTeacherMode}
-                onSyncTutor={onSyncTutor}
-              />
+              <InteractiveKinematicsGraph key={activeBlock.id} block={activeBlock} isTeacherMode={isTeacherMode} calmVariant={calmVariant} onSyncTutor={onSyncTutor} />
             )}
 
             {currentSlide.id === 'modelling' && renderModellingContent(true)}
@@ -832,6 +818,7 @@ export default function LearningBlockPlayer({
                   block={activeBlock}
                   progressRow={progressRow}
                   isTeacherMode={isTeacherMode}
+                  calmVariant={calmVariant}
                   onSaveProgress={onSaveProgress}
                   onSyncTutor={onSyncTutor}
                   onReviewGraph={() => {
@@ -843,31 +830,22 @@ export default function LearningBlockPlayer({
             )}
           </div>
         ) : (
-          /* ================================================================
-             VIEW AS PAGE MODE — Full vertical scroll, demos stacked full-width
-             ================================================================ */
+          /* VIEW AS PAGE MODE — Full vertical scroll, demos stacked full-width */
           <div className="space-y-7 pb-8">
             <div ref={(el) => { stageRefs.current['stage-1'] = el; }} className="space-y-5 scroll-mt-4">
               {renderFoundationContent()}
               {blockIndex === 1 && (
-                <FoundationDemos
-                  block={activeBlock}
-                  variant="all"
-                  onSyncTutor={onSyncTutor}
-                />
+                <FoundationDemos block={activeBlock} variant="all" calmVariant={calmVariant} onSyncTutor={onSyncTutor} />
               )}
             </div>
 
             <div ref={(el) => { stageRefs.current['stage-2'] = el; }} className="space-y-2 scroll-mt-4">
-              <p className="font-studio-mono text-[10.5px] uppercase tracking-[0.08em] text-[#00D4AA]">
-                Stage 2 · Explore Live Motion &amp; Graphs
-              </p>
-              <InteractiveKinematicsGraph
-                key={activeBlock.id}
-                block={activeBlock}
-                isTeacherMode={isTeacherMode}
-                onSyncTutor={onSyncTutor}
-              />
+              {(!calmVariant || isTeacherMode) && (
+                <p className="font-studio-mono text-[10.5px] uppercase tracking-[0.08em] text-[#00D4AA]">
+                  Stage 2 · Explore Live Motion &amp; Graphs
+                </p>
+              )}
+              <InteractiveKinematicsGraph key={activeBlock.id} block={activeBlock} isTeacherMode={isTeacherMode} calmVariant={calmVariant} onSyncTutor={onSyncTutor} />
             </div>
 
             <div ref={(el) => { stageRefs.current['stage-3'] = el; }} className="scroll-mt-4">
@@ -879,6 +857,7 @@ export default function LearningBlockPlayer({
                 block={activeBlock}
                 progressRow={progressRow}
                 isTeacherMode={isTeacherMode}
+                calmVariant={calmVariant}
                 onSaveProgress={onSaveProgress}
                 onSyncTutor={onSyncTutor}
                 onReviewGraph={() => scrollToStage('stage-2')}
@@ -956,6 +935,7 @@ export default function LearningBlockPlayer({
             {/* Left: Back button */}
               <button
                 type="button"
+                data-slide-back-btn="true"
                 onClick={() => goToSlide(safeSlideIndex - 1)}
                 disabled={safeSlideIndex === 0}
                 className="min-h-[2.25rem] px-3.5 py-1.5 rounded-md bg-[#0D0D0D] border border-white/[0.12] hover:border-white/[0.24] disabled:opacity-35 disabled:pointer-events-none text-[0.78125rem] font-medium text-[#D1D5DB] hover:text-[#F8FAFC] flex items-center gap-1.5 transition-colors shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00D4AA]/60"

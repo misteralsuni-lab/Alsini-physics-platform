@@ -11,6 +11,7 @@ import {
 import ScannableMarkdown from './ScannableMarkdown';
 import { buildSafeInteractiveState } from '../../lib/kinematicsMath';
 import { formatStudentOrTeacherText } from '../../lib/studentModeText';
+import { normalizeCalmProseMath } from '../../lib/calmStudyContent';
 
 /**
  * Curated untimed AfL self-check questions aligned verbatim to Chapter 1's
@@ -39,15 +40,15 @@ const CHAPTER1_SELF_CHECKS = {
       },
       {
         id: 'ch1-b1-q2',
-        prompt: 'On a distance-time graph, a line segment is completely flat (horizontal) from $4\\text{ s}$ to $7\\text{ s}$. What does this show?',
+        prompt: 'On a distance-time graph, a line segment is completely flat (horizontal). What does this show?',
         options: [
           { id: 'a', label: 'The object is moving at constant non-zero speed', feedback: 'Constant non-zero speed is a straight sloped line. A flat line has zero gradient.' },
-          { id: 'b', label: 'The object is stationary (at rest)', isCorrect: true, feedback: 'Correct: zero gradient ($\\Delta d = 0$) means zero speed.' },
+          { id: 'b', label: 'The object is stationary (at rest)', isCorrect: true, feedback: 'Correct: distance stays unchanged (0 m moved), so the gradient is zero and speed is 0 m/s.' },
           { id: 'c', label: 'The object is accelerating steadily', feedback: 'Accelerating produces an upward-curving line getting steeper.' },
         ],
         nudges: [
-          'Check how much the distance changes between $4\\text{ s}$ and $7\\text{ s}$.',
-          'Since $\\Delta d = 0\\text{ m}$, the gradient $\\dfrac{\\Delta d}{\\Delta t}$ equals $0\\text{ m/s}$.',
+          'Check how much the distance changes along a flat horizontal line.',
+          'Since distance does not change (0 m moved), the gradient is zero and speed is 0 m/s.',
         ],
       },
     ],
@@ -161,20 +162,18 @@ export default function BlockSelfCheck({
   block,
   progressRow = null,
   isTeacherMode = false,
+  calmVariant = false,
   onSaveProgress,
   onSyncTutor,
   onReviewGraph,
 }) {
   const blockIndex = block?.block_index || 1;
   const config = CHAPTER1_SELF_CHECKS[blockIndex] || CHAPTER1_SELF_CHECKS[1];
-  const parsedRemediation = formatStudentOrTeacherText(
-    block?.metadata?.solo_remediation?.[0]?.remediation_guidance || config.remediationTip,
-    isTeacherMode
+  const fmt = (text) => (calmVariant && !isTeacherMode ? normalizeCalmProseMath(text) : text);
+  const parsedRemediation = fmt(
+    formatStudentOrTeacherText(block?.metadata?.solo_remediation?.[0]?.remediation_guidance || config.remediationTip, isTeacherMode)
   );
-  const reflectionLabel = formatStudentOrTeacherText(
-    block?.reflection_prompt || config.reflectionPrompt,
-    isTeacherMode
-  );
+  const reflectionLabel = fmt(formatStudentOrTeacherText(block?.reflection_prompt || config.reflectionPrompt, isTeacherMode));
 
   const [answers, setAnswers] = useState({});
   const [nudgeLevel, setNudgeLevel] = useState({});
@@ -184,12 +183,9 @@ export default function BlockSelfCheck({
   const [isSaving, setIsSaving] = useState(false);
   const [reflectionSaved, setReflectionSaved] = useState(false);
 
-  // Reset local check state ONLY when switching blocks — never wipe submitted results
-  // when optimistic progressRow updates arrive after Check Answers or Save Reflection.
+  // Reset local check state ONLY when switching blocks.
   useEffect(() => {
-    setAnswers({});
-    setNudgeLevel({});
-    setSubmitted(false);
+    setAnswers({}); setNudgeLevel({}); setSubmitted(false);
     setAttempts(progressRow?.self_check_attempts || 0);
     setReflectionText(progressRow?.reflection_text || '');
     setReflectionSaved(false);
@@ -303,65 +299,68 @@ export default function BlockSelfCheck({
       className="bg-[#0D0D0D] border border-[#24262B] rounded-lg overflow-hidden"
     >
       <div className="px-4 py-3 border-b border-white/[0.08] bg-[#0A0A0A] flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="font-studio-mono text-[0.75rem] uppercase tracking-wider font-semibold text-[#00D4AA]">
-            Stage 4 · Untimed Self-Check
-          </p>
-          <h3 className="font-studio-display text-[1.25rem] font-bold text-[#FFFFFF]">
+        <div className="space-y-0.5">
+          {(!calmVariant || isTeacherMode) ? (
+            <p className="font-studio-mono text-[0.75rem] uppercase tracking-wider font-semibold text-[#00D4AA]">
+              Stage 4 · Untimed Self-Check
+            </p>
+          ) : (
+            <p className="font-studio-mono text-[0.75rem] text-[#A1A9B7] m-0">
+              {progressRow?.is_completed
+                ? `Completed · +${progressRow.xp_awarded || block?.xp_value || 25} XP`
+                : `Untimed · +${block?.xp_value || 25} XP on completion`}
+            </p>
+          )}
+          <h3 className="font-studio-display text-[1.25rem] font-bold text-[#FFFFFF] m-0">
             Check Your Understanding
           </h3>
         </div>
-        <span className="font-studio-mono text-[0.75rem] text-[#A1A9B7]">
-          {progressRow?.is_completed
-            ? `Completed · +${progressRow.xp_awarded || block?.xp_value || 25} XP`
-            : `Untimed · +${block?.xp_value || 25} XP on completion`}
-        </span>
+        {(!calmVariant || isTeacherMode) && (
+          <span className="font-studio-mono text-[0.75rem] text-[#A1A9B7]">
+            {progressRow?.is_completed
+              ? `Completed · +${progressRow.xp_awarded || block?.xp_value || 25} XP`
+              : `Untimed · +${block?.xp_value || 25} XP on completion`}
+          </span>
+        )}
       </div>
 
-      <div className="p-4 sm:p-5 space-y-5">
+      <div className={calmVariant ? 'p-4 space-y-4' : 'p-4 sm:p-5 space-y-5'}>
         {config.questions.map((q, qIdx) => {
           const pickedId = answers[q.id];
           const pickedOpt = q.options.find((o) => o.id === pickedId);
           const currentNudge = nudgeLevel[q.id] || 0;
+          const useSingleColumn = calmVariant && q.options.some((o) => o.label.length > 26);
 
           return (
-            <div
-              key={q.id}
-              className="p-4 rounded-md bg-[#050505] border border-white/[0.09] space-y-3.5"
-            >
+            <div key={q.id} className="p-4 rounded-md bg-[#050505] border border-white/[0.09] space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-baseline gap-2.5 flex-1 min-w-0">
-                  <span className="font-studio-mono text-[0.75rem] font-semibold text-[#00D4AA] shrink-0">
-                    Q{qIdx + 1}.
-                  </span>
+                  <span className="font-studio-mono text-[0.75rem] font-semibold text-[#00D4AA] shrink-0">Q{qIdx + 1}.</span>
                   <ScannableMarkdown variant="lesson" className="text-[#FFFFFF] flex-1 min-w-0">
-                    {q.prompt}
+                    {fmt(q.prompt)}
                   </ScannableMarkdown>
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() =>
-                      setNudgeLevel((prev) => ({
-                        ...prev,
-                        [q.id]: Math.min(q.nudges.length, (prev[q.id] || 0) + 1),
-                      }))
-                    }
+                    onClick={() => setNudgeLevel((prev) => ({ ...prev, [q.id]: Math.min(q.nudges.length, (prev[q.id] || 0) + 1) }))}
                     disabled={currentNudge >= q.nudges.length}
                     className="min-h-[1.75rem] px-2.5 py-1 rounded-md bg-[#141414] border border-white/[0.1] hover:border-[#6C5CE7]/45 text-[0.75rem] text-[#D1D5DB] hover:text-[#F8FAFC] disabled:opacity-40 flex items-center gap-1 transition-colors"
                   >
                     <HelpCircle className="w-3.5 h-3.5 text-[#A79BFF]" aria-hidden="true" />
                     <span>{currentNudge === 0 ? 'Hint' : 'Next Hint'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => askTutorForQuestion(q, qIdx)}
-                    className="min-h-[1.75rem] px-2.5 py-1 rounded-md bg-[#141414] border border-white/[0.1] hover:border-[#00D4AA]/40 text-[0.75rem] text-[#D1D5DB] hover:text-[#00D4AA] flex items-center gap-1 transition-colors"
-                  >
-                    <Sparkles className="w-3 h-3" aria-hidden="true" />
-                    <span>Tutor</span>
-                  </button>
+                  {!calmVariant && (
+                    <button
+                      type="button"
+                      onClick={() => askTutorForQuestion(q, qIdx)}
+                      className="min-h-[1.75rem] px-2.5 py-1 rounded-md bg-[#141414] border border-white/[0.1] hover:border-[#00D4AA]/40 text-[0.75rem] text-[#D1D5DB] hover:text-[#00D4AA] flex items-center gap-1 transition-colors"
+                    >
+                      <Sparkles className="w-3 h-3" aria-hidden="true" />
+                      <span>Tutor</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -370,19 +369,25 @@ export default function BlockSelfCheck({
                 <div className="p-3.5 rounded-md bg-[#0D0D0D] border-l-2 border-[#6C5CE7] space-y-2 text-[#C8CDD5]">
                   {q.nudges.slice(0, currentNudge).map((nudge, nIdx) => (
                     <div key={nIdx} className="flex items-baseline gap-2.5">
-                      <span className="font-studio-mono text-[0.6875rem] text-[#A79BFF] shrink-0">
-                        Hint {nIdx + 1}:
-                      </span>
+                      <span className="font-studio-mono text-[0.6875rem] text-[#A79BFF] shrink-0">Hint {nIdx + 1}:</span>
                       <div className="flex-1 min-w-0">
-                        <ScannableMarkdown variant="lesson">{nudge}</ScannableMarkdown>
+                        <ScannableMarkdown variant="lesson">{fmt(nudge)}</ScannableMarkdown>
                       </div>
                     </div>
                   ))}
+                  {calmVariant && (
+                    <div className="pt-1 flex justify-end">
+                      <button type="button" onClick={() => askTutorForQuestion(q, qIdx)} className="text-[0.75rem] font-studio-mono text-[#00D4AA] hover:underline inline-flex items-center gap-1">
+                        <Sparkles className="w-3 h-3" aria-hidden="true" />
+                        <span>Ask Tutor for another hint</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {/* Answer Options */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {/* Answer Options (1-column stack for longer sentence options; 2-column for concise values) */}
+              <div className={`grid grid-cols-1 ${useSingleColumn ? '' : 'sm:grid-cols-2'} gap-2.5`}>
                 {q.options.map((opt) => {
                   const isPicked = pickedId === opt.id;
                   const showCorrect = submitted && opt.isCorrect;
@@ -418,14 +423,10 @@ export default function BlockSelfCheck({
                         {opt.id}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <ScannableMarkdown variant="lesson" inline>{opt.label}</ScannableMarkdown>
+                        <ScannableMarkdown variant="lesson" inline>{fmt(opt.label)}</ScannableMarkdown>
                       </div>
-                      {showCorrect && (
-                        <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0" aria-hidden="true" />
-                      )}
-                      {showWrong && (
-                        <XCircle className="w-4 h-4 text-[#FF6B35] shrink-0" aria-hidden="true" />
-                      )}
+                      {showCorrect && <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0" aria-hidden="true" />}
+                      {showWrong && <XCircle className="w-4 h-4 text-[#FF6B35] shrink-0" aria-hidden="true" />}
                     </button>
                   );
                 })}
@@ -447,9 +448,7 @@ export default function BlockSelfCheck({
                     <XCircle className="w-4 h-4 text-[#FF6B35] shrink-0 mt-1" aria-hidden="true" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <ScannableMarkdown variant="lesson" className="text-inherit">
-                      {pickedOpt.feedback}
-                    </ScannableMarkdown>
+                    <ScannableMarkdown variant="lesson" className="text-inherit">{fmt(pickedOpt.feedback)}</ScannableMarkdown>
                   </div>
                 </div>
               )}

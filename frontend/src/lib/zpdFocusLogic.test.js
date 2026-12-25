@@ -134,10 +134,10 @@ describe('ZPD Focus-First recommendation logic (src/lib/zpdFocusLogic.js)', () =
     assert.equal(state.percentComplete, 100);
   });
 
-  it('formats distinct SPA titles for focus and study modes', () => {
+  it('formats distinct SPA titles for focus and study modes without dev labels', () => {
     assert.equal(
       getCalmDashboardTitle({ viewMode: 'focus' }),
-      "Today's Focus (Calm Dev) | EDUVLE"
+      "Today's Focus | EDUVLE"
     );
     assert.equal(
       getCalmDashboardTitle({
@@ -145,8 +145,24 @@ describe('ZPD Focus-First recommendation logic (src/lib/zpdFocusLogic.js)', () =
         activeSection: 'practicals',
         chapterTitle: 'Movement and Position',
       }),
-      'Ramp Lab Practical: Movement and Position (Calm Dev) | EDUVLE'
+      'Ramp Lab Practical: Movement and Position | EDUVLE'
     );
+  });
+
+  it('provides stacked-fraction formula metadata and zero inline slash formulas in hints', () => {
+    const state = computeZpdFocusState({
+      blocks: sampleBlocks,
+      progressByBlockId: {},
+      isTeacherMode: false,
+    });
+    assert.equal(state.rationale.includes('/'), false);
+    for (const card of state.blockCards) {
+      assert.equal(card.hint.includes('/'), false);
+    }
+    assert.equal(state.blockCards[0].formula.num, 's');
+    assert.equal(state.blockCards[0].formula.den, 't');
+    assert.equal(state.blockCards[1].formula.num, 'v - u');
+    assert.equal(state.blockCards[1].formula.den, 't');
   });
 
   it('builds syllabus groups and respects Triple Science filtering', () => {

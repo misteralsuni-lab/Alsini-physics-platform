@@ -50,6 +50,7 @@ export default function CalmStudyWorkspace({
           activeBlock={activeBlock}
           progressByBlockId={progressByBlockId}
           isTeacherMode={isTeacherMode}
+          calmVariant={true}
           onSelectBlock={onSelectBlock}
           onSaveProgress={onSaveBlockProgress}
           onLaunchPractical={onLaunchPractical}

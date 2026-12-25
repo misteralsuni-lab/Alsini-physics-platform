@@ -94,14 +94,14 @@ export default function FormulaTriangleScaffold({
           >
             <polygon
               points="110,12 204,162 16,162"
-              fill="#050505"
-              stroke="#1F1F1F"
+              fill="var(--calm-ground, #050505)"
+              stroke="var(--calm-hairline-strong, #1F1F1F)"
               strokeWidth="2"
             />
             {/* Horizontal division bar */}
-            <line x1="62" y1="92" x2="158" y2="92" stroke="#00D4AA" strokeOpacity="0.45" strokeWidth="1.5" />
+            <line x1="62" y1="92" x2="158" y2="92" stroke="var(--calm-cta, #00D4AA)" strokeOpacity="0.55" strokeWidth="1.5" />
             {/* Vertical multiply divider */}
-            <line x1="110" y1="92" x2="110" y2="162" stroke="#FFFFFF" strokeOpacity="0.16" strokeWidth="1.5" />
+            <line x1="110" y1="92" x2="110" y2="162" stroke="var(--calm-plot-axis, rgba(255,255,255,0.16))" strokeWidth="1.5" />
 
             {/* Top slot */}
             <g
@@ -122,15 +122,15 @@ export default function FormulaTriangleScaffold({
                 cx="110"
                 cy="62"
                 r="22"
-                fill={coveredKey === config.top.key ? '#00D4AA22' : '#141414'}
-                stroke={coveredKey === config.top.key ? '#00D4AA' : 'rgba(255,255,255,0.12)'}
+                fill={coveredKey === config.top.key ? 'var(--calm-cta-soft, #00D4AA22)' : 'var(--calm-elevated, #141414)'}
+                stroke={coveredKey === config.top.key ? 'var(--calm-cta, #00D4AA)' : 'var(--calm-hairline-strong, rgba(255,255,255,0.12))'}
                 strokeWidth="1.5"
               />
               <text
                 x="110"
                 y="67"
                 textAnchor="middle"
-                fill={coveredKey === config.top.key ? '#00D4AA' : '#F5F5F5'}
+                fill={coveredKey === config.top.key ? 'var(--calm-cta, #00D4AA)' : 'var(--calm-heading, #F5F5F5)'}
                 fontSize={config.top.symbol.length > 2 ? '13' : '17'}
                 fontFamily="JetBrains Mono, monospace"
                 fontWeight="600"
@@ -158,15 +158,15 @@ export default function FormulaTriangleScaffold({
                 cx="72"
                 cy="130"
                 r="22"
-                fill={coveredKey === config.bottomLeft.key ? '#00D4AA22' : '#141414'}
-                stroke={coveredKey === config.bottomLeft.key ? '#00D4AA' : 'rgba(255,255,255,0.12)'}
+                fill={coveredKey === config.bottomLeft.key ? 'var(--calm-cta-soft, #00D4AA22)' : 'var(--calm-elevated, #141414)'}
+                stroke={coveredKey === config.bottomLeft.key ? 'var(--calm-cta, #00D4AA)' : 'var(--calm-hairline-strong, rgba(255,255,255,0.12))'}
                 strokeWidth="1.5"
               />
               <text
                 x="72"
                 y="135"
                 textAnchor="middle"
-                fill={coveredKey === config.bottomLeft.key ? '#00D4AA' : '#F5F5F5'}
+                fill={coveredKey === config.bottomLeft.key ? 'var(--calm-cta, #00D4AA)' : 'var(--calm-heading, #F5F5F5)'}
                 fontSize="17"
                 fontFamily="JetBrains Mono, monospace"
                 fontWeight="600"
@@ -194,15 +194,15 @@ export default function FormulaTriangleScaffold({
                 cx="148"
                 cy="130"
                 r="22"
-                fill={coveredKey === config.bottomRight.key ? '#00D4AA22' : '#141414'}
-                stroke={coveredKey === config.bottomRight.key ? '#00D4AA' : 'rgba(255,255,255,0.12)'}
+                fill={coveredKey === config.bottomRight.key ? 'var(--calm-cta-soft, #00D4AA22)' : 'var(--calm-elevated, #141414)'}
+                stroke={coveredKey === config.bottomRight.key ? 'var(--calm-cta, #00D4AA)' : 'var(--calm-hairline-strong, rgba(255,255,255,0.12))'}
                 strokeWidth="1.5"
               />
               <text
                 x="148"
                 y="135"
                 textAnchor="middle"
-                fill={coveredKey === config.bottomRight.key ? '#00D4AA' : '#F5F5F5'}
+                fill={coveredKey === config.bottomRight.key ? 'var(--calm-cta, #00D4AA)' : 'var(--calm-heading, #F5F5F5)'}
                 fontSize="17"
                 fontFamily="JetBrains Mono, monospace"
                 fontWeight="600"

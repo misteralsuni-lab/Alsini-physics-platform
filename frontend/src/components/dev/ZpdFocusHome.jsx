@@ -171,6 +171,25 @@ export default function ZpdFocusHome({
                       <span className="calm-spec-chip">{card.specBadge}</span>
                     )}
 
+                    {card.formula && (
+                      <div
+                        className="calm-formula-pill"
+                        aria-label={card.formula.ariaLabel}
+                      >
+                        {card.formula.num ? (
+                          <span className="calm-formula-expr" aria-hidden="true">
+                            <span>{card.formula.lhs}</span>
+                            <span className="calm-frac">
+                              <span className="calm-frac-num">{card.formula.num}</span>
+                              <span className="calm-frac-den">{card.formula.den}</span>
+                            </span>
+                          </span>
+                        ) : (
+                          <span aria-hidden="true">{card.formula.text}</span>
+                        )}
+                      </div>
+                    )}
+
                     <p className="calm-card-hint">{card.hint}</p>
 
                     <div className="calm-block-card-foot">
@@ -260,18 +279,20 @@ export default function ZpdFocusHome({
         <span className="calm-mono-meta inline-flex items-center gap-1.5">
           <BookOpen className="w-3.5 h-3.5 calm-cta-text" aria-hidden="true" />
           <span>
-            Pearson Edexcel IGCSE Physics (4XPH1) · Untimed · Self-paced
+            Pearson Edexcel IGCSE Physics · Untimed · Self-paced
             {isUsingFallback ? ' · Local Chapter 1 preview' : ''}
           </span>
         </span>
-        <div className="calm-focus-footer-links">
-          <Link to="/dashboard" className="calm-inline-link">
-            Compare live /dashboard
-          </Link>
-          <Link to="/dev/hero-calm" className="calm-inline-link">
-            View /dev/hero-calm
-          </Link>
-        </div>
+        {import.meta.env.DEV && (
+          <div className="calm-focus-footer-links">
+            <Link to="/dashboard" className="calm-inline-link">
+              Compare live /dashboard
+            </Link>
+            <Link to="/dev/hero-calm" className="calm-inline-link">
+              View /dev/hero-calm
+            </Link>
+          </div>
+        )}
       </footer>
     </div>
   );

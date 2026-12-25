@@ -10,6 +10,7 @@ import {
   evaluateMotionStoryMatches,
   computeUniformAcceleration,
   buildSafeInteractiveState,
+  buildCleanAxisTicks,
   CHAPTER1_GRAPH_PRESETS,
 } from './kinematicsMath.js';
 
@@ -144,4 +145,58 @@ test('buildSafeInteractiveState enforces allowlisted formula_ref and finite tele
   assert.equal(spoofed.formula_ref, undefined);
   assert.equal(spoofed.mode, 'lesson');
   assert.equal(spoofed.graph.t, undefined);
+});
+
+test('stepwise Block 1 v-t preset handles one-sided limits and exact rectangle area without fake triangles', () => {
+  const vtBlock1 = CHAPTER1_GRAPH_PRESETS[1].vtPoints;
+
+  // One-sided limits at t = 4 s and t = 7 s jump cleanly between constant-speed segments
+  assert.equal(evaluatePiecewise(vtBlock1, 4, { side: 'left' }), 1.5);
+  assert.equal(evaluatePiecewise(vtBlock1, 4, { side: 'right' }), 0);
+  assert.equal(evaluatePiecewise(vtBlock1, 7, { side: 'left' }), 0);
+  assert.equal(evaluatePiecewise(vtBlock1, 7, { side: 'right' }), 2.0);
+
+  // Caliper gradient over each constant-speed segment must be exactly 0 m/s^2
+  const seg1 = computeCaliperGradient(
+    { t: 0, y: evaluatePiecewise(vtBlock1, 0, { side: 'right' }) },
+    { t: 4, y: evaluatePiecewise(vtBlock1, 4, { side: 'left' }) }
+  );
+  assert.equal(seg1.deltaY, 0);
+  assert.equal(seg1.gradient, 0);
+
+  const seg2 = computeCaliperGradient(
+    { t: 4, y: evaluatePiecewise(vtBlock1, 4, { side: 'right' }) },
+    { t: 7, y: evaluatePiecewise(vtBlock1, 7, { side: 'left' }) }
+  );
+  assert.equal(seg2.deltaY, 0);
+  assert.equal(seg2.gradient, 0);
+
+  // Shaded v-t areas are exact rectangles with zero spurious triangles
+  const area04 = computeVTAreaDecomposition(vtBlock1, 0, 4);
+  assert.equal(area04.shape, 'rectangle');
+  assert.equal(area04.rectangleArea, 6);
+  assert.equal(area04.triangleArea, 0);
+  assert.equal(area04.totalArea, 6);
+
+  const areaAll = computeVTAreaDecomposition(vtBlock1, 0, 10);
+  assert.equal(areaAll.shape, 'rectangle');
+  assert.equal(areaAll.rectangleArea, 12);
+  assert.equal(areaAll.triangleArea, 0);
+  assert.equal(areaAll.totalArea, 12);
+  assert.equal(integratePiecewiseVT(vtBlock1, 10), 12);
+});
+
+test('computeCaliperGradient rounds properly instead of truncating and buildCleanAxisTicks avoids awkward ticks', () => {
+  const oneThird = computeCaliperGradient({ t: 0, y: 0 }, { t: 3, y: 1 });
+  assert.equal(oneThird.gradient, 0.333);
+  const twoThirds = computeCaliperGradient({ t: 0, y: 0 }, { t: 3, y: 2 });
+  assert.equal(twoThirds.gradient, 0.667);
+
+  // Clean v-t y-axis ticks for maxVal = 3 (no 0.8 or 2.3!)
+  assert.deepEqual(buildCleanAxisTicks(3, 4), [0, 1, 2, 3]);
+  assert.deepEqual(buildCleanAxisTicks(3, 6), [0, 0.5, 1, 1.5, 2, 2.5, 3]);
+  assert.deepEqual(buildCleanAxisTicks(4, 4), [0, 1, 2, 3, 4]);
+  assert.deepEqual(buildCleanAxisTicks(12, 4), [0, 3, 6, 9, 12]);
+  assert.deepEqual(buildCleanAxisTicks(16, 4), [0, 4, 8, 12, 16]);
+  assert.deepEqual(buildCleanAxisTicks(80, 4), [0, 20, 40, 60, 80]);
 });

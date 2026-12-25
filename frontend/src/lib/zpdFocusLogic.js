@@ -15,10 +15,33 @@ export const CHAPTER_1_ID = 'b95f8fac-355e-4037-bc1f-2d3b2bf77140';
 export const CALM_TUTOR_WIDTH_STORAGE_KEY = 'eduvle.studio.tutorDockWidth';
 
 const BLOCK_FOCUS_HINTS = {
-  1: 'Read steady speed from straight-line distance-time gradients and calculate v\u00A0=\u00A0s\u00A0/\u00A0t.',
-  2: 'Investigate ramp motion with light gates and calculate acceleration using a\u00A0=\u00A0(v\u00A0-\u00A0u)\u00A0/\u00A0t.',
+  1: 'Read steady speed from straight-line distance-time gradients and calculate average speed from distance and time.',
+  2: 'Investigate ramp motion with light gates and calculate acceleration from velocity change and time.',
   3: 'Find acceleration from velocity-time slopes and distance from shaded areas under the graph.',
-  4: 'Solve constant-acceleration questions step by step using v\u00B2\u00A0=\u00A0u\u00B2\u00A0+\u00A02as.',
+  4: 'Solve constant-acceleration questions step by step using u, v, a, and s.',
+};
+
+const BLOCK_FORMULAS = {
+  1: {
+    lhs: 'v =',
+    num: 's',
+    den: 't',
+    ariaLabel: 'speed v equals distance moved s divided by time taken t',
+  },
+  2: {
+    lhs: 'a =',
+    num: 'v - u',
+    den: 't',
+    ariaLabel: 'acceleration a equals v minus u divided by time taken t',
+  },
+  3: {
+    text: 'gradient = a · area = s',
+    ariaLabel: 'gradient equals acceleration a and area equals distance s',
+  },
+  4: {
+    text: 'v² = u² + 2as',
+    ariaLabel: 'v squared equals u squared plus 2 a s',
+  },
 };
 
 /**
@@ -145,6 +168,7 @@ export function computeZpdFocusState({
           ? `Spec ${block.spec_refs.join(', ')}`
           : null,
       hint: BLOCK_FOCUS_HINTS[blockIndex] || 'Explore the concept visual, worked steps, and untimed self-check.',
+      formula: BLOCK_FORMULAS[blockIndex] || null,
       completed,
       review,
       inProgress,
@@ -309,7 +333,7 @@ export function getCalmDashboardTitle({
   chapterTitle = 'Movement and Position',
 } = {}) {
   if (viewMode === 'focus') {
-    return "Today's Focus (Calm Dev) | EDUVLE";
+    return "Today's Focus | EDUVLE";
   }
   const sectionLabels = {
     lessons: 'Active Study',
@@ -318,5 +342,5 @@ export function getCalmDashboardTitle({
     quiz: 'Retrieval Quiz',
   };
   const label = sectionLabels[activeSection] || 'Active Study';
-  return `${label}: ${chapterTitle} (Calm Dev) | EDUVLE`;
+  return `${label}: ${chapterTitle} | EDUVLE`;
 }

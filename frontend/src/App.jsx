@@ -129,7 +129,7 @@ const AppContent = ({ session }) => {
       (location.pathname === '/dev/dashboard-calm' ||
         location.pathname.startsWith('/dev/dashboard-calm/'))
     ) {
-      document.title = "Today's Focus (Calm Dev) | EDUVLE";
+      document.title = "Today's Focus | EDUVLE";
     } else if (location.pathname === '/auth') {
       document.title = 'Sign In | EDUVLE';
     } else if (location.pathname === '/update-password') {

@@ -102,6 +102,16 @@ export default function CalmSyllabusDrawer({
       triggerRef?.current?.setAttribute('aria-expanded', 'true');
 
       if (!scroller) return;
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+      if (prefersReduced) {
+        scroller.scrollTo({ left: 0, behavior: 'instant' });
+        hasSettledOpenRef.current = true;
+        return;
+      }
+
       const supportsInitialTarget =
         typeof CSS !== 'undefined' &&
         typeof CSS.supports === 'function' &&
@@ -231,10 +241,10 @@ export default function CalmSyllabusDrawer({
           {/* Drawer Header */}
           <div className="calm-drawer-header">
             <div className="min-w-0">
-              <p className="calm-eyebrow-mono">Pearson Edexcel IGCSE (4XPH1)</p>
-              <h1 id={titleId} className="calm-drawer-title">
+              <p className="calm-eyebrow-mono">Edexcel IGCSE Physics</p>
+              <h2 id={titleId} className="calm-drawer-title">
                 Course Syllabus
-              </h1>
+              </h2>
             </div>
             <button
               type="button"
@@ -248,7 +258,7 @@ export default function CalmSyllabusDrawer({
           </div>
 
           {/* Drawer Body */}
-          <div className="calm-drawer-body">
+          <div className="calm-drawer-body" data-calm-scroll="true">
             {onOpenFocusHome && (
               <button
                 type="button"

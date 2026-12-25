@@ -2,9 +2,9 @@
  * kinematicsMath.js — Pure, zero-dependency kinematics engine for Chapter 1
  * touchable d-t / v-t oscilloscope graphs and strict InteractiveState builders.
  *
- * Covers Edexcel 4XPH1 specs 1.3–1.10:
+ * Covers Edexcel 4PH1 & 4XPH1 specs 1.3-1.10:
  *   - Piecewise linear d-t and v-t evaluation & synchronization
- *   - Gradient caliper math (Δy / Δt) with safe zero-width guards
+ *   - Gradient caliper math (rise / run) with safe zero-width guards
  *   - Exact v-t area decomposition into rectangle + triangle sub-regions
  *   - Drag-to-match motion story evaluation
  *   - Fail-closed LearningContext.interactive_state payload builder matching
@@ -37,9 +37,39 @@ export function clamp(value, min, max) {
 }
 
 /**
- * Evaluate a piecewise-linear curve defined by sorted vertices [{ t, y }].
+ * Generate clean, uniform axis ticks from 0 to maxVal without awkward decimals
+ * (e.g. maxVal = 3 -> [0, 0.5, 1, 1.5, 2, 2.5, 3] instead of [0, 0.8, 1.5, 2.3, 3]).
  */
-export function evaluatePiecewise(points, t) {
+export function buildCleanAxisTicks(maxVal, preferredIntervals = 4) {
+  if (!Number.isFinite(maxVal) || maxVal <= 0) return [0];
+  const niceSteps = [0.25, 0.5, 1, 2, 2.5, 3, 4, 5, 10, 20, 25, 50, 100];
+  let bestStep = null;
+  let bestScore = Infinity;
+  for (const step of niceSteps) {
+    const count = maxVal / step;
+    if (Math.abs(count - Math.round(count)) > 1e-6) continue;
+    const n = Math.round(count);
+    if (n < 3 || n > 6) continue;
+    const score = Math.abs(n - preferredIntervals);
+    if (score < bestScore) {
+      bestScore = score;
+      bestStep = step;
+    }
+  }
+  const step = bestStep ?? maxVal / Math.max(1, preferredIntervals);
+  const count = Math.round(maxVal / step);
+  const out = [];
+  for (let i = 0; i <= count; i += 1) {
+    out.push(roundTo(step * i, 2));
+  }
+  return out;
+}
+
+/**
+ * Evaluate a piecewise-linear curve defined by sorted vertices [{ t, y }].
+ * Supports one-sided limits (`side: 'left' | 'right'`) at vertical step jumps.
+ */
+export function evaluatePiecewise(points, t, { side = 'left' } = {}) {
   if (!Array.isArray(points) || points.length === 0) return 0;
   if (points.length === 1) return Number.isFinite(points[0].y) ? points[0].y : 0;
 
@@ -47,11 +77,14 @@ export function evaluatePiecewise(points, t) {
   for (let i = 0; i < points.length - 1; i += 1) {
     const a = points[i];
     const b = points[i + 1];
-    if (tClamped >= a.t - EPSILON && tClamped <= b.t + EPSILON) {
-      const span = b.t - a.t;
-      if (Math.abs(span) < EPSILON) return b.y;
-      const ratio = (tClamped - a.t) / span;
-      return a.y + ratio * (b.y - a.y);
+    const span = b.t - a.t;
+    if (Math.abs(span) < EPSILON) continue;
+    const inRange =
+      side === 'right'
+        ? tClamped >= a.t - EPSILON && tClamped < b.t - EPSILON
+        : tClamped >= a.t - EPSILON && tClamped <= b.t + EPSILON;
+    if (inRange) {
+      return a.y + ((tClamped - a.t) / span) * (b.y - a.y);
     }
   }
   return points[points.length - 1].y;
@@ -134,14 +167,7 @@ export function sampleDTFromVT(vtPoints, stepCount = 60, initialDistance = 0) {
  */
 export function computeCaliperGradient(p1, p2) {
   if (!p1 || !p2 || !Number.isFinite(p1.t) || !Number.isFinite(p2.t)) {
-    return {
-      p1: { t: 0, y: 0 },
-      p2: { t: 0, y: 0 },
-      deltaT: 0,
-      deltaY: 0,
-      gradient: null,
-      isValid: false,
-    };
+    return { p1: { t: 0, y: 0 }, p2: { t: 0, y: 0 }, deltaT: 0, deltaY: 0, gradient: null, isValid: false };
   }
   const ordered = p1.t <= p2.t ? [p1, p2] : [p2, p1];
   const [start, end] = ordered;
@@ -151,20 +177,14 @@ export function computeCaliperGradient(p1, p2) {
     return {
       p1: { t: roundTo(start.t, 3), y: roundTo(start.y, 3) },
       p2: { t: roundTo(end.t, 3), y: roundTo(end.y, 3) },
-      deltaT: 0,
-      deltaY,
-      gradient: null,
-      isValid: false,
+      deltaT: 0, deltaY, gradient: null, isValid: false,
     };
   }
   const gradient = roundTo(deltaY / deltaT, 3);
   return {
     p1: { t: roundTo(start.t, 3), y: roundTo(start.y, 3) },
     p2: { t: roundTo(end.t, 3), y: roundTo(end.y, 3) },
-    deltaT: roundTo(deltaT, 3),
-    deltaY: roundTo(deltaY, 3),
-    gradient,
-    isValid: true,
+    deltaT: roundTo(deltaT, 3), deltaY: roundTo(deltaY, 3), gradient, isValid: true,
   };
 }
 
@@ -174,15 +194,7 @@ export function computeCaliperGradient(p1, p2) {
  */
 export function computeVTAreaDecomposition(vtPoints, rawStart, rawEnd) {
   if (!Array.isArray(vtPoints) || vtPoints.length < 2) {
-    return {
-      tStart: 0,
-      tEnd: 0,
-      totalArea: 0,
-      rectangleArea: 0,
-      triangleArea: 0,
-      shape: 'rectangle',
-      pieces: [],
-    };
+    return { tStart: 0, tEnd: 0, totalArea: 0, rectangleArea: 0, triangleArea: 0, shape: 'rectangle', pieces: [] };
   }
 
   const tMin = vtPoints[0].t;
@@ -192,20 +204,19 @@ export function computeVTAreaDecomposition(vtPoints, rawStart, rawEnd) {
 
   if (tEnd - tStart <= EPSILON) {
     return {
-      tStart: roundTo(tStart, 3),
-      tEnd: roundTo(tEnd, 3),
-      totalArea: 0,
-      rectangleArea: 0,
-      triangleArea: 0,
-      shape: 'rectangle',
-      pieces: [],
+      tStart: roundTo(tStart, 3), tEnd: roundTo(tEnd, 3),
+      totalArea: 0, rectangleArea: 0, triangleArea: 0, shape: 'rectangle', pieces: [],
     };
   }
 
-  // Collect interval breakpoints strictly inside (tStart, tEnd)
+  // Collect deduplicated interval breakpoints strictly inside (tStart, tEnd)
   const knots = [tStart];
   for (const pt of vtPoints) {
-    if (pt.t > tStart + EPSILON && pt.t < tEnd - EPSILON) {
+    if (
+      pt.t > tStart + EPSILON &&
+      pt.t < tEnd - EPSILON &&
+      pt.t - knots[knots.length - 1] > EPSILON
+    ) {
       knots.push(pt.t);
     }
   }
@@ -221,8 +232,8 @@ export function computeVTAreaDecomposition(vtPoints, rawStart, rawEnd) {
     const dt = b - a;
     if (dt <= EPSILON) continue;
 
-    const vA = evaluatePiecewise(vtPoints, a);
-    const vB = evaluatePiecewise(vtPoints, b);
+    const vA = evaluatePiecewise(vtPoints, a, { side: 'right' });
+    const vB = evaluatePiecewise(vtPoints, b, { side: 'left' });
     const vBase = Math.min(vA, vB);
     const vDiff = Math.abs(vB - vA);
 
@@ -241,37 +252,22 @@ export function computeVTAreaDecomposition(vtPoints, rawStart, rawEnd) {
     }
 
     pieces.push({
-      tStart: roundTo(a, 3),
-      tEnd: roundTo(b, 3),
-      dt: roundTo(dt, 3),
-      vStart: roundTo(vA, 3),
-      vEnd: roundTo(vB, 3),
-      vBase: roundTo(vBase, 3),
-      vPeak: roundTo(Math.max(vA, vB), 3),
-      rectangleArea: roundTo(rect, 3),
-      triangleArea: roundTo(tri, 3),
-      area: roundTo(segTotal, 3),
-      shape: segShape,
+      tStart: roundTo(a, 3), tEnd: roundTo(b, 3), dt: roundTo(dt, 3),
+      vStart: roundTo(vA, 3), vEnd: roundTo(vB, 3), vBase: roundTo(vBase, 3), vPeak: roundTo(Math.max(vA, vB), 3),
+      rectangleArea: roundTo(rect, 3), triangleArea: roundTo(tri, 3), area: roundTo(segTotal, 3), shape: segShape,
     });
   }
 
   let overallShape = 'composite';
-  if (pieces.length === 1) {
-    overallShape = pieces[0].shape;
-  } else if (triangleArea <= EPSILON) {
-    overallShape = 'rectangle';
-  } else if (rectangleArea <= EPSILON) {
-    overallShape = 'triangle';
-  }
+  if (pieces.length === 1) overallShape = pieces[0].shape;
+  else if (triangleArea <= EPSILON) overallShape = 'rectangle';
+  else if (rectangleArea <= EPSILON) overallShape = 'triangle';
 
   return {
-    tStart: roundTo(tStart, 3),
-    tEnd: roundTo(tEnd, 3),
+    tStart: roundTo(tStart, 3), tEnd: roundTo(tEnd, 3),
     totalArea: roundTo(rectangleArea + triangleArea, 3),
-    rectangleArea: roundTo(rectangleArea, 3),
-    triangleArea: roundTo(triangleArea, 3),
-    shape: overallShape,
-    pieces,
+    rectangleArea: roundTo(rectangleArea, 3), triangleArea: roundTo(triangleArea, 3),
+    shape: overallShape, pieces,
   };
 }
 
@@ -470,13 +466,13 @@ export const CHAPTER1_GRAPH_PRESETS = Object.freeze({
       { id: 'P2', t: 7, y: 6, label: 'Stationary (0.0 m/s)' },
       { id: 'P3', t: 10, y: 12, label: 'Faster steady speed (2.0 m/s)' },
     ],
-    // Piecewise-constant v-t corresponding to the d-t slopes (stepwise)
+    // Piecewise-constant v-t corresponding to the d-t slopes (exact vertical steps)
     vtPoints: [
       { id: 'V0', t: 0, y: 1.5 },
-      { id: 'V1', t: 3.99, y: 1.5 },
-      { id: 'V2', t: 4.01, y: 0 },
-      { id: 'V3', t: 6.99, y: 0 },
-      { id: 'V4', t: 7.01, y: 2.0 },
+      { id: 'V1', t: 4, y: 1.5 },
+      { id: 'V2', t: 4, y: 0 },
+      { id: 'V3', t: 7, y: 0 },
+      { id: 'V4', t: 7, y: 2.0 },
       { id: 'V5', t: 10, y: 2.0 },
     ],
     defaultCaliper: { t1: 0, t2: 4 },
@@ -571,8 +567,8 @@ export const CHAPTER1_GRAPH_PRESETS = Object.freeze({
     formulaRef: 'ch1.uniform_acceleration',
     specRefs: ['1.10'],
     tMax: 10,
-    dMax: 90,
-    vMax: 14,
+    dMax: 80,
+    vMax: 16,
     vtPoints: [
       { id: 'V0', t: 0, y: 4.0, label: 'u = 4.0 m/s' },
       { id: 'V1', t: 10, y: 12.0, label: 'v = 12.0 m/s' },
