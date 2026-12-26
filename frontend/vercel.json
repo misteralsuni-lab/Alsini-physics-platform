@@ -45,6 +45,14 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/guides/chapter-1-movement-and-position",
+      "destination": "/guides/chapter-1-movement-and-position/index.html"
+    },
+    {
+      "source": "/guides/chapter-1-movement-and-position/",
+      "destination": "/guides/chapter-1-movement-and-position/index.html"
+    },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
