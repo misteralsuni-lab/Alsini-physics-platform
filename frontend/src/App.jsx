@@ -30,6 +30,9 @@ const HeroCalmPreview = import.meta.env.DEV
 const DashboardCalmPreview = import.meta.env.DEV
   ? lazy(() => import('./pages/dev/DashboardCalmPreview'))
   : null;
+const MotionCasesDemo = import.meta.env.DEV
+  ? lazy(() => import('./pages/dev/MotionCasesDemo'))
+  : null;
 
 // Error Boundary — catches render crashes so the page doesn't go blank.
 class ErrorBoundary extends Component {
@@ -111,8 +114,11 @@ const AppContent = ({ session }) => {
     import.meta.env.DEV &&
     (location.pathname === '/dev/dashboard-calm' ||
       location.pathname.startsWith('/dev/dashboard-calm/'));
+  const isDevMotionCasesRoute =
+    import.meta.env.DEV && location.pathname === '/dev/motion-cases-demo';
   const isStudioViewport = isDashboard || isDevStudioRoute || isRampLabRoute || isDevDashboardCalmRoute;
-  const hideGlobalNavAndFooter = isAuthPage || isStudioViewport || isDevHeroCalmRoute;
+  const hideGlobalNavAndFooter =
+    isAuthPage || isStudioViewport || isDevHeroCalmRoute || isDevMotionCasesRoute;
   const canOpenStudio = canAccessStudio(session, isOpenPreview);
   const canAccessRampLab = canAccessRampLabRoute(session, import.meta.env.DEV, isOpenPreview);
 
@@ -130,6 +136,8 @@ const AppContent = ({ session }) => {
         location.pathname.startsWith('/dev/dashboard-calm/'))
     ) {
       document.title = "Today's Focus | EDUVLE";
+    } else if (import.meta.env.DEV && location.pathname === '/dev/motion-cases-demo') {
+      document.title = 'Motion Cases Pedagogy Demo | EDUVLE';
     } else if (location.pathname === '/auth') {
       document.title = 'Sign In | EDUVLE';
     } else if (location.pathname === '/update-password') {
@@ -213,6 +221,12 @@ const AppContent = ({ session }) => {
             <Route
               path="/dev/dashboard-calm/*"
               element={<DashboardCalmPreview session={session} isOpenPreview={isOpenPreview} />}
+            />
+          )}
+          {import.meta.env.DEV && MotionCasesDemo && (
+            <Route
+              path="/dev/motion-cases-demo"
+              element={<MotionCasesDemo />}
             />
           )}
         </Routes>

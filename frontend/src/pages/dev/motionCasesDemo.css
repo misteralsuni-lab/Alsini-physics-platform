@@ -1,0 +1,378 @@
+/* ==========================================================================
+   Dev-only stylesheet for /dev/motion-cases-demo
+   Reuses shared .calm-themed tokens from frontend/src/index.css:
+   - Dark OLED (#050505 + #00D4AA) default, 1-tap Light (#F8F9FB + #1D56B8 + #C84316)
+   - Modern Web Guidance: single-row scrollable tablists with forced-colors-safe
+     ::after underline, @container layout, 100dvh, opt-in reduced-motion transitions.
+   ========================================================================== */
+
+.mcd-page {
+  min-block-size: 100dvh;
+  background-color: var(--calm-ground);
+  color: var(--calm-heading);
+  font-family: "IBM Plex Sans", sans-serif;
+}
+
+.mcd-topbar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 20;
+  border-block-end: 1px solid var(--calm-hairline);
+  background-color: var(--calm-bar-bg);
+  backdrop-filter: blur(10px);
+}
+
+.mcd-topbar-inner {
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  padding: 0.75rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.mcd-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.625rem;
+  border-radius: 9999px;
+  border: 1px solid var(--calm-cta-border);
+  background-color: var(--calm-cta-soft);
+  color: var(--calm-cta);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.mcd-main {
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  padding: 2rem 1.25rem 4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.mcd-title {
+  margin: 0;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(1.375rem, 1.1rem + 1.1vw, 1.875rem);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--calm-heading);
+}
+
+.mcd-subtitle {
+  margin: 0.5rem 0 0;
+  max-inline-size: 62ch;
+  font-size: 0.9375rem;
+  color: var(--calm-body);
+}
+
+.mcd-section-card {
+  border-radius: 0.875rem;
+  border: 1px solid var(--calm-hairline);
+  background-color: var(--calm-card);
+  padding: 1.375rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+}
+
+.mcd-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.875rem;
+}
+
+.mcd-eyebrow {
+  margin: 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  color: var(--calm-muted);
+}
+
+.mcd-card-title {
+  margin: 0.25rem 0 0;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--calm-heading);
+}
+
+.mcd-sub-title {
+  margin: 0;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--calm-heading);
+}
+
+/* Single-row accessible tablist (Modern Web Guidance: tabs) */
+.mcd-tablist {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mcd-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.mcd-tablist-border {
+  border-block-end: 1px solid var(--calm-hairline);
+}
+
+.mcd-tab {
+  position: relative;
+  flex: none;
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 0;
+  background: transparent;
+  color: var(--calm-muted);
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mcd-tab:hover {
+  color: var(--calm-heading);
+}
+
+.mcd-tab[aria-selected="true"] {
+  color: var(--calm-heading);
+}
+
+/* Forced-colors safe indicator (never color-alone) */
+.mcd-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--calm-cta);
+}
+
+/* Quiet segmented toggle (Gradient | Area) */
+.mcd-quiet-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1875rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--calm-hairline);
+  background-color: var(--calm-ground);
+}
+
+.mcd-quiet-btn {
+  min-block-size: 2rem;
+  padding: 0.25rem 0.75rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--calm-muted);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.mcd-quiet-btn[aria-pressed="true"] {
+  background-color: var(--calm-elevated);
+  color: var(--calm-heading);
+  outline: 1px solid var(--calm-hairline-strong);
+}
+
+/* Container-query split layout */
+.mcd-split-shell {
+  container-type: inline-size;
+  container-name: mcd-card-split;
+}
+
+.mcd-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@container mcd-card-split (min-width: 50rem) {
+  .mcd-split-grid {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+}
+
+.mcd-plot-frame {
+  border-radius: 0.625rem;
+  border: 1px solid var(--calm-hairline);
+  background-color: var(--calm-ground);
+  padding: 0.5rem;
+}
+
+.mcd-plot-svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  user-select: none;
+}
+
+.mcd-info-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+/* Stacked Fractions (ADR-0006) */
+.mcd-formula-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--calm-hairline);
+  background-color: var(--calm-elevated);
+}
+
+.mcd-formula-expr {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.875rem;
+  color: var(--calm-heading);
+}
+
+.mcd-formula-wrong {
+  color: var(--calm-alert);
+  text-decoration: line-through;
+}
+
+.mcd-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+
+.mcd-frac-num {
+  padding-inline: 0.25rem;
+  border-block-end: 1.5px solid currentColor;
+}
+
+.mcd-frac-den {
+  padding-inline: 0.25rem;
+  padding-block-start: 0.125rem;
+}
+
+.mcd-bullet-list {
+  margin: 0;
+  padding-inline-start: 1.125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  color: var(--calm-body);
+}
+
+.mcd-bullet-list strong {
+  color: var(--calm-heading);
+}
+
+.mcd-trap-box {
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--calm-hairline);
+  background-color: var(--calm-ground);
+}
+
+.mcd-trap-alert {
+  border-color: var(--calm-alert-border);
+  background-color: var(--calm-alert-soft);
+}
+
+.mcd-chip-btn {
+  min-block-size: 2rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--calm-hairline);
+  background-color: var(--calm-ground);
+  color: var(--calm-body);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.mcd-chip-btn[aria-pressed="true"] {
+  border-color: var(--calm-cta);
+  background-color: var(--calm-cta-soft);
+  color: var(--calm-heading);
+}
+
+.mcd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 2.25rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--calm-hairline);
+  background-color: var(--calm-elevated);
+  color: var(--calm-heading);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mcd-btn:hover {
+  border-color: var(--calm-hairline-strong);
+}
+
+.mcd-details {
+  border-radius: 0.5rem;
+  border: 1px solid var(--calm-hairline);
+  background-color: var(--calm-ground);
+  padding: 0.5rem 0.75rem;
+}
+
+.mcd-details summary {
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--calm-body);
+}
+
+.mcd-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  margin-block-start: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.mcd-table caption {
+  text-align: start;
+  font-size: 0.75rem;
+  color: var(--calm-muted);
+  padding-block-end: 0.25rem;
+}
+
+.mcd-table th,
+.mcd-table td {
+  padding: 0.35rem 0.5rem;
+  border-block-start: 1px solid var(--calm-hairline);
+  text-align: start;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mcd-tab,
+  .mcd-quiet-btn,
+  .mcd-chip-btn,
+  .mcd-btn {
+    transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
+  }
+}
