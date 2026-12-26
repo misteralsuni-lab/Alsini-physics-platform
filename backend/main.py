@@ -73,7 +73,7 @@ NVIDIA_FALLBACK_CHAT_MODEL = llm_router.env_str("NVIDIA_FALLBACK_CHAT_MODEL", ll
 OPENCODE_ZEN_MODEL = llm_router.env_str("OPENCODE_ZEN_MODEL", llm_router.DEFAULT_OPENCODE_ZEN_MODEL)
 EMBED_MODEL = llm_router.env_str("NVIDIA_EMBED_MODEL", llm_router.DEFAULT_EMBED_MODEL)
 EMBED_DIM = llm_router.DEFAULT_EMBED_DIM
-LLM_TIMEOUT_SECONDS = llm_router.env_float("LLM_TIMEOUT_SECONDS", 30.0, 5.0, 90.0)
+LLM_PROVIDER_TIMEOUT_SECONDS = llm_router.provider_timeout_seconds()
 TUTOR_CHUNK_COUNT = rag_retrieval.TUTOR_CHUNK_COUNT
 VECTOR_MIN_RELEVANCE = rag_retrieval.VECTOR_MIN_RELEVANCE
 
@@ -87,9 +87,9 @@ def _sanitize_error_text(exc: Exception) -> str:
 
 
 # Provider clients (single attempt / max_retries=0 for fast multi-tier failover)
-gemini_client = llm_router.build_gemini_client(GEMINI_API_KEY, LLM_TIMEOUT_SECONDS, _sanitize_error_text)
-nvidia_client = llm_router.build_openai_compatible_client("https://integrate.api.nvidia.com/v1", NVIDIA_API_KEY, LLM_TIMEOUT_SECONDS)
-opencode_zen_client = llm_router.build_openai_compatible_client("https://opencode.ai/zen/v1", OPENCODE_ZEN_API_KEY, LLM_TIMEOUT_SECONDS)
+gemini_client = llm_router.build_gemini_client(GEMINI_API_KEY, LLM_PROVIDER_TIMEOUT_SECONDS, _sanitize_error_text)
+nvidia_client = llm_router.build_openai_compatible_client("https://integrate.api.nvidia.com/v1", NVIDIA_API_KEY, LLM_PROVIDER_TIMEOUT_SECONDS)
+opencode_zen_client = llm_router.build_openai_compatible_client("https://opencode.ai/zen/v1", OPENCODE_ZEN_API_KEY, LLM_PROVIDER_TIMEOUT_SECONDS)
 
 
 # Inner error-catching middleware registered BEFORE CORSMiddleware so 500 JSON
@@ -100,7 +100,9 @@ async def safe_error_middleware(request: Request, call_next):
         response = await call_next(request)
     except Exception as exc:
         logger.error("Unhandled error on %s %s: %s", request.method, request.url.path, _sanitize_error_text(exc))
-        response = JSONResponse(status_code=500, content={"detail": "An internal server error occurred."})
+        is_timeout = llm_router.is_timeout_error(exc)
+        detail = llm_router.LLM_TIMEOUT_DETAIL if is_timeout else "An internal server error occurred."
+        response = JSONResponse(status_code=504 if is_timeout else 500, content={"detail": detail})
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -189,7 +191,7 @@ def _call_llm_with_fallback(
         gemini_thinking_level=GEMINI_THINKING_LEVEL,
         nvidia_models=[NVIDIA_CHAT_MODEL, NVIDIA_FALLBACK_CHAT_MODEL],
         opencode_zen_model=OPENCODE_ZEN_MODEL,
-        timeout_seconds=LLM_TIMEOUT_SECONDS,
+        timeout_seconds=LLM_PROVIDER_TIMEOUT_SECONDS,
         temperature=temperature,
         max_tokens=max_tokens,
         validator=validator,
@@ -375,11 +377,16 @@ def tutor_endpoint(request: TutorRequest, _user: dict = Depends(get_current_user
             "and ask the student for a narrower question or suggest retrying when the worksheet context is available.\n"
         )
 
-    reply, model_used = _call_llm_with_fallback(request.history, student_prompt, system_prompt, temperature=0.2, max_tokens=4096)
+    try:
+        reply, model_used = _call_llm_with_fallback(request.history, student_prompt, system_prompt, temperature=0.2, max_tokens=4096)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise llm_router.map_provider_failure(exc) from exc
     return TutorResponse(response=reply, model_used=model_used, sources=sources)
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 async def health_check():
     return {"status": "OK", "message": "FastAPI Backend is running"}
 

@@ -1,0 +1,47 @@
+name: Keep Render Backend Warm
+
+on:
+  schedule:
+    # Render free web services spin down after ~15 minutes without traffic.
+    # Ping every 10 minutes so normal scheduler jitter stays inside the window.
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: keep-warm-render
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ping-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm GET and HEAD /health return 200
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL || 'https://alsini-physics-backend.onrender.com' }}
+        run: |
+          set -euo pipefail
+          base="${BACKEND_URL%/}"
+          health="${base}/health"
+          echo "Pinging ${health} with GET and HEAD"
+
+          for attempt in 1 2 3; do
+            get_code="$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' "$health" || true)"
+            head_code="$(curl -sS --max-time 60 --head -o /dev/null -w '%{http_code}' "$health" || true)"
+
+            if [ "$get_code" = "200" ] && [ "$head_code" = "200" ]; then
+              echo "GET /health -> ${get_code}; HEAD /health -> ${head_code}"
+              exit 0
+            fi
+
+            echo "Attempt ${attempt}: GET=${get_code}, HEAD=${head_code}"
+            if [ "$attempt" -lt 3 ]; then
+              sleep 10
+            fi
+          done
+
+          echo "Backend /health did not return HTTP 200 for both GET and HEAD." >&2
+          exit 1

@@ -37,6 +37,19 @@ DEFAULT_OPENCODE_ZEN_MODEL = "deepseek-v4.1-flash-free"
 DEFAULT_EMBED_MODEL = "nvidia/nemotron-3.5-embed-1b"
 DEFAULT_EMBED_DIM = 1024
 
+# Per-provider request timeout: fail over quickly instead of stalling ~60s.
+DEFAULT_PROVIDER_TIMEOUT_SECONDS = 18.0
+MIN_PROVIDER_TIMEOUT_SECONDS = 5.0
+MAX_PROVIDER_TIMEOUT_SECONDS = 45.0
+LLM_TIMEOUT_DETAIL = "The AI tutor took too long to respond. Please try again in a moment."
+LLM_UNAVAILABLE_DETAIL = "AI service is temporarily unavailable. Please try again shortly."
+
+_TIMEOUT_TYPE_NAMES = frozenset({
+    "TimeoutError", "ReadTimeout", "ConnectTimeout", "WriteTimeout",
+    "PoolTimeout", "TimeoutException", "APITimeoutError", "DeadlineExceeded",
+})
+_TIMEOUT_STATUS_CODES = frozenset({408, 504})
+
 
 # ---------------------------------------------------------------------------
 # Bounded environment parsing helpers
@@ -73,9 +86,62 @@ def env_choice(name: str, default: str, allowed: frozenset[str]) -> str:
     return default
 
 
+def provider_timeout_seconds() -> float:
+    """Return the bounded per-provider request timeout (LLM_PROVIDER_TIMEOUT_SECONDS)."""
+    return env_float(
+        "LLM_PROVIDER_TIMEOUT_SECONDS",
+        DEFAULT_PROVIDER_TIMEOUT_SECONDS,
+        MIN_PROVIDER_TIMEOUT_SECONDS,
+        MAX_PROVIDER_TIMEOUT_SECONDS,
+    )
+
+
+def is_timeout_error(exc: BaseException, _seen: Optional[set[int]] = None) -> bool:
+    """Return True when an exception chain represents an upstream timeout."""
+    if isinstance(exc, TimeoutError):
+        return True
+    seen = _seen if _seen is not None else set()
+    if id(exc) in seen:
+        return False
+    seen.add(id(exc))
+    for attr in ("__cause__", "__context__"):
+        nested = getattr(exc, attr, None)
+        if isinstance(nested, BaseException) and is_timeout_error(nested, seen):
+            return True
+    if any(cls.__name__ in _TIMEOUT_TYPE_NAMES for cls in type(exc).__mro__):
+        return True
+    if getattr(exc, "status_code", None) in _TIMEOUT_STATUS_CODES:
+        return True
+    response = getattr(exc, "response", None)
+    if getattr(response, "status_code", None) in _TIMEOUT_STATUS_CODES:
+        return True
+    message = str(exc).lower()
+    return any(token in message for token in ("timed out", "timeout", "deadline exceeded"))
+
+
+def map_provider_failure(exc: Exception) -> HTTPException:
+    """Map provider/runtime failures to clean, secret-free HTTP errors."""
+    if isinstance(exc, HTTPException):
+        return exc
+    if is_timeout_error(exc):
+        return HTTPException(status_code=504, detail=LLM_TIMEOUT_DETAIL)
+    return HTTPException(status_code=503, detail=LLM_UNAVAILABLE_DETAIL)
+
+
 # ---------------------------------------------------------------------------
 # Provider client builders (single attempt / max_retries=0 for fast failover)
 # ---------------------------------------------------------------------------
+
+
+def _build_gemini_http_options(
+    timeout_seconds: Optional[float],
+) -> Optional[genai_types.HttpOptions]:
+    if timeout_seconds is None:
+        return None
+    http_kwargs: dict[str, Any] = {"timeout": max(100, int(timeout_seconds * 1000))}
+    if hasattr(genai_types, "HttpRetryOptions"):
+        http_kwargs["retry_options"] = genai_types.HttpRetryOptions(attempts=1)
+    return genai_types.HttpOptions(**http_kwargs)
 
 
 def build_gemini_client(
@@ -87,12 +153,9 @@ def build_gemini_client(
     if not api_key:
         return None
     try:
-        http_kwargs: dict[str, Any] = {"timeout": int(timeout_seconds * 1000)}
-        if hasattr(genai_types, "HttpRetryOptions"):
-            http_kwargs["retry_options"] = genai_types.HttpRetryOptions(attempts=1)
         return genai.Client(
             api_key=api_key,
-            http_options=genai_types.HttpOptions(**http_kwargs),
+            http_options=_build_gemini_http_options(timeout_seconds),
         )
     except Exception as exc:
         logger.warning(
@@ -285,6 +348,7 @@ def _call_gemini(
     user_prompt: str,
     system_prompt: str,
     *,
+    timeout_seconds: Optional[float] = None,
     sanitize_fn: Callable[[Exception], str],
 ) -> tuple[str, str]:
     """Call Gemini models in priority order using google-genai ThinkingConfig."""
@@ -296,6 +360,7 @@ def _call_gemini(
         raise RuntimeError("No Gemini chat model configured")
 
     contents = build_gemini_contents(history, user_prompt)
+    http_options = _build_gemini_http_options(timeout_seconds)
     last_exc: Optional[Exception] = None
 
     for model_name in deduped:
@@ -306,6 +371,7 @@ def _call_gemini(
                 thinking_config=genai_types.ThinkingConfig(
                     thinking_level=thinking_level,
                 ),
+                http_options=http_options,
             )
             result = gemini_client.models.generate_content(
                 model=model_name,
@@ -372,6 +438,7 @@ def call_llm_with_fallback(
         raise HTTPException(status_code=503, detail="AI service is not configured.")
 
     messages = build_chat_messages(history, user_prompt)
+    timed_out_providers = 0
 
     for provider in providers:
         try:
@@ -383,6 +450,7 @@ def call_llm_with_fallback(
                     history,
                     user_prompt,
                     system_prompt,
+                    timeout_seconds=timeout_seconds,
                     sanitize_fn=sanitize_fn,
                 )
             elif provider == "NVIDIA":
@@ -411,16 +479,17 @@ def call_llm_with_fallback(
                 return validator(raw_reply), model_used
             return raw_reply, model_used
         except Exception as exc:
+            if is_timeout_error(exc):
+                timed_out_providers += 1
             logger.warning(
                 "LLM provider %s failed (%s); falling back if another provider is available.",
                 provider,
                 sanitize_fn(exc),
             )
 
-    raise HTTPException(
-        status_code=502,
-        detail="AI service is temporarily unavailable. Please try again shortly.",
-    )
+    if timed_out_providers == len(providers):
+        raise HTTPException(status_code=504, detail=LLM_TIMEOUT_DETAIL)
+    raise HTTPException(status_code=503, detail=LLM_UNAVAILABLE_DETAIL)
 
 
 # ---------------------------------------------------------------------------
@@ -444,7 +513,7 @@ def embed_query(
         "input": text,
         "encoding_format": "float",
         "extra_body": {"input_type": "query", "truncate": "END"},
-        "timeout": 10.0,
+        "timeout": provider_timeout_seconds(),
     }
     if "nemotron-3.5-embed" in embed_model.lower():
         kwargs["dimensions"] = embed_dim

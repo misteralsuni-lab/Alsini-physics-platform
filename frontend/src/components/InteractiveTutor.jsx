@@ -9,6 +9,7 @@ import {
   formatApiError,
   parseApiErrorResponse,
 } from '../lib/apiClient';
+import { sendTutorRequestWithColdStartRetry } from '../lib/tutorClient';
 import { formatStudentOrTeacherText } from '../lib/studentModeText';
 import { resolveTeacherDevMode } from '../lib/authHelpers';
 import { usePopoverFallback } from '../lib/usePopoverFallback';
@@ -289,20 +290,29 @@ export function TutorChatPanel({
           }
         : null;
 
-      const response = await authenticatedFetch(`${API_BASE}/api/tutor`, {
-        method: 'POST',
-        signal: controller.signal,
-        onStatusChange: (phase) => {
-          if (myGen === tutorGenRef.current) {
-            setLoadingPhase(phase);
-          }
+      const response = await sendTutorRequestWithColdStartRetry({
+        url: `${API_BASE}/api/tutor`,
+        init: {
+          method: 'POST',
+          signal: controller.signal,
+          body: JSON.stringify({
+            student_prompt: userMessageText,
+            history: formattedHistory,
+            resource_id: resourceId || null,
+            learning_context: learningContext,
+          }),
         },
-        body: JSON.stringify({
-          student_prompt: userMessageText,
-          history: formattedHistory,
-          resource_id: resourceId || null,
-          learning_context: learningContext,
-        }),
+        fetchImpl: (url, init) =>
+          authenticatedFetch(url, {
+            ...init,
+            maxRetries: 0,
+            onStatusChange: (phase) => {
+              if (phase === 'waking' && myGen === tutorGenRef.current) setLoadingPhase('waking');
+            },
+          }),
+        onWaking: () => {
+          if (myGen === tutorGenRef.current) setLoadingPhase('waking');
+        },
       });
 
       if (!response.ok) {
@@ -513,9 +523,9 @@ export function TutorChatPanel({
               </div>
               <p role="status" aria-live="polite" className="text-[0.8125rem] text-[#A1A9B7]">
                 {loadingPhase === 'retrying'
-                  ? 'Server is waking up, retrying connection…'
+                  ? 'Still waking up the physics tutor, trying once more…'
                   : loadingPhase === 'waking'
-                    ? 'Waking up the AI Tutor server (first request may take ~30s)…'
+                    ? 'Waking up the physics tutor…'
                     : 'Thinking through your physics context…'}
               </p>
             </div>
@@ -543,7 +553,7 @@ export function TutorChatPanel({
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             disabled={isLoading}
-            placeholder={isPreviewGuest ? 'Sign in to chat live with the AI Tutor...' : loadingPhase === 'retrying' ? 'Retrying connection...' : loadingPhase === 'waking' ? 'Waking up tutor server...' : isLoading ? 'Tutor is writing...' : 'Ask your tutor a question...'}
+            placeholder={isPreviewGuest ? 'Sign in to chat live with the AI Tutor...' : loadingPhase === 'retrying' ? 'Retrying connection...' : loadingPhase === 'waking' ? 'Waking up the physics tutor...' : isLoading ? 'Tutor is writing...' : 'Ask your tutor a question...'}
             aria-label="Ask your tutor a question"
             className="flex-1 min-w-0 bg-transparent text-[0.875rem] text-[#F8FAFC] placeholder:text-[#8F97A5] focus:outline-none disabled:opacity-50"
           />

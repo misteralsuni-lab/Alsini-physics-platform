@@ -272,7 +272,7 @@ class TestFallbackChainAndRoutingOrder:
             "nvidia/nemotron-3.5-super-vl-120b-a12b"
         ]
 
-    def test_all_providers_failing_raises_502_without_leaking_secrets(self):
+    def test_all_providers_failing_raises_503_without_leaking_secrets(self):
         call_log: list[tuple[str, dict]] = []
         gemini_mock = _make_gemini_client(
             call_log,
@@ -298,9 +298,154 @@ class TestFallbackChainAndRoutingOrder:
             with pytest.raises(HTTPException) as exc_info:
                 main_mod._call_llm_with_fallback([], "Hi", "System")
 
-        assert exc_info.value.status_code == 502
+        assert exc_info.value.status_code == 503
         assert "AIza" not in exc_info.value.detail
-        assert exc_info.value.detail == "AI service is temporarily unavailable. Please try again shortly."
+        assert exc_info.value.detail == main_mod.llm_router.LLM_UNAVAILABLE_DETAIL
+
+    def test_all_providers_timeout_returns_clean_504_without_leaking_secrets(self):
+        call_log: list[tuple[str, dict]] = []
+        gemini_mock = _make_gemini_client(
+            call_log,
+            {
+                "gemini-4-hydrogen": TimeoutError("deadline exceeded key=AIzaFakeSecretTimeout"),
+                "gemini-3.8-flash": TimeoutError("Request timed out"),
+                "gemini-3.5-flash-lite": TimeoutError("read timeout"),
+            },
+        )
+        nvidia_mock = _make_openai_client(
+            call_log,
+            {
+                "nvidia/nemotron-3.5-super-vl-120b-a12b": TimeoutError("timeout nvapi-FakeSecretTimeout"),
+                "nvidia/nemotron-3.5-bolt-e4b": TimeoutError("timed out"),
+            },
+        )
+
+        with (
+            patch.object(main_mod, "gemini_client", gemini_mock),
+            patch.object(main_mod, "nvidia_client", nvidia_mock),
+            patch.object(main_mod, "opencode_zen_client", None),
+        ):
+            with pytest.raises(HTTPException) as exc_info:
+                main_mod._call_llm_with_fallback([], "Hi", "System")
+
+        assert exc_info.value.status_code == 504
+        assert exc_info.value.detail == main_mod.llm_router.LLM_TIMEOUT_DETAIL
+        for secret in ("AIzaFake", "nvapi-Fake", "Traceback", "TimeoutError:"):
+            assert secret not in exc_info.value.detail
+        assert [entry[1]["model"] for entry in call_log] == [
+            "gemini-4-hydrogen",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite",
+            "nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "nvidia/nemotron-3.5-bolt-e4b",
+        ]
+        expected_timeout = main_mod.LLM_PROVIDER_TIMEOUT_SECONDS
+        for kind, payload in call_log:
+            if kind == "gemini":
+                assert payload["config"].http_options.timeout == int(expected_timeout * 1000)
+            else:
+                assert payload["timeout"] == expected_timeout
+
+    def test_gemini_timeout_falls_back_to_nvidia_in_strict_tier_order(self):
+        call_log: list[tuple[str, dict]] = []
+        gemini_mock = _make_gemini_client(
+            call_log,
+            {
+                "gemini-4-hydrogen": TimeoutError("timed out"),
+                "gemini-3.8-flash": TimeoutError("timed out"),
+                "gemini-3.5-flash-lite": TimeoutError("timed out"),
+            },
+        )
+        nvidia_mock = _make_openai_client(
+            call_log,
+            {"nvidia/nemotron-3.5-super-vl-120b-a12b": "NVIDIA NIM fallback reply"},
+        )
+
+        with (
+            patch.object(main_mod, "gemini_client", gemini_mock),
+            patch.object(main_mod, "nvidia_client", nvidia_mock),
+            patch.object(main_mod, "opencode_zen_client", None),
+        ):
+            reply, model_used = main_mod._call_llm_with_fallback(
+                [], "Explain acceleration", "System prompt"
+            )
+
+        assert reply == "NVIDIA NIM fallback reply"
+        assert model_used == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+        assert [entry[1]["model"] for entry in call_log] == [
+            "gemini-4-hydrogen",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite",
+            "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        ]
+
+    def test_provider_timeout_env_defaults_and_clamps_between_5_and_45(self):
+        router = main_mod.llm_router
+        with patch.dict(os.environ, {}, clear=True):
+            assert router.provider_timeout_seconds() == 18.0
+        cases = [
+            ("18", 18.0),
+            ("5", 5.0),
+            ("45", 45.0),
+            ("1", 5.0),
+            ("999", 45.0),
+            ("0", 5.0),
+            ("not-a-number", 18.0),
+            ("", 18.0),
+        ]
+        for raw, expected in cases:
+            with patch.dict(os.environ, {"LLM_PROVIDER_TIMEOUT_SECONDS": raw}):
+                assert router.provider_timeout_seconds() == expected
+
+    def test_provider_clients_and_embedding_receive_bounded_timeout(self):
+        router = main_mod.llm_router
+        assert main_mod.LLM_PROVIDER_TIMEOUT_SECONDS == 18.0
+
+        with patch.object(router.genai, "Client") as client_cls:
+            built = router.build_gemini_client("test-gemini-key", 18.0)
+            assert built is client_cls.return_value
+            http_options = client_cls.call_args.kwargs["http_options"]
+            assert http_options.timeout == 18000
+
+        with patch.object(router, "OpenAI") as openai_cls:
+            router.build_openai_compatible_client(
+                "https://integrate.api.nvidia.com/v1", "test-key", 18.0
+            )
+            kwargs = openai_cls.call_args.kwargs
+            assert kwargs["timeout"] == 18.0
+            assert kwargs["max_retries"] == 0
+
+        fake_embed_client = MagicMock()
+        fake_embed_client.embeddings.create.return_value = SimpleNamespace(
+            data=[SimpleNamespace(embedding=[0.0] * router.DEFAULT_EMBED_DIM)]
+        )
+        with patch.dict(os.environ, {"LLM_PROVIDER_TIMEOUT_SECONDS": "12"}):
+            router.embed_query("average speed", nvidia_client=fake_embed_client)
+        assert fake_embed_client.embeddings.create.call_args.kwargs["timeout"] == 12.0
+
+    def test_timeout_classifier_handles_nested_causes_and_status_codes(self):
+        router = main_mod.llm_router
+        assert router.is_timeout_error(TimeoutError("deadline exceeded"))
+
+        class ReadTimeout(Exception):
+            pass
+
+        assert router.is_timeout_error(ReadTimeout("read timeout"))
+        gateway_error = RuntimeError("upstream gateway error")
+        gateway_error.status_code = 504
+        assert router.is_timeout_error(gateway_error)
+        assert not router.is_timeout_error(RuntimeError("500 internal error"))
+
+        try:
+            try:
+                raise TimeoutError("inner deadline exceeded")
+            except TimeoutError as inner:
+                raise RuntimeError("outer wrapper") from inner
+        except RuntimeError as outer:
+            assert router.is_timeout_error(outer)
+
+        assert router.map_provider_failure(TimeoutError("x")).status_code == 504
+        assert router.map_provider_failure(RuntimeError("x")).status_code == 503
 
     def test_no_providers_configured_raises_503(self):
         with (

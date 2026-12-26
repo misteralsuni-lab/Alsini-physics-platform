@@ -31,6 +31,7 @@ import {
   getCalmDashboardTitle,
 } from '../lib/zpdFocusLogic';
 import { useCalmChapterData } from '../lib/useCalmChapterData';
+import { prewarmBackendHealth } from '../lib/tutorClient';
 import './dashboardCalm.css';
 
 const VALID_SECTIONS = new Set(['lessons', 'practicals', 'worksheets', 'quiz']);
@@ -105,6 +106,7 @@ export default function CalmDashboardPage({ session = null, isOpenPreview = fals
   const isTeacherMode = resolveTeacherDevMode(currentUser, import.meta.env.DEV, teacherModePref);
   const [isTripleScience, setIsTripleScience] = useState(true);
   const [tutorStatusLabel, setTutorStatusLabel] = useState(null);
+  useEffect(() => { if (!isPreviewGuest) prewarmBackendHealth(); }, [isPreviewGuest, isTutorOpen]);
 
   const [showWorksheetSearch, setShowWorksheetSearch] = useState(false);
   const [worksheetFocus, setWorksheetFocus] = useState(null);
