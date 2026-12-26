@@ -136,13 +136,7 @@ const AppContent = ({ session }) => {
         <Routes>
           <Route
             path="/"
-            element={
-              session ? (
-                <Navigate to="/dashboard" replace />
-              ) : (
-                <CalmHeroPage session={session} isOpenPreview={isOpenPreview} />
-              )
-            }
+            element={<CalmHeroPage session={session} isOpenPreview={isOpenPreview} />}
           />
           <Route
             path="/auth"

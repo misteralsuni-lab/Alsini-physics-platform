@@ -184,4 +184,46 @@ describe('ZPD Focus-First recommendation logic (src/lib/zpdFocusLogic.js)', () =
     assert.equal(doubleAward[0].items.length, 1);
     assert.equal(doubleAward[0].items[0].id, 'c1');
   });
+
+  it('never recommends Block 3 Revisit for a fresh guest even when blocks are passed unsorted', () => {
+    const shuffled = [sampleBlocks[2], sampleBlocks[3], sampleBlocks[1], sampleBlocks[0]];
+    const state = computeZpdFocusState({
+      blocks: shuffled,
+      progressByBlockId: {},
+      isTeacherMode: false,
+      chapterTitle: 'Movement and Position',
+    });
+
+    assert.equal(state.focusKind, 'start');
+    assert.equal(state.primaryBlockId, sampleBlocks[0].id);
+    assert.equal(state.headline, 'Distance-Time Graphs & Average Speed');
+    assert.equal(state.headline.includes('Revisit'), false);
+    assert.equal(state.ctaLabel, 'Start Part 1');
+  });
+
+  it('surfaces Block 3 Revisit when a returning learner has saved remediation progress while keeping Block 1 first in blockCards', () => {
+    const progress = {
+      [sampleBlocks[2].id]: {
+        block_id: sampleBlocks[2].id,
+        is_completed: false,
+        status: 'in_progress',
+        self_check_score: 40,
+        self_check_attempts: 1,
+        remediation_triggered: true,
+      },
+    };
+    const state = computeZpdFocusState({
+      blocks: sampleBlocks,
+      progressByBlockId: progress,
+      isTeacherMode: false,
+    });
+
+    assert.equal(state.focusKind, 'review');
+    assert.equal(state.primaryBlockId, sampleBlocks[2].id);
+    assert.equal(state.headline, 'Revisit: Velocity-Time Graphs: Gradient & Area');
+    assert.equal(state.ctaLabel, 'Review Part 3');
+    // Quiet "Start from Part 1" link relies on blockCards[0] being Block 1
+    assert.equal(state.blockCards[0].blockId, sampleBlocks[0].id);
+    assert.equal(state.blockCards[0].blockIndex, 1);
+  });
 });

@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { EduvleBrandMark } from '../components/Navbar';
 import CalmMotionPreview from '../components/calm/CalmMotionPreview';
-import { isOpenPreviewMode } from '../lib/authHelpers';
+import { getHeroPrimaryCta, isOpenPreviewMode } from '../lib/authHelpers';
 import {
   applyTheme,
   isCalmThemeRoute,
@@ -130,7 +130,7 @@ export default function CalmHeroPage({
   previewTarget = '/auth',
 }) {
   const openPreviewActive = isOpenPreview || isOpenPreviewMode();
-  const primaryTarget = session || openPreviewActive ? '/dashboard' : previewTarget;
+  const primaryCta = getHeroPrimaryCta(session, openPreviewActive, previewTarget);
   const authTarget = session ? '/dashboard' : '/auth';
   const authLabel = session ? 'Open Studio' : 'Sign In';
 
@@ -233,10 +233,10 @@ export default function CalmHeroPage({
 
               <div className="hero-calm-actions">
                 <Link
-                  to={primaryTarget}
+                  to={primaryCta.to}
                   className="hero-calm-btn hero-calm-btn--primary"
                 >
-                  <span>Try Chapter 1 Free</span>
+                  <span>{primaryCta.label}</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
 

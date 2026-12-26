@@ -17,6 +17,8 @@ import {
   isPreviewGuestSession,
   canAccessStudio,
   canAccessRampLabRoute,
+  resolveHomeRoute,
+  getHeroPrimaryCta,
 } from './authHelpers.js';
 
 describe('authHelpers', () => {
@@ -220,5 +222,34 @@ describe('authHelpers', () => {
     // Security invariant: Open Preview NEVER escalates into Teacher / Dev Mode
     assert.equal(canUseTeacherDevMode(null, false), false);
     assert.equal(resolveTeacherDevMode(null, false, true), false);
+  });
+
+  it('always resolves / to Hero and routes primary CTA directly to /dashboard for guests in Open Preview or signed-in users', () => {
+    const studentSession = { user: { id: 'stu-1', app_metadata: { role: 'student' } } };
+
+    // `/` always renders the Calm Hero page regardless of session or preview flag
+    assert.equal(resolveHomeRoute(), 'hero');
+
+    // Guest with VITE_OPEN_PREVIEW_MODE=true -> /dashboard ("Try Chapter 1 Free")
+    assert.deepEqual(getHeroPrimaryCta(null, true), {
+      to: '/dashboard',
+      label: 'Try Chapter 1 Free',
+    });
+
+    // Guest without Open Preview -> /auth ("Try Chapter 1 Free")
+    assert.deepEqual(getHeroPrimaryCta(null, false), {
+      to: '/auth',
+      label: 'Try Chapter 1 Free',
+    });
+
+    // Signed-in learner -> /dashboard ("Open Studio")
+    assert.deepEqual(getHeroPrimaryCta(studentSession, false), {
+      to: '/dashboard',
+      label: 'Open Studio',
+    });
+    assert.deepEqual(getHeroPrimaryCta(studentSession, true), {
+      to: '/dashboard',
+      label: 'Open Studio',
+    });
   });
 });

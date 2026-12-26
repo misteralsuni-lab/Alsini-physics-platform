@@ -787,6 +787,20 @@
   border-color: var(--calm-cta-hover);
 }
 
+.calm-btn--quiet {
+  background-color: transparent;
+  color: var(--calm-muted);
+  border: 1px solid var(--calm-hairline-strong);
+  font-weight: 500;
+  padding-inline: 1rem;
+}
+
+.calm-btn--quiet:hover {
+  background-color: var(--calm-elevated);
+  border-color: var(--calm-cta-border);
+  color: var(--calm-heading);
+}
+
 /* Zone 2: Quiet Launchpad Ctrl+K Pill */
 .calm-launchpad-jump-pill {
   inline-size: 100%;

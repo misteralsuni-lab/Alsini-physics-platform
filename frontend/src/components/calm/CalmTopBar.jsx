@@ -109,105 +109,15 @@ export default function CalmTopBar({
           </button>
 
           {viewMode === 'study' ? (
-            <>
-              <button
-                type="button"
-                onClick={onReturnToFocusHome}
-                className="calm-back-focus-btn"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 calm-cta-text shrink-0" aria-hidden="true" />
-                <span className="hidden md:inline">Today&apos;s Focus</span>
-                <span className="md:hidden">Focus</span>
-              </button>
-
-              {/* 1-tap Topic Breadcrumb Popover (Modern Web Guidance: viewport-aware-dropdowns) */}
-              <button
-                ref={topicTriggerRef}
-                type="button"
-                id="calm-topic-breadcrumb-btn"
-                popoverTarget={isNative ? topicPopoverId : undefined}
-                onClick={isNative ? undefined : toggleFallback}
-                aria-expanded={isNative ? undefined : fallbackOpen}
-                className="calm-breadcrumb-btn"
-              >
-                <span className="calm-breadcrumb-title">{chapterTitle}</span>
-                <span className="calm-breadcrumb-surface hidden lg:inline">
-                  {activeSurfaceMeta.label}
-                </span>
-                <ChevronDown className="w-3.5 h-3.5 calm-muted-text shrink-0" aria-hidden="true" />
-              </button>
-
-              <div
-                ref={topicPopoverRef}
-                id={topicPopoverId}
-                popover="auto"
-                data-calm-scroll="true"
-                className="calm-topic-popover"
-              >
-                <div className="calm-topic-popover-section">
-                  <p className="calm-eyebrow-mono">Study Views</p>
-                  <div className="calm-topic-surface-grid">
-                    {STUDY_SURFACES.map((surface) => {
-                      const Icon = surface.icon;
-                      const isActive = activeSection === surface.id;
-                      return (
-                        <button
-                          key={surface.id}
-                          type="button"
-                          onClick={() => handleChooseSection(surface.id)}
-                          aria-current={isActive ? 'page' : undefined}
-                          className="calm-topic-option"
-                          data-active={isActive ? 'true' : 'false'}
-                        >
-                          <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                          <span>{surface.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {blocks.length > 0 && (
-                  <div className="calm-topic-popover-section">
-                    <p className="calm-eyebrow-mono">Chapter Learning Blocks</p>
-                    <ul role="list" className="calm-topic-block-list">
-                      {blocks.map((block, idx) => {
-                        const isActive =
-                          activeSection === 'lessons' && activeBlockId === block.id;
-                        const isDone = completedSet.has(block.id);
-                        const label = isTeacherMode
-                          ? block.title
-                          : cleanStudentHeading(block.title);
-                        return (
-                          <li key={block.id}>
-                            <button
-                              type="button"
-                              onClick={() => handleChooseBlock(block)}
-                              aria-current={isActive ? 'page' : undefined}
-                              className="calm-topic-block-btn"
-                              data-active={isActive ? 'true' : 'false'}
-                            >
-                              <span
-                                className="calm-topic-block-num"
-                                data-done={isDone ? 'true' : 'false'}
-                                aria-hidden="true"
-                              >
-                                {isDone ? (
-                                  <Check className="w-3 h-3" strokeWidth={2.5} />
-                                ) : (
-                                  idx + 1
-                                )}
-                              </span>
-                              <span className="truncate">{label}</span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            </>
+            <button
+              type="button"
+              onClick={onReturnToFocusHome}
+              className="calm-back-focus-btn"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 calm-cta-text shrink-0" aria-hidden="true" />
+              <span className="hidden md:inline">Today&apos;s Focus</span>
+              <span className="md:hidden">Focus</span>
+            </button>
           ) : (
             <Link to="/" className="calm-brand-link">
               <EduvleBrandMark className="w-5 h-5 shrink-0" />
@@ -216,6 +126,94 @@ export default function CalmTopBar({
               </span>
             </Link>
           )}
+
+          {/* 1-tap Topic Breadcrumb Popover (visible on Focus Home & Active Study) */}
+          <button
+            ref={topicTriggerRef}
+            type="button"
+            id="calm-topic-breadcrumb-btn"
+            popoverTarget={isNative ? topicPopoverId : undefined}
+            onClick={isNative ? undefined : toggleFallback}
+            aria-expanded={isNative ? undefined : fallbackOpen}
+            className="calm-breadcrumb-btn"
+          >
+            <span className="calm-breadcrumb-title">{chapterTitle}</span>
+            <span className="calm-breadcrumb-surface hidden sm:inline">
+              {activeSurfaceMeta.label}
+            </span>
+            <ChevronDown className="w-3.5 h-3.5 calm-muted-text shrink-0" aria-hidden="true" />
+          </button>
+
+          <div
+            ref={topicPopoverRef}
+            id={topicPopoverId}
+            popover="auto"
+            data-calm-scroll="true"
+            className="calm-topic-popover"
+          >
+            <div className="calm-topic-popover-section">
+              <p className="calm-eyebrow-mono">Study Views</p>
+              <div className="calm-topic-surface-grid">
+                {STUDY_SURFACES.map((surface) => {
+                  const Icon = surface.icon;
+                  const isActive = activeSection === surface.id;
+                  return (
+                    <button
+                      key={surface.id}
+                      type="button"
+                      onClick={() => handleChooseSection(surface.id)}
+                      aria-current={isActive ? 'page' : undefined}
+                      className="calm-topic-option"
+                      data-active={isActive ? 'true' : 'false'}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{surface.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {blocks.length > 0 && (
+              <div className="calm-topic-popover-section">
+                <p className="calm-eyebrow-mono">Chapter Learning Blocks</p>
+                <ul role="list" className="calm-topic-block-list">
+                  {blocks.map((block, idx) => {
+                    const isActive =
+                      activeSection === 'lessons' && activeBlockId === block.id;
+                    const isDone = completedSet.has(block.id);
+                    const label = isTeacherMode
+                      ? block.title
+                      : cleanStudentHeading(block.title);
+                    return (
+                      <li key={block.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleChooseBlock(block)}
+                          aria-current={isActive ? 'page' : undefined}
+                          className="calm-topic-block-btn"
+                          data-active={isActive ? 'true' : 'false'}
+                        >
+                          <span
+                            className="calm-topic-block-num"
+                            data-done={isDone ? 'true' : 'false'}
+                            aria-hidden="true"
+                          >
+                            {isDone ? (
+                              <Check className="w-3 h-3" strokeWidth={2.5} />
+                            ) : (
+                              idx + 1
+                            )}
+                          </span>
+                          <span className="truncate">{label}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="calm-topbar-right">

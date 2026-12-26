@@ -104,6 +104,31 @@ export function canAccessStudio(session, openPreview = false) {
 }
 
 /**
+ * Resolve the root `/` route view.
+ * `/` always renders the Calm Hero landing page for all visitors (guests and
+ * signed-in users alike), even when `VITE_OPEN_PREVIEW_MODE=true`.
+ */
+export function resolveHomeRoute() {
+  return 'hero';
+}
+
+/**
+ * Resolve the Hero primary call-to-action destination and label.
+ * - Signed-in learners route directly to `/dashboard` ("Open Studio").
+ * - Guests in Open Preview Mode route directly to `/dashboard` ("Try Chapter 1 Free").
+ * - Guests without Open Preview route to `previewTarget` (defaults to `/auth`).
+ */
+export function getHeroPrimaryCta(session, openPreview = false, previewTarget = '/auth') {
+  if (session) {
+    return { to: '/dashboard', label: 'Open Studio' };
+  }
+  return {
+    to: openPreview === true ? '/dashboard' : previewTarget,
+    label: 'Try Chapter 1 Free',
+  };
+}
+
+/**
  * Authorize access to the standalone `/dev/ramp-lab` route.
  * Requires server-managed `app_metadata.role === 'admin'`, local `DEV`, or
  * explicit `openPreview === true` (strict boolean).

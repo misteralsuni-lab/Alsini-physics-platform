@@ -48,6 +48,11 @@ export default function ZpdFocusHome({
   const advanceOrganiser = firstSentenceMatch
     ? firstSentenceMatch[0].trim()
     : zpd?.rationale || '';
+  const firstBlock = zpd?.blockCards?.[0]?.block || null;
+  const showStartFromPartOne = Boolean(
+    firstBlock &&
+      (zpd?.targetSection !== 'lessons' || zpd?.primaryBlockId !== firstBlock.id)
+  );
 
   return (
     <div className="calm-focus-container">
@@ -97,7 +102,7 @@ export default function ZpdFocusHome({
           />
         </div>
 
-        {/* Single Clear Primary CTA */}
+        {/* Primary CTA + quiet Start from Part 1 link when resuming a later block */}
         <div className="calm-focus-actions">
           <button
             type="button"
@@ -108,6 +113,17 @@ export default function ZpdFocusHome({
             <span>{zpd.ctaLabel}</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </button>
+
+          {showStartFromPartOne && (
+            <button
+              type="button"
+              id="calm-start-part-1-btn"
+              onClick={() => onSelectBlock?.(firstBlock)}
+              className="calm-btn calm-btn--quiet"
+            >
+              <span>Start from Part 1</span>
+            </button>
+          )}
         </div>
       </section>
 

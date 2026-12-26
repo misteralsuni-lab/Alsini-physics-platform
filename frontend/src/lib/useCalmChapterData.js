@@ -169,7 +169,9 @@ export function useCalmChapterData({
           setBlocks(fallback);
           setIsUsingFallback(true);
           setActiveBlockId(fallback[0].id);
-          setProgressByBlockId(readPreviewBlockProgress(activeChapterId));
+          setProgressByBlockId(
+            isPreviewGuest ? readPreviewBlockProgress(activeChapterId) : {}
+          );
         }
       } finally {
         if (!controller.signal.aborted) setIsLoadingChapter(false);
