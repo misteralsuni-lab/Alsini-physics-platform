@@ -25,6 +25,9 @@ export function normalizeTheme(value) {
 export function isCalmThemeRoute(pathname = '') {
   if (typeof pathname !== 'string') return false;
   return (
+    pathname === '/' ||
+    pathname === '/dashboard' ||
+    pathname.startsWith('/dashboard/') ||
     pathname === '/dev/hero-calm' ||
     pathname.startsWith('/dev/hero-calm/') ||
     pathname === '/dev/dashboard-calm' ||

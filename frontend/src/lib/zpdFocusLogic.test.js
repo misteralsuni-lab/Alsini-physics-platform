@@ -28,7 +28,9 @@ describe('ZPD Focus-First recommendation logic (src/lib/zpdFocusLogic.js)', () =
     assert.equal(state.percentComplete, 0);
     assert.equal(state.totalXp, 0);
 
-    // Student Mode strips raw parenthetical spec codes like (1.3, 1.4)
+    // Student Mode strips raw parenthetical spec codes like (1.3, 1.4) and avoids redundant "Start:" prefix
+    assert.equal(state.headline.startsWith('Start:'), false);
+    assert.equal(state.headline, 'Distance-Time Graphs & Average Speed');
     assert.equal(state.headline.includes('1.3'), false);
     assert.equal(state.blockCards[0].title.includes('1.3'), false);
     assert.equal(state.blockCards[0].specBadge, null);

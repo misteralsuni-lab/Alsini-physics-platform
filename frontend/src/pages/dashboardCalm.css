@@ -1264,6 +1264,13 @@
   max-inline-size: 880px;
 }
 
+/* Solid sticky bottom Back / Continue bar (zero translucent text ghosting on Slide 5) */
+.dashboard-calm-page .calm-study-lessons-scope [data-block-view="slide"] footer {
+  background-color: var(--calm-ground) !important;
+  backdrop-filter: none !important;
+  border-block-start-color: var(--calm-hairline) !important;
+}
+
 /* Align sticky bottom Back / Continue bar with the active slide container */
 .dashboard-calm-page .calm-study-lessons-scope [data-block-view="slide"][data-slide-id="foundation"] footer > div {
   max-inline-size: 660px;
@@ -1757,9 +1764,14 @@
 }
 
 .calm-drawer-auth-btn[data-guest="true"] {
-  background-color: var(--calm-cta-soft);
-  border-color: var(--calm-cta-border);
-  color: var(--calm-cta);
+  background-color: var(--calm-card);
+  border-color: var(--calm-hairline-strong);
+  color: var(--calm-heading);
+}
+
+.calm-drawer-auth-btn[data-guest="true"]:hover {
+  background-color: var(--calm-elevated);
+  border-color: var(--calm-muted);
 }
 
 /* ==========================================================================

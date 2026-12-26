@@ -1,5 +1,4 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   BookOpen,
@@ -65,7 +64,7 @@ export default function ZpdFocusHome({
           <div className="calm-focus-badges">
             <span className="calm-duration-pill">
               <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>~{zpd.estimatedMinutes} min left</span>
+              <span>~{zpd.estimatedMinutes} min</span>
             </span>
             <span className="calm-status-pill" data-kind={zpd.focusKind}>
               {zpd.statusLabel}
@@ -283,16 +282,6 @@ export default function ZpdFocusHome({
             {isUsingFallback ? ' · Local Chapter 1 preview' : ''}
           </span>
         </span>
-        {import.meta.env.DEV && (
-          <div className="calm-focus-footer-links">
-            <Link to="/dashboard" className="calm-inline-link">
-              Compare live /dashboard
-            </Link>
-            <Link to="/dev/hero-calm" className="calm-inline-link">
-              View /dev/hero-calm
-            </Link>
-          </div>
-        )}
       </footer>
     </div>
   );

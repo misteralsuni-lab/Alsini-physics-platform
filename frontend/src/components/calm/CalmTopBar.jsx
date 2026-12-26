@@ -209,7 +209,7 @@ export default function CalmTopBar({
               </div>
             </>
           ) : (
-            <Link to="/dev/hero-calm" className="calm-brand-link">
+            <Link to="/" className="calm-brand-link">
               <EduvleBrandMark className="w-5 h-5 shrink-0" />
               <span className="font-display font-bold text-sm tracking-[0.08em] uppercase">
                 EDUVLE
@@ -234,12 +234,12 @@ export default function CalmTopBar({
               <button
                 type="button"
                 onClick={onOpenCommandPalette}
-                aria-label="Jump to topic with Ctrl+K"
-                className="calm-jump-btn"
+                aria-label="Find topic with Ctrl+K"
+                className="calm-jump-btn shrink-0 whitespace-nowrap"
               >
                 <Search className="w-3.5 h-3.5 calm-muted-text shrink-0" aria-hidden="true" />
-                <span className="hidden md:inline">Jump...</span>
-                <kbd className="calm-kbd hidden sm:inline-flex">Ctrl+K</kbd>
+                <span className="hidden md:inline whitespace-nowrap">Find topic</span>
+                <kbd className="calm-kbd hidden sm:inline-flex shrink-0">Ctrl+K</kbd>
               </button>
             ))}
 

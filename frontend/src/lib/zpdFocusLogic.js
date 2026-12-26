@@ -191,7 +191,7 @@ export function computeZpdFocusState({
   let statusLabel = 'Start Here';
   let targetSection = 'lessons';
   let primaryItem = nextUncompletedItem || enriched[0] || null;
-  let headline = primaryItem ? `Start: ${primaryItem.title}` : `Explore ${chapterTitle}`;
+  let headline = primaryItem ? primaryItem.title : `Explore ${chapterTitle}`;
   let rationale = primaryItem
     ? `${primaryItem.hint} Begin with the visual demo first, then check your method at your own pace.`
     : 'Open Chapter 1 to explore interactive motion graphs, worked steps, and your calm AI Physics Tutor.';

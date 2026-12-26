@@ -188,7 +188,7 @@ export function useCalmChapterData({
       const nextRow = {
         student_id: userId,
         chapter_id: activeChapterId,
-        lesson_id: lesson?.id || 'dev-calm-lesson',
+        lesson_id: lesson?.id || 'calm-lesson',
         block_id: block.id,
         status: patch.status || existing.status || 'in_progress',
         is_completed: Boolean(patch.is_completed ?? existing.is_completed),

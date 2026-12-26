@@ -3,6 +3,9 @@
   try {
     var pathname = window.location && window.location.pathname ? window.location.pathname : '';
     var isCalmRoute =
+      pathname === '/' ||
+      pathname === '/dashboard' ||
+      pathname.indexOf('/dashboard/') === 0 ||
       pathname === '/dev/hero-calm' ||
       pathname.indexOf('/dev/hero-calm/') === 0 ||
       pathname === '/dev/dashboard-calm' ||

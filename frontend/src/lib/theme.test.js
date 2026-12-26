@@ -79,10 +79,14 @@ describe('shared CSP-safe theme helpers (src/lib/theme.js)', () => {
   });
 
   it('identifies calm theme routes accurately', () => {
+    assert.equal(isCalmThemeRoute('/'), true);
+    assert.equal(isCalmThemeRoute('/dashboard'), true);
+    assert.equal(isCalmThemeRoute('/dashboard/unit/1/chapter/2'), true);
     assert.equal(isCalmThemeRoute('/dev/hero-calm'), true);
     assert.equal(isCalmThemeRoute('/dev/dashboard-calm'), true);
-    assert.equal(isCalmThemeRoute('/'), false);
-    assert.equal(isCalmThemeRoute('/dashboard'), false);
+    assert.equal(isCalmThemeRoute('/auth'), false);
+    assert.equal(isCalmThemeRoute('/privacy'), false);
+    assert.equal(isCalmThemeRoute('/update-password'), false);
   });
 
   it('applyTheme updates root data-theme, persists valid values, syncs meta when requested, and degrades gracefully on blocked storage', () => {

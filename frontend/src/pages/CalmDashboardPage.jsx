@@ -1,35 +1,36 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import { BookOpen, CheckSquare, FileSpreadsheet, FlaskConical } from 'lucide-react';
-import { supabase } from '../../lib/supabaseClient';
-import { CommandPalette } from '../../components/studio';
-import CalmTopBar from '../../components/dev/CalmTopBar';
-import ZpdFocusHome from '../../components/dev/ZpdFocusHome';
-import CalmSyllabusDrawer from '../../components/dev/CalmSyllabusDrawer';
-import CalmStudyWorkspace from '../../components/dev/CalmStudyWorkspace';
-import CalmTutorHost from '../../components/dev/CalmTutorHost';
-import { cleanStudentHeading } from '../../lib/studentModeText';
+import { supabase } from '../lib/supabaseClient';
+import { CommandPalette } from '../components/studio';
+import CalmTopBar from '../components/calm/CalmTopBar';
+import ZpdFocusHome from '../components/calm/ZpdFocusHome';
+import CalmSyllabusDrawer from '../components/calm/CalmSyllabusDrawer';
+import CalmStudyWorkspace from '../components/calm/CalmStudyWorkspace';
+import CalmTutorHost from '../components/calm/CalmTutorHost';
+import { cleanStudentHeading } from '../lib/studentModeText';
 import {
   canUseTeacherDevMode,
   isOpenPreviewMode,
   isPreviewGuestSession,
   resolveTeacherDevMode,
-} from '../../lib/authHelpers';
+} from '../lib/authHelpers';
 import {
   applyTheme,
+  isCalmThemeRoute,
   resolveInitialTheme,
   restoreLegacyDarkTheme,
   subscribeToThemeChanges,
   toggleCalmTheme,
-} from '../../lib/theme';
+} from '../lib/theme';
 import {
   CALM_TUTOR_WIDTH_STORAGE_KEY,
   CHAPTER_1_ID,
   buildCalmSyllabusGroups,
   computeZpdFocusState,
   getCalmDashboardTitle,
-} from '../../lib/zpdFocusLogic';
-import { useCalmChapterData } from '../../lib/useCalmChapterData';
+} from '../lib/zpdFocusLogic';
+import { useCalmChapterData } from '../lib/useCalmChapterData';
 import './dashboardCalm.css';
 
 const VALID_SECTIONS = new Set(['lessons', 'practicals', 'worksheets', 'quiz']);
@@ -45,8 +46,9 @@ function readInitialTutorWidth() {
   }
 }
 
-export default function DashboardCalmPreview({ session = null, isOpenPreview = false }) {
+export default function CalmDashboardPage({ session = null, isOpenPreview = false }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { chapterId: routeChapterId } = useParams();
   const navigate = useNavigate();
   const currentUser = session?.user || null;
   const openPreviewActive = isOpenPreview || isOpenPreviewMode();
@@ -71,18 +73,27 @@ export default function DashboardCalmPreview({ session = null, isOpenPreview = f
     });
     return () => {
       unsubscribe();
-      restoreLegacyDarkTheme();
+      if (typeof window === 'undefined' || !isCalmThemeRoute(window.location.pathname)) {
+        restoreLegacyDarkTheme();
+      }
     };
   }, []);
 
   // View state: 'focus' (D2 ZPD Launchpad) vs 'study' (Active Study Shell)
-  const initialMode = searchParams.get('mode') === 'study' ? 'study' : 'focus';
+  const initialMode = routeChapterId || searchParams.get('mode') === 'study' ? 'study' : 'focus';
   const rawSection = searchParams.get('section') || 'lessons';
   const initialSection = VALID_SECTIONS.has(rawSection) ? rawSection : 'lessons';
 
   const [viewMode, setViewMode] = useState(initialMode);
   const [activeSection, setActiveSection] = useState(initialSection);
-  const [activeChapterId, setActiveChapterId] = useState(CHAPTER_1_ID);
+  const [activeChapterId, setActiveChapterId] = useState(routeChapterId || CHAPTER_1_ID);
+
+  useEffect(() => {
+    if (routeChapterId) {
+      setActiveChapterId(routeChapterId);
+      setViewMode('study');
+    }
+  }, [routeChapterId]);
 
   // Calm chrome defaults: Syllabus Drawer & Hybrid D2 AI Tutor start collapsed (0px side chrome)
   const [isSyllabusOpen, setIsSyllabusOpen] = useState(false);

@@ -313,7 +313,7 @@ export default function InteractiveKinematicsGraph({
         <div className="flex items-center justify-between text-[11.5px] font-studio-mono text-[#8A8F98]">
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full" style={{ backgroundColor: traceColor }} />
-            <span className="text-[#F5F5F5]">{isVT ? 'Velocity-Time (v-t)' : 'Distance-Time (d-t)'}</span>
+            <span className="text-[#F5F5F5]">{isVT ? 'Velocity-Time (v-t)' : 'Distance-Time Graph'}</span>
           </span>
           <span className="tabular-nums text-[#9CA3AF]">
             t = {currentTime.toFixed(1)} s · {isVT ? `v = ${currentVelocity.toFixed(1)} m/s` : `s = ${currentDistance.toFixed(1)} m`}

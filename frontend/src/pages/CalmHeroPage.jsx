@@ -11,16 +11,17 @@ import {
   Sparkles,
   Sun,
 } from 'lucide-react';
-import { EduvleBrandMark } from '../../components/Navbar';
-import CalmMotionPreview from '../../components/dev/CalmMotionPreview';
-import { isOpenPreviewMode } from '../../lib/authHelpers';
+import { EduvleBrandMark } from '../components/Navbar';
+import CalmMotionPreview from '../components/calm/CalmMotionPreview';
+import { isOpenPreviewMode } from '../lib/authHelpers';
 import {
   applyTheme,
+  isCalmThemeRoute,
   resolveInitialTheme,
   restoreLegacyDarkTheme,
   subscribeToThemeChanges,
   toggleCalmTheme,
-} from '../../lib/theme';
+} from '../lib/theme';
 import './heroCalm.css';
 
 const SESSION_STEPS = [
@@ -123,7 +124,7 @@ const ADULTS_ITEMS = [
   },
 ];
 
-export default function HeroCalmPreview({
+export default function CalmHeroPage({
   session = null,
   isOpenPreview = false,
   previewTarget = '/auth',
@@ -140,7 +141,7 @@ export default function HeroCalmPreview({
     setTheme((prev) => toggleCalmTheme(prev));
   };
 
-  // Sync DOM attribute + <meta> tags while mounted; restore dark defaults on unmount so live `/` stays dark.
+  // Sync DOM attribute + <meta> tags while mounted; restore dark defaults only when leaving calm routes.
   useEffect(() => {
     applyTheme(theme, { persist: false, syncMeta: true });
   }, [theme]);
@@ -151,7 +152,9 @@ export default function HeroCalmPreview({
     });
     return () => {
       unsubscribe();
-      restoreLegacyDarkTheme();
+      if (typeof window === 'undefined' || !isCalmThemeRoute(window.location.pathname)) {
+        restoreLegacyDarkTheme();
+      }
     };
   }, []);
 
@@ -292,6 +295,13 @@ export default function HeroCalmPreview({
               <p className="text-sm sm:text-base hero-calm-muted-text leading-relaxed text-pretty m-0">
                 Start with interactive graphs and the Ramp Lab practical, then check your method at your own pace.
               </p>
+              <a
+                href="/topics/movement-and-position/"
+                className="hero-calm-muted-link"
+              >
+                <span>Read Chapter 1 Study Guide</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </a>
             </div>
 
             <ol role="list" className="hero-calm-blocks-grid">
@@ -411,6 +421,12 @@ export default function HeroCalmPreview({
             <span className="font-display font-semibold hero-calm-heading-text">
               EDUVLE
             </span>
+            <a
+              href="/topics/movement-and-position/"
+              className="hero-calm-footer-link"
+            >
+              Chapter 1 Study Guide
+            </a>
             <Link to="/privacy" className="hero-calm-footer-link">
               Privacy Policy
             </Link>
@@ -439,12 +455,6 @@ export default function HeroCalmPreview({
               )}
               <span>{isLight ? 'Dark Mode' : 'Light Mode'}</span>
             </button>
-
-            {import.meta.env.DEV && (
-              <Link to="/" className="hero-calm-footer-link font-mono text-xs">
-                Compare: live /
-              </Link>
-            )}
           </div>
         </div>
       </footer>

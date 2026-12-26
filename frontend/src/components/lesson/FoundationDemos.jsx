@@ -189,9 +189,9 @@ export function ClassroomLoopDemo({ block, onSyncTutor, calmVariant = false }) {
         {calmVariant && (
           <p className="text-[0.875rem] text-[#C8CDD5] leading-snug m-0">
             {isBackAtStart ? (
-              <>Back at start: you walked <strong className="text-[#F5F5F5]">24.0 m</strong> around the room, yet straight-line displacement is <strong className="text-[#FF6B35]">0.0 m</strong>.</>
+              <>Back at start: you walked <strong className="text-[var(--calm-cta,#00D4AA)]">24.0 m</strong> around the room, yet straight-line <strong className="text-[#FF6B35]">displacement</strong> is <strong className="text-[#FF6B35]">0.0 m</strong>.</>
             ) : (
-              <>Walk a <strong className="text-[#F5F5F5]">24 m</strong> classroom loop back to start: <strong className="text-[#F5F5F5]">distance</strong> adds up along the path, while <strong className="text-[#FF6B35]">displacement</strong> is the straight arrow from Start.</>
+              <>Walk a <strong className="text-[#F5F5F5]">24 m</strong> classroom loop back to start: <strong className="text-[var(--calm-cta,#00D4AA)]">distance</strong> adds up along the path, while <strong className="text-[#FF6B35]">displacement</strong> is the straight arrow from Start.</>
             )}
           </p>
         )}

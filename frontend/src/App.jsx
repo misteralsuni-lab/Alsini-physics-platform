@@ -8,27 +8,17 @@ import {
   isOpenPreviewMode,
 } from './lib/authHelpers';
 import Navbar from './components/Navbar';
-import Hero from './components/Hero';
-import Features from './components/Features';
-import Philosophy from './components/Philosophy';
-import Protocol from './components/Protocol';
-import CTA from './components/CTA';
 import Footer from './components/Footer';
+import CalmHeroPage from './pages/CalmHeroPage';
 
 // Route-level code splitting so public landing route `/` stays lean
 const Auth = lazy(() => import('./components/Auth'));
 const UpdatePassword = lazy(() => import('./components/UpdatePassword'));
 const PrivacyPolicy = lazy(() => import('./components/PrivacyPolicy'));
-const VLEDashboard = lazy(() => import('./components/VLEDashboard'));
+const CalmDashboardPage = lazy(() => import('./pages/CalmDashboardPage'));
 const RampLabPrototype = lazy(() => import('./components/practical/RampLabPrototype'));
 const StudioShellPreview = import.meta.env.DEV
   ? lazy(() => import('./pages/dev/StudioShellPreview'))
-  : null;
-const HeroCalmPreview = import.meta.env.DEV
-  ? lazy(() => import('./pages/dev/HeroCalmPreview'))
-  : null;
-const DashboardCalmPreview = import.meta.env.DEV
-  ? lazy(() => import('./pages/dev/DashboardCalmPreview'))
   : null;
 const MotionCasesDemo = import.meta.env.DEV
   ? lazy(() => import('./pages/dev/MotionCasesDemo'))
@@ -80,19 +70,9 @@ class ErrorBoundary extends Component {
   }
 }
 
-const Home = ({ isOpenPreview = false }) => (
-  <main>
-    <Hero isOpenPreview={isOpenPreview} />
-    <Features />
-    <Philosophy />
-    <Protocol />
-    <CTA isOpenPreview={isOpenPreview} />
-  </main>
-);
-
 const RouteFallback = () => (
   <div
-    className="min-h-screen bg-[#050505] flex items-center justify-center"
+    className="min-h-screen bg-[var(--calm-ground,#050505)] flex items-center justify-center"
     role="status"
     aria-label="Loading EDUVLE view"
   >
@@ -105,8 +85,10 @@ const RouteFallback = () => (
 const AppContent = ({ session }) => {
   const location = useLocation();
   const isOpenPreview = isOpenPreviewMode(import.meta.env);
+  const isHomeRoute = location.pathname === '/';
   const isAuthPage = location.pathname === '/auth' || location.pathname === '/update-password';
-  const isDashboard = location.pathname.startsWith('/dashboard');
+  const isDashboard =
+    location.pathname === '/dashboard' || location.pathname.startsWith('/dashboard/');
   const isRampLabRoute = location.pathname === '/dev/ramp-lab';
   const isDevStudioRoute = import.meta.env.DEV && location.pathname === '/dev/studio-shell';
   const isDevHeroCalmRoute = import.meta.env.DEV && location.pathname === '/dev/hero-calm';
@@ -118,24 +100,16 @@ const AppContent = ({ session }) => {
     import.meta.env.DEV && location.pathname === '/dev/motion-cases-demo';
   const isStudioViewport = isDashboard || isDevStudioRoute || isRampLabRoute || isDevDashboardCalmRoute;
   const hideGlobalNavAndFooter =
-    isAuthPage || isStudioViewport || isDevHeroCalmRoute || isDevMotionCasesRoute;
+    isHomeRoute || isAuthPage || isStudioViewport || isDevHeroCalmRoute || isDevMotionCasesRoute;
   const canOpenStudio = canAccessStudio(session, isOpenPreview);
   const canAccessRampLab = canAccessRampLabRoute(session, import.meta.env.DEV, isOpenPreview);
 
   // Keep document title synchronized on SPA route changes (WCAG 2.4.2)
   useEffect(() => {
-    if (location.pathname.startsWith('/dashboard')) {
-      document.title = 'Physics Studio | EDUVLE';
+    if (isDashboard || isDevDashboardCalmRoute) {
+      document.title = "Today's Focus | EDUVLE";
     } else if (location.pathname === '/dev/ramp-lab') {
       document.title = 'Spec 1.5 Ramp Lab (QA) | EDUVLE';
-    } else if (import.meta.env.DEV && location.pathname === '/dev/hero-calm') {
-      document.title = 'EDUVLE | Edexcel IGCSE Physics Learning Studio';
-    } else if (
-      import.meta.env.DEV &&
-      (location.pathname === '/dev/dashboard-calm' ||
-        location.pathname.startsWith('/dev/dashboard-calm/'))
-    ) {
-      document.title = "Today's Focus | EDUVLE";
     } else if (import.meta.env.DEV && location.pathname === '/dev/motion-cases-demo') {
       document.title = 'Motion Cases Pedagogy Demo | EDUVLE';
     } else if (location.pathname === '/auth') {
@@ -147,14 +121,14 @@ const AppContent = ({ session }) => {
     } else {
       document.title = 'EDUVLE | Edexcel IGCSE Physics Learning Studio';
     }
-  }, [location.pathname]);
+  }, [location.pathname, isDashboard, isDevDashboardCalmRoute]);
 
   return (
     <div
       className={
         isStudioViewport
-          ? 'relative h-dvh w-screen overflow-hidden bg-[#050505]'
-          : 'relative min-h-screen bg-[#050505] text-[#F5F5F5] selection:bg-[#00D4AA]/25 selection:text-[#F5F5F5]'
+          ? 'relative h-dvh w-screen overflow-hidden bg-[var(--calm-ground,#050505)]'
+          : 'relative min-h-screen bg-[var(--calm-ground,#050505)] text-[#F5F5F5] selection:bg-[#00D4AA]/25 selection:text-[#F5F5F5]'
       }
     >
       {!hideGlobalNavAndFooter && <Navbar session={session} isOpenPreview={isOpenPreview} />}
@@ -162,7 +136,13 @@ const AppContent = ({ session }) => {
         <Routes>
           <Route
             path="/"
-            element={session ? <Navigate to="/dashboard" replace /> : <Home isOpenPreview={isOpenPreview} />}
+            element={
+              session ? (
+                <Navigate to="/dashboard" replace />
+              ) : (
+                <CalmHeroPage session={session} isOpenPreview={isOpenPreview} />
+              )
+            }
           />
           <Route
             path="/auth"
@@ -180,7 +160,7 @@ const AppContent = ({ session }) => {
             path="/dashboard"
             element={
               canOpenStudio ? (
-                <VLEDashboard session={session} isOpenPreview={isOpenPreview} />
+                <CalmDashboardPage session={session} isOpenPreview={isOpenPreview} />
               ) : (
                 <Navigate to="/auth" state={{ from: location.pathname }} replace />
               )
@@ -211,16 +191,16 @@ const AppContent = ({ session }) => {
               element={<StudioShellPreview />}
             />
           )}
-          {import.meta.env.DEV && HeroCalmPreview && (
+          {import.meta.env.DEV && (
             <Route
               path="/dev/hero-calm"
-              element={<HeroCalmPreview session={session} isOpenPreview={isOpenPreview} />}
+              element={<CalmHeroPage session={session} isOpenPreview={isOpenPreview} />}
             />
           )}
-          {import.meta.env.DEV && DashboardCalmPreview && (
+          {import.meta.env.DEV && (
             <Route
               path="/dev/dashboard-calm/*"
-              element={<DashboardCalmPreview session={session} isOpenPreview={isOpenPreview} />}
+              element={<CalmDashboardPage session={session} isOpenPreview={isOpenPreview} />}
             />
           )}
           {import.meta.env.DEV && MotionCasesDemo && (
