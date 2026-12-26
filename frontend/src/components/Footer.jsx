@@ -55,7 +55,7 @@ export default function Footer() {
               </li>
               <li>
                 <a
-                  href="/guides/chapter-1-movement-and-position/"
+                  href="/topics/movement-and-position/"
                   className="inline-flex items-center min-h-[32px] hover:text-[#00D4AA] transition-colors"
                 >
                   Chapter 1 Study Guide (Static)

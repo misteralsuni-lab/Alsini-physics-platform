@@ -1,14 +1,20 @@
 #!/usr/bin/env node
 /**
- * Deterministic extractor for Chapter 1's published student-safe SEO guide,
- * sitemap.xml, and robots.txt drafts.
+ * Build static, student-safe SEO pages, robots.txt, and sitemap.xml.
  *
  * Source of truth: content/lessons/G9-T1-W1-movement-and-position-slides.md
- * Enforces:
- * - Strict Edexcel 4XPH1 Ch. 1 specification boundary (Specs 1.3-1.10 only)
- * - Zero inline <script>, zero inline event handlers (CSP script-src 'self')
- * - Zero Unicode em dashes (U+2014), zero teacher jargon, zero internal codes
- * - AI Tutor and Deep Quiz remain strictly sign-in only (/auth)
+ * Output:
+ *   - frontend/public/topics/movement-and-position/index.html
+ *   - frontend/public/robots.txt
+ *   - frontend/public/sitemap.xml
+ *
+ * Guardrails enforced fail-closed:
+ *   - Zero inline executable <script>, zero inline style attributes, zero on* handlers
+ *   - Strict Edexcel 4XPH1 Ch. 1 boundary (Specs 1.3-1.10 only)
+ *   - Zero secrets, zero internal IDs ([EQ-...], [BLK-...]), zero delta-t/d/v,
+ *     zero em dashes (U+2014), zero forbidden Ch. 1 terms (50 Hz, ticker, force, drag)
+ *   - BreadcrumbList JSON-LD emitted as non-executable <script type="application/ld+json">
+ *     (data block allowed under CSP script-src 'self')
  */
 
 import fs from 'node:fs';
@@ -18,12 +24,13 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
 export const DEFAULT_SITE_ORIGIN = 'https://eduvle.vercel.app';
-export const GUIDE_PATH = '/guides/chapter-1-movement-and-position/';
+export const TOPIC_PATH = '/topics/movement-and-position/';
 
 const FORBIDDEN_STUDENT_PATTERNS = [
   { id: 'out-of-spec-hz', re: /\b50\s*hz\b|\bhz\b|\bfrequency\b/i },
-  { id: 'out-of-spec-ticker', re: /ticker[- ]?timer|10-space|dot[- ]space/i },
-  { id: 'out-of-spec-later-unit', re: /\bF\s*=\s*m\s*a\b|\bmomentum\b|\bwavelength\b|\bspec\s*1\.1\b/i },
+  { id: 'out-of-spec-ticker', re: /ticker|10-space|dot[- ]?space/i },
+  { id: 'out-of-spec-force-drag', re: /\bforces?\b|\bdrag\b|\bF\s*=\s*m\s*a\b|\bmomentum\b|\bwavelength\b|\bspec\s*1\.1\b/i },
+  { id: 'delta-notation', re: /\u0394\s*[tdsv]|\\Delta\s*[tdsv]|delta[- ]?[tdsv]\b/i },
   { id: 'teacher-jargon', re: /\bI Do\b|\bWe Do\b|\bYou Do\b|\bMWB Check\b|\bDecision gate\b|<80%|inputs\/edexcel/i },
   { id: 'internal-code', re: /\b(?:EQ|BLK|EXM|WE|PRC|SRC|FIG|TAB|QN|SPEC)-[A-Z0-9.-]+/i },
   { id: 'em-dash', re: /\u2014/ },
@@ -38,17 +45,14 @@ export function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-function stripEmDashes(text) {
-  return String(text ?? '').replace(/\s*\u2014\s*/g, ': ');
-}
-
 function cleanStudentInlineText(raw) {
-  let text = stripEmDashes(raw)
+  let text = String(raw ?? '')
+    .replace(/\s*\u2014\s*/g, ': ')
     .replace(/\[(?:EQ|BLK|EXM|WE|PRC|SRC|FIG|TAB|QN|SPEC)-[A-Z0-9.-]+\]/gi, '')
     .replace(/\s*\(\s*\d+\.\d+(?:[\s,–-]+\d+\.\d+)*\s*\)/g, '')
     .trim();
 
-  // Normalize simple value+unit LaTeX to clean plain text (no double copy-paste)
+  // Convert simple value+unit LaTeX into crisp plain text (no copy-paste doubling)
   text = text
     .replace(/\$([a-zA-Z])\s*=\s*(-?\d+(?:\.\d+)?)\s*\\text\{\s*([^}]+?)\s*\}\$/g, '$1 = $2 $3')
     .replace(/\$(-?\d+(?:\.\d+)?)\s*\\text\{\s*([^}]+?)\s*\}\$/g, '$1 $2')
@@ -74,10 +78,10 @@ function formatMathToken(rawLatex) {
     return '<math display="inline"><mi>a</mi><mo>=</mo><mfrac><mrow><mi>v</mi><mo>-</mo><mi>u</mi></mrow><mi>t</mi></mfrac></math>';
   }
   if (/^a\s*=\s*\\dfrac\{\\Delta\s*v\}\{\\Delta\s*t\}$/.test(expr)) {
-    return '<math display="inline"><mi>a</mi><mo>=</mo><mfrac><mrow><mi>change in </mi><mi>v</mi></mrow><mrow><mi>change in </mi><mi>t</mi></mrow></mfrac></math>';
+    return '<math display="inline"><mi>a</mi><mo>=</mo><mfrac><mtext>change in velocity</mtext><mtext>time taken</mtext></mfrac></math>';
   }
   if (/^\\text\{speed\}\s*=\s*\\text\{gradient\}\s*=\s*\\dfrac\{\\Delta\s*d\}\{\\Delta\s*t\}$/.test(expr)) {
-    return '<math display="inline"><mtext>speed</mtext><mo>=</mo><mtext>gradient</mtext><mo>=</mo><mfrac><mtext>change in distance</mtext><mtext>change in time</mtext></mfrac></math>';
+    return '<math display="inline"><mtext>speed</mtext><mo>=</mo><mtext>gradient</mtext><mo>=</mo><mfrac><mtext>change in distance</mtext><mtext>time taken</mtext></mfrac></math>';
   }
   if (/^\\dfrac\{1\}\{2\}bh$/.test(expr)) {
     return '<math display="inline"><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>b</mi><mi>h</mi></math>';
@@ -97,15 +101,9 @@ function formatMathToken(rawLatex) {
   if (/^v\s*=\s*\\dfrac\{100\}\{12\.5\}\s*=\s*8\.0\\text\{\s*m\/s\}$/.test(expr)) {
     return '<math display="inline"><mi>v</mi><mo>=</mo><mfrac><mn>100</mn><mn>12.5</mn></mfrac><mo>=</mo><mn>8.0</mn><mspace width="0.25em"/><mtext>m/s</mtext></math>';
   }
-  if (/^a\s*=\s*\\dfrac\{128\}\{160\}\s*=\s*0\.80$/.test(expr)) {
-    return '<math display="inline"><mi>a</mi><mo>=</mo><mfrac><mn>128</mn><mn>160</mn></mfrac><mo>=</mo><mn>0.80</mn></math>';
-  }
   return escapeHtml(expr);
 }
 
-/**
- * Render safe markdown inline bold + LaTeX math into escaped HTML.
- */
 export function renderSafeInlineHtml(rawText) {
   const cleaned = cleanStudentInlineText(rawText);
   const tokens = [];
@@ -159,9 +157,6 @@ function parseOrderedSteps(sectionText) {
   return steps;
 }
 
-/**
- * Parse published student-safe Chapter 1 sections from the canonical Marp deck.
- */
 export function extractChapter1Data(marpMarkdown) {
   const slides = marpMarkdown.split(/\r?\n---\r?\n/);
   const findSlide = (headingPrefix) =>
@@ -244,10 +239,19 @@ export function extractChapter1Data(marpMarkdown) {
 
 export function validateStudentSafeHtml(html) {
   const failures = [];
-  if (/<script\b/i.test(html)) failures.push('Inline or external <script> tag detected');
+  // Allow only non-executable JSON-LD data blocks (<script type="application/ld+json">),
+  // rejecting any executable inline or external <script> tag.
+  const scriptTags = html.match(/<script\b[^>]*>/gi) || [];
+  for (const tag of scriptTags) {
+    if (!/^<script\s+type="application\/ld\+json"\s*>$/i.test(tag)) {
+      failures.push(`Executable or disallowed <script> tag detected: ${tag}`);
+    }
+  }
   if (/\son[a-z]+\s*=/i.test(html)) failures.push('Inline event handler attribute detected');
+  if (/\sstyle\s*=/i.test(html)) failures.push('Inline style attribute detected');
   if (/javascript:/i.test(html)) failures.push('javascript: URI detected');
   if (/<style\b/i.test(html)) failures.push('Inline <style> block detected');
+  if (/\\text\{|\\dfrac\{|\\times\b/.test(html)) failures.push('Raw LaTeX leaked into HTML');
 
   for (const { id, re } of FORBIDDEN_STUDENT_PATTERNS) {
     const match = html.match(re);
@@ -258,8 +262,28 @@ export function validateStudentSafeHtml(html) {
   return failures;
 }
 
-export function buildGuideHtml(data, { siteOrigin = DEFAULT_SITE_ORIGIN } = {}) {
-  const canonicalUrl = `${siteOrigin.replace(/\/$/, '')}${GUIDE_PATH}`;
+export function buildTopicHtml(data, { siteOrigin = DEFAULT_SITE_ORIGIN } = {}) {
+  const origin = siteOrigin.replace(/\/$/, '');
+  const canonicalUrl = `${origin}${TOPIC_PATH}`;
+
+  const breadcrumbJsonLd = JSON.stringify(
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'EDUVLE', item: `${origin}/` },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name: 'Movement and Position (Chapter 1)',
+          item: canonicalUrl,
+        },
+      ],
+    },
+    null,
+    2
+  ).replace(/</g, '\\u003c');
+
   const renderList = (items, tag = 'ul', cls = 'bullet-list') =>
     `<${tag} class="${cls}">\n${items
       .map((item) => `            <li>${renderSafeInlineHtml(item)}</li>`)
@@ -299,24 +323,24 @@ export function buildGuideHtml(data, { siteOrigin = DEFAULT_SITE_ORIGIN } = {}) 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#050505" />
-  <title>Chapter 1: Movement and Position Study Guide | Edexcel IGCSE Physics (4XPH1) | EDUVLE</title>
+  <title>Movement and Position (Chapter 1) | Edexcel IGCSE Physics 4XPH1 | EDUVLE</title>
   <meta
     name="description"
-    content="Student-safe Edexcel IGCSE Physics (4XPH1) Chapter 1 Movement and Position revision guide covering distance-time graphs, average speed, motion practical, acceleration, velocity-time graphs, and uniform acceleration (Specs 1.3 to 1.10)."
+    content="Student-safe Edexcel IGCSE Physics (4XPH1) Chapter 1 Movement and Position guide covering Spec 1.3 to 1.10: distance-time graphs, average speed, ramp motion practical, acceleration, velocity-time graphs, and uniform acceleration."
   />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="EDUVLE" />
-  <meta property="og:title" content="Chapter 1: Movement and Position | Edexcel IGCSE Physics Study Guide" />
+  <meta property="og:title" content="Movement and Position (Chapter 1) | Edexcel IGCSE Physics 4XPH1" />
   <meta
     property="og:description"
-    content="Complete student-safe Edexcel 4XPH1 Chapter 1 kinematics study guide covering Specs 1.3 to 1.10, stacked equations, practical method, and worked examples."
+    content="Free student-safe Edexcel 4XPH1 Chapter 1 kinematics summary (Specs 1.3 to 1.10) with stacked equations, ramp practical steps, and worked examples."
   />
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Chapter 1: Movement and Position | Edexcel IGCSE Physics Study Guide" />
+  <meta name="twitter:title" content="Movement and Position (Chapter 1) | Edexcel IGCSE Physics 4XPH1" />
   <meta
     name="twitter:description"
     content="Edexcel IGCSE Physics 4XPH1 Chapter 1 revision guide: d-t graphs, v-t graphs, motion practical, acceleration, and uniform acceleration."
@@ -327,13 +351,12 @@ export function buildGuideHtml(data, { siteOrigin = DEFAULT_SITE_ORIGIN } = {}) 
     href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/guides/chapter-1-guide.css" />
+  <link rel="stylesheet" href="/topics/seo.css" />
+  <script type="application/ld+json">
+${breadcrumbJsonLd}
+  </script>
 </head>
-<body itemscope itemtype="https://schema.org/LearningResource">
-  <meta itemprop="educationalLevel" content="Edexcel International GCSE (9-1)" />
-  <meta itemprop="learningResourceType" content="Study Guide" />
-  <meta itemprop="inLanguage" content="en" />
-
+<body>
   <a href="#guide-title" class="skip-link visually-hidden">Skip to main content</a>
 
   <header class="site-header">
@@ -348,9 +371,9 @@ export function buildGuideHtml(data, { siteOrigin = DEFAULT_SITE_ORIGIN } = {}) 
       <nav aria-label="Primary">
         <ul class="primary-nav__list">
           <li><a class="primary-nav__link" href="/">Home</a></li>
-          <li><a class="primary-nav__link" href="/guides/chapter-1-movement-and-position/" aria-current="page">Chapter 1 Guide</a></li>
+          <li><a class="primary-nav__link" href="/topics/movement-and-position/" aria-current="page">Chapter 1 Guide</a></li>
           <li><a class="primary-nav__link" href="/privacy">Privacy</a></li>
-          <li><a class="btn btn--primary" href="/auth">Sign In to Studio</a></li>
+          <li><a class="btn btn--primary" href="/dashboard">Open Free Interactive Chapter 1 -&gt;</a></li>
         </ul>
       </nav>
     </div>
@@ -358,24 +381,18 @@ export function buildGuideHtml(data, { siteOrigin = DEFAULT_SITE_ORIGIN } = {}) 
 
   <main class="guide-main">
     <nav class="breadcrumb" aria-label="Breadcrumb">
-      <ol class="breadcrumb__list" itemscope itemtype="https://schema.org/BreadcrumbList">
-        <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-          <a itemprop="item" href="/"><span itemprop="name">EDUVLE</span></a>
-          <meta itemprop="position" content="1" />
-        </li>
+      <ol class="breadcrumb__list">
+        <li><a href="/">EDUVLE</a></li>
         <li aria-hidden="true">/</li>
-        <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-          <span itemprop="name">Chapter 1: Movement and Position</span>
-          <meta itemprop="position" content="2" />
-        </li>
+        <li>Movement and Position (Chapter 1)</li>
       </ol>
     </nav>
 
     <section class="guide-hero">
       <p class="guide-eyebrow">Edexcel International GCSE Physics (4XPH1) &middot; Unit 1 &middot; Chapter 1</p>
-      <h1 id="guide-title" tabindex="-1" itemprop="name">Movement and Position Study Guide</h1>
-      <p class="guide-hero__lead" itemprop="description">
-        Complete student-safe revision guide for Edexcel IGCSE Physics Chapter 1 (Specs 1.3 to 1.10). Covers distance-time graphs, average speed, practical motion measurement, acceleration, velocity-time graphs, and uniform acceleration.
+      <h1 id="guide-title" tabindex="-1">Movement and Position Study Guide</h1>
+      <p class="guide-hero__lead">
+        Student-safe Edexcel IGCSE Physics Chapter 1 summary covering specification objectives 1.3 to 1.10: distance-time graphs, average speed, ramp motion practical, acceleration, velocity-time graphs, and uniform acceleration.
       </p>
       <ul class="meta-chips" aria-label="Chapter scope summary">
         <li class="meta-chip">Specs 1.3 to 1.10</li>
@@ -384,9 +401,10 @@ export function buildGuideHtml(data, { siteOrigin = DEFAULT_SITE_ORIGIN } = {}) 
         <li class="meta-chip">1 Core Practical (1.5)</li>
       </ul>
       <div class="hero-actions">
-        <a class="btn btn--primary" href="/auth">Sign In for AI Tutor &amp; Deep Quiz</a>
+        <a class="btn btn--primary" href="/dashboard">Open Free Interactive Chapter 1 -&gt;</a>
         <a class="btn btn--secondary" href="#equations">Jump to Formula Sheet</a>
       </div>
+      <p class="quiet-note">No account needed for lessons and virtual labs. Sign in free for AI hints and past-paper quizzes.</p>
     </section>
 
     <div class="guide-layout">
@@ -401,7 +419,7 @@ export function buildGuideHtml(data, { siteOrigin = DEFAULT_SITE_ORIGIN } = {}) 
           <li><a href="#part-4">6. Uniform Acceleration</a></li>
           <li><a href="#equations">7. Formula Summary</a></li>
           <li><a href="#examiner-notes">8. Examiner Insights</a></li>
-          <li><a href="#studio-access">9. AI Tutor &amp; Deep Quiz</a></li>
+          <li><a href="#studio-access">9. Interactive Studio &amp; AI Hints</a></li>
         </ol>
       </nav>
 
@@ -572,29 +590,29 @@ ${examinerCards}
         </section>
 
         <section id="studio-access" class="signin-gate guide-section--deferred">
-          <p class="section-kicker">Signed-In EDUVLE Studio</p>
-          <h2>Interactive Practice, AI Tutor &amp; Deep Quiz</h2>
-          <p>This static guide is open to all students for fast revision. Interactive coaching, mastery tracking, and full exam-style quizzes stay private inside your signed-in EDUVLE Studio.</p>
+          <p class="section-kicker">EDUVLE Interactive Studio</p>
+          <h2>Explore Interactive Labs &amp; Free Sign-In Coaching</h2>
+          <p>No account needed for lessons and virtual labs. Sign in free for AI hints and past-paper quizzes.</p>
           <div class="signin-grid">
             <div class="signin-card">
-              <span class="signin-card__badge">Sign-In Required</span>
+              <span class="signin-card__badge signin-card__badge--open">Open Preview</span>
+              <h3>Interactive Chapter 1 &amp; Virtual Labs</h3>
+              <p>Open interactive distance-time graphs, velocity-time graphs, and the ramp practical lab immediately.</p>
+            </div>
+            <div class="signin-card">
+              <span class="signin-card__badge">Free Sign-In</span>
               <h3>AI Physics Tutor</h3>
               <p>Ask step-by-step questions grounded in Chapter 1 equations, graphs, and mark-scheme wording.</p>
             </div>
             <div class="signin-card">
-              <span class="signin-card__badge">Sign-In Required</span>
-              <h3>Deep Chapter 1 Quiz</h3>
-              <p>Untimed exam-style questions with instant method feedback, equation checks, and calm progress saving.</p>
-            </div>
-            <div class="signin-card">
-              <span class="signin-card__badge">Sign-In Required</span>
-              <h3>Interactive Ramp Lab</h3>
-              <p>Adjust ramp angles, inspect live d-t and v-t graphs, and record repeatable light-gate runs.</p>
+              <span class="signin-card__badge">Free Sign-In</span>
+              <h3>Past-Paper Quizzes</h3>
+              <p>Untimed exam-style questions with instant method feedback, equation checks, and progress saving.</p>
             </div>
           </div>
           <div class="hero-actions">
-            <a class="btn btn--primary" href="/auth">Sign In to Unlock AI Tutor &amp; Deep Quiz</a>
-            <a class="btn btn--secondary" href="/">Explore EDUVLE Studio Overview</a>
+            <a class="btn btn--primary" href="/dashboard">Open Free Interactive Chapter 1 -&gt;</a>
+            <a class="btn btn--secondary" href="/auth">Sign In Free for AI Hints &amp; Quizzes</a>
           </div>
         </section>
       </article>
@@ -606,6 +624,7 @@ ${examinerCards}
       <p>EDUVLE &middot; Edexcel International GCSE Physics (4XPH1) Learning Studio.</p>
       <ul class="site-footer__links">
         <li><a href="/">Home</a></li>
+        <li><a href="/dashboard">Interactive Chapter 1</a></li>
         <li><a href="/auth">Student Sign In</a></li>
         <li><a href="/privacy">Privacy Policy</a></li>
       </ul>
@@ -619,16 +638,15 @@ ${examinerCards}
 export function buildRobotsTxt({ siteOrigin = DEFAULT_SITE_ORIGIN } = {}) {
   const origin = siteOrigin.replace(/\/$/, '');
   return [
-    '# EDUVLE Robots Policy (Draft)',
-    '# Public landing page, static study guides, and privacy policy are indexable.',
-    '# Authenticated studio, AI Tutor, Deep Quiz, auth flows, and dev routes stay disallowed.',
+    '# EDUVLE Robots Policy',
+    '# Public landing page, static topic guides, and privacy policy are indexable.',
+    '# Authentication and internal dev routes stay disallowed.',
     'User-agent: *',
     'Allow: /',
-    'Allow: /guides/',
+    'Allow: /topics/',
     'Allow: /privacy',
     'Disallow: /auth',
     'Disallow: /update-password',
-    'Disallow: /dashboard',
     'Disallow: /dev/',
     '',
     `Sitemap: ${origin}/sitemap.xml`,
@@ -643,7 +661,7 @@ export function buildSitemapXml({
   const origin = siteOrigin.replace(/\/$/, '');
   const urls = [
     { loc: `${origin}/`, changefreq: 'weekly', priority: '1.0' },
-    { loc: `${origin}${GUIDE_PATH}`, changefreq: 'monthly', priority: '0.9' },
+    { loc: `${origin}${TOPIC_PATH}`, changefreq: 'monthly', priority: '0.9' },
     { loc: `${origin}/privacy`, changefreq: 'yearly', priority: '0.4' },
   ];
 
@@ -665,7 +683,7 @@ ${entries}
 `;
 }
 
-export function generateChapter1SeoArtifacts({
+export function buildSeoPages({
   repoRoot = DEFAULT_REPO_ROOT,
   siteOrigin = DEFAULT_SITE_ORIGIN,
   lastmod = '2026-12-26',
@@ -679,7 +697,7 @@ export function generateChapter1SeoArtifacts({
   );
   const marpMarkdown = fs.readFileSync(sourcePath, 'utf8');
   const data = extractChapter1Data(marpMarkdown);
-  const html = buildGuideHtml(data, { siteOrigin });
+  const html = buildTopicHtml(data, { siteOrigin });
 
   const violations = validateStudentSafeHtml(html);
   if (violations.length > 0) {
@@ -690,12 +708,12 @@ export function generateChapter1SeoArtifacts({
   const sitemapXml = buildSitemapXml({ siteOrigin, lastmod });
 
   const outputs = {
-    guideHtmlPath: path.join(
+    topicHtmlPath: path.join(
       repoRoot,
       'frontend',
       'public',
-      'guides',
-      'chapter-1-movement-and-position',
+      'topics',
+      'movement-and-position',
       'index.html'
     ),
     robotsPath: path.join(repoRoot, 'frontend', 'public', 'robots.txt'),
@@ -703,8 +721,8 @@ export function generateChapter1SeoArtifacts({
   };
 
   if (write) {
-    fs.mkdirSync(path.dirname(outputs.guideHtmlPath), { recursive: true });
-    fs.writeFileSync(outputs.guideHtmlPath, html, 'utf8');
+    fs.mkdirSync(path.dirname(outputs.topicHtmlPath), { recursive: true });
+    fs.writeFileSync(outputs.topicHtmlPath, html, 'utf8');
     fs.writeFileSync(outputs.robotsPath, robotsTxt, 'utf8');
     fs.writeFileSync(outputs.sitemapPath, sitemapXml, 'utf8');
   }
@@ -722,8 +740,8 @@ if (isCli) {
       ? process.argv[originArgIndex + 1]
       : process.env.SITE_ORIGIN || DEFAULT_SITE_ORIGIN;
 
-  const result = generateChapter1SeoArtifacts({ siteOrigin, write: true });
+  const result = buildSeoPages({ siteOrigin, write: true });
   console.log(
-    `Generated Chapter 1 SEO guide (${result.data.objectives.length} objectives, ${result.data.vocabulary.length} terms) + robots.txt + sitemap.xml`
+    `Built /topics/movement-and-position/ (${result.data.objectives.length} objectives, ${result.data.vocabulary.length} terms) + robots.txt + sitemap.xml`
   );
 }

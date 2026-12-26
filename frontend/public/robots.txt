@@ -1,13 +1,12 @@
-# EDUVLE Robots Policy (Draft)
-# Public landing page, static study guides, and privacy policy are indexable.
-# Authenticated studio, AI Tutor, Deep Quiz, auth flows, and dev routes stay disallowed.
+# EDUVLE Robots Policy
+# Public landing page, static topic guides, and privacy policy are indexable.
+# Authentication and internal dev routes stay disallowed.
 User-agent: *
 Allow: /
-Allow: /guides/
+Allow: /topics/
 Allow: /privacy
 Disallow: /auth
 Disallow: /update-password
-Disallow: /dashboard
 Disallow: /dev/
 
 Sitemap: https://eduvle.vercel.app/sitemap.xml
