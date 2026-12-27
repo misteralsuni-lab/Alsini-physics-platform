@@ -30,3 +30,6 @@ onboarding-video/**/*.log
 
 # Raw copyrighted past papers & Edexcel inputs (never commit)
 inputs/edexcel/
+
+# Supabase CLI distribution archive
+scratch/supabase.tar.gz
