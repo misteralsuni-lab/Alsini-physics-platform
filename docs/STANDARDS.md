@@ -7,7 +7,8 @@ This document is the single authoritative index of EDUVLE's automated repository
 - **Pre-commit / fast local loop (~5s):** `node scripts/guardrails.mjs --fast`
 - **Full local verification (includes backend pytest):** `node scripts/guardrails.mjs --full`
 - **Install versioned Git pre-commit hook:** `node scripts/install-hooks.mjs`
-- **Frontend lint & unit tests:** `npm --prefix frontend run lint` and `npm --prefix frontend run test:unit`
+- **Frontend lint, module boundaries & unit tests:** `npm --prefix frontend run lint`, `npm --prefix frontend run lint:boundaries`, and `npm --prefix frontend run test:unit`
+- **Agent browser verification protocol:** [docs/AGENT_BROWSER.md](./AGENT_BROWSER.md)
 - **Backend Content Gate CLI:** `py backend/pipeline/content_gate.py --source content/lessons/G9-T1-W1-movement-and-position-slides.md`
 
 ## Enforced Guardrails Matrix
@@ -20,6 +21,8 @@ This document is the single authoritative index of EDUVLE's automated repository
 | **XSS & Unsafe DOM Sinks** | `eduvle/no-unsafe-dom-sink` + core `no-eval` / `no-script-url` | Zero `dangerouslySetInnerHTML`, `innerHTML`, `document.write`, `eval`, or `javascript:` URIs. |
 | **Secrets & Deployment Hygiene** | `eduvle/no-client-secrets` + `checkTrackedArtifactsAndSecrets` | Zero client server-keys, raw tokens, tracked `.env` / `.vercel` / `inputs/edexcel/`; `render.yaml` secrets use `sync: false`. |
 | **Backend URL & CORS Hardening** | `eduvle/no-hardcoded-backend-url` + `checkBackendSecurity` | Use `API_BASE` from `src/lib/apiClient.js`; never set wildcard `allow_origins=["*"]` or omit `safe_error_middleware` / `HTTPBearer`. |
+| **Frontend Module Boundaries** | `dependency-cruiser` (`frontend/.dependency-cruiser.cjs`) + `checkFrontendModuleBoundaries` | Zero circular imports in `frontend/src/`; non-hook `src/lib/**` cannot import React/Three/UI; `three` restricted to lazy 3D labs (`RampBench3D*`); `src/components/**` cannot import `src/pages/**`; production code cannot import `dev/` or `*.test.*`. |
+| **Backend Import Boundaries** | `checkBackendImportBoundaries` (Python AST) | `backend/pipeline/**` cannot import `backend.main`; `backend/main.py` must use `backend.quiz_subsystem` rather than private quiz internals. |
 | **Bloated & Shallow Files** | `eduvle/no-bloated-or-shallow-file` + `checkFileSizeRatchetAndShallowFiles` | New files: FE $\le 500$ lines (tests $\le 600$), BE $\le 600$ (tests $\le 800$), ADRs $\le 60$, `AGENTS.md` $\le 150$. Pre-existing oversized files are capped by `scripts/guardrails-baseline.json` (ratchet down only). Zero 1-export pass-through wrappers or stub `.py` files. |
 | **Stale Artifacts & Doc Sprawl** | `checkStandardsHygiene` + `checkTrackedArtifactsAndSecrets` | No `dbg*.mjs`, `build-log.txt`, or unarchived root/top-level `HANDOFF_SESSION_*.md` / `docs/gemini.md`. |
 

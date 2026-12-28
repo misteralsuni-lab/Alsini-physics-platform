@@ -7,6 +7,7 @@ import {
   checkTrackedArtifactsAndSecrets,
   checkBackendSecurity,
   checkBackendImportBoundaries,
+  checkFrontendModuleBoundaries,
   checkFileSizeRatchetAndShallowFiles,
   checkStandardsHygiene,
 } from './guardrails.mjs';
@@ -164,5 +165,36 @@ describe('scripts/guardrails.mjs', () => {
     assert.equal(mRes.passed, false);
     assert.equal(mRes.failures.length, 5);
     assert.ok(mRes.failures.every((f) => f.includes('must not bypass backend.quiz_subsystem')));
+  });
+
+  it('checkFrontendModuleBoundaries passes on clean layers and blocks lib->UI, component->page, prod->dev, and cycles', () => {
+    const configSource = fs.readFileSync(
+      path.resolve('frontend/.dependency-cruiser.cjs'),
+      'utf8'
+    );
+
+    const clean = makeTempRepo({
+      'frontend/.dependency-cruiser.cjs': configSource,
+      'frontend/src/lib/eduvleGraphMath.js': 'export const scale = 1;\n',
+      'frontend/src/components/Graph.jsx': "import { scale } from '../lib/eduvleGraphMath.js';\nexport const Graph = () => scale;\n",
+      'frontend/src/pages/Studio.jsx': "import { Graph } from '../components/Graph.jsx';\nexport const Studio = () => Graph();\n",
+    });
+    const cleanRes = checkFrontendModuleBoundaries(clean);
+    assert.equal(cleanRes.passed, true, cleanRes.failures.join('\n'));
+
+    const dirty = makeTempRepo({
+      'frontend/.dependency-cruiser.cjs': configSource,
+      'frontend/src/lib/eduvleGraphMath.js': "import { Graph } from '../components/Graph.jsx';\nexport const x = [Graph];\n",
+      'frontend/src/components/Graph.jsx': "import { Studio } from '../pages/Studio.jsx';\nexport const Graph = () => Studio;\n",
+      'frontend/src/pages/Studio.jsx': "import { DevDemo } from './dev/DevDemo.jsx';\nexport const Studio = () => DevDemo;\n",
+      'frontend/src/pages/dev/DevDemo.jsx': 'export const DevDemo = 1;\n',
+    });
+    const dirtyRes = checkFrontendModuleBoundaries(dirty);
+    assert.equal(dirtyRes.passed, false);
+    assert.equal(dirtyRes.name, 'frontend-boundaries');
+    const combined = dirtyRes.failures.join('\n');
+    assert.ok(combined.includes('pure-lib-no-react-or-ui'), combined);
+    assert.ok(combined.includes('components-no-pages-imports'), combined);
+    assert.ok(combined.includes('no-dev-imports-in-prod'), combined);
   });
 });

@@ -245,6 +245,53 @@ export function checkBackendImportBoundaries(repoRoot = DEFAULT_REPO_ROOT) {
   return { name: 'backend-import-boundaries', passed: violations.length === 0, failures: violations, tips: [] };
 }
 
+export function checkFrontendModuleBoundaries(repoRoot = DEFAULT_REPO_ROOT) {
+  const frontendDir = path.join(repoRoot, 'frontend');
+  const configPath = path.join(frontendDir, '.dependency-cruiser.cjs');
+  const srcDir = path.join(frontendDir, 'src');
+
+  if (!fs.existsSync(configPath) || !fs.existsSync(srcDir)) {
+    return {
+      name: 'frontend-boundaries',
+      passed: false,
+      failures: ['Missing frontend/.dependency-cruiser.cjs or frontend/src directory.'],
+      tips: [],
+    };
+  }
+
+  const candidateBins = [
+    path.join(frontendDir, 'node_modules', 'dependency-cruiser', 'bin', 'dependency-cruiser.mjs'),
+    path.join(DEFAULT_REPO_ROOT, 'frontend', 'node_modules', 'dependency-cruiser', 'bin', 'dependency-cruiser.mjs'),
+  ];
+  const depcruiseBin = candidateBins.find((p) => fs.existsSync(p));
+  if (!depcruiseBin) {
+    return {
+      name: 'frontend-boundaries',
+      passed: false,
+      failures: ['dependency-cruiser is not installed in frontend/node_modules (run npm --prefix frontend ci).'],
+      tips: [],
+    };
+  }
+
+  const res = spawnSync(
+    process.execPath,
+    [depcruiseBin, 'src', '--config', '.dependency-cruiser.cjs', '--output-type', 'err'],
+    {
+      cwd: frontendDir,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    }
+  );
+  const ok = res.status === 0;
+  const output = `${res.stdout || ''}\n${res.stderr || ''}`.trim();
+  return {
+    name: 'frontend-boundaries',
+    passed: ok,
+    failures: ok ? [] : [output || `dependency-cruiser exited ${res.status}`],
+    tips: [],
+  };
+}
+
 export function checkFileSizeRatchetAndShallowFiles(repoRoot = DEFAULT_REPO_ROOT) {
   const failures = [];
   const tips = [];
@@ -377,6 +424,7 @@ export function runGuardrails({ mode = 'full', jsonOutput = false, repoRoot = DE
 
   if (mode !== 'backend') {
     results.push(
+      checkFrontendModuleBoundaries(repoRoot),
       runCommand('frontend-eslint', 'npm', ['--prefix', 'frontend', 'run', 'lint'], repoRoot),
       runCommand('frontend-unit-tests', 'npm', ['--prefix', 'frontend', 'run', 'test:unit'], repoRoot)
     );

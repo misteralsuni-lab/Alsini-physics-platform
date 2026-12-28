@@ -106,12 +106,88 @@ test('chapter1QuizLogic', async (t) => {
   await t.test('strips internal citation tags and hides provenance in Student Mode only', () => {
     const raw = '- **Apparatus [PRC-1.5]:** Measure distance with a metre ruler [EQ-CH1-01].';
     const studentCopy = formatQuizExplanationForMode(raw, false);
+    const defaultStudentCopy = formatQuizExplanationForMode(raw);
     const teacherCopy = formatQuizExplanationForMode(raw, true);
 
     assert.equal(studentCopy.includes('PRC-1.5'), false);
     assert.equal(studentCopy.includes('EQ-CH1-01'), false);
+    assert.equal(defaultStudentCopy.includes('PRC-1.5'), false);
     assert.equal(teacherCopy.includes('[PRC-1.5]'), true);
+    assert.equal(shouldRenderQuizProvenance(), false);
     assert.equal(shouldRenderQuizProvenance(false), false);
     assert.equal(shouldRenderQuizProvenance(true), true);
+  });
+
+  await t.test('kills mutation edge cases in filtering, mastery aggregation, validation, and tutor state', () => {
+    // Non-written typeGroup filtering (mcq & calculation)
+    assert.deepEqual(
+      filterQuizQuestions(SAMPLE_QUESTIONS, { typeGroup: 'mcq' }).map((q) => q.question_id),
+      ['ch1-q01']
+    );
+    assert.deepEqual(
+      filterQuizQuestions(SAMPLE_QUESTIONS, { typeGroup: 'calculation' }).map((q) => q.question_id),
+      ['ch1-q02']
+    );
+
+    // summarizeQuizMastery edge cases: null resultsMap, error result, total_marks clamping, 0-mark question, empty list
+    const nullMapSummary = summarizeQuizMastery(SAMPLE_QUESTIONS, null);
+    assert.equal(nullMapSummary.answeredQuestions, 0);
+    assert.equal(nullMapSummary.earnedMarks, 0);
+
+    const emptySummary = summarizeQuizMastery([], {});
+    assert.equal(emptySummary.masteryPercent, 0);
+    assert.equal(emptySummary.fullMarkQuestions, 0);
+
+    const edgeQuestions = [
+      { question_id: 'q-zero', max_score: 0 },
+      { question_id: 'q-err', max_score: 2 },
+      { question_id: 'q-bigger-total', max_score: 2 },
+      { question_id: 'q-no-total', max_score: 3 },
+    ];
+    const edgeSummary = summarizeQuizMastery(edgeQuestions, {
+      'q-zero': { marks_awarded: 0, total_marks: 0 },
+      'q-err': { isError: true, marks_awarded: 2, total_marks: 2 },
+      'q-bigger-total': { marks_awarded: 3, total_marks: 4 },
+      'q-no-total': { marks_awarded: 3 },
+    });
+    assert.equal(edgeSummary.answeredQuestions, 3);
+    assert.equal(edgeSummary.fullMarkQuestions, 1); // only q-no-total (q-zero has total=0, q-bigger-total has 3<4)
+    assert.equal(edgeSummary.earnedMarks, 6);
+    assert.equal(edgeSummary.totalAvailableMarks, 7);
+
+    // validateQuizDraftAnswer: distinct MCQ vs written messages, invalid option, empty options list
+    const emptyMcq = validateQuizDraftAnswer(SAMPLE_QUESTIONS[0], '');
+    assert.equal(emptyMcq.valid, false);
+    assert.match(emptyMcq.message, /Select one option/i);
+
+    const invalidMcq = validateQuizDraftAnswer(SAMPLE_QUESTIONS[0], 'z');
+    assert.equal(invalidMcq.valid, false);
+    assert.match(invalidMcq.message, /listed options/i);
+
+    const noOptionsMcq = validateQuizDraftAnswer(
+      { question_type: 'mcq', options: [] },
+      'a'
+    );
+    assert.equal(noOptionsMcq.valid, true);
+
+    const emptyWritten = validateQuizDraftAnswer(SAMPLE_QUESTIONS[1], '  ');
+    assert.equal(emptyWritten.valid, false);
+    assert.match(emptyWritten.message, /Write your physics working/i);
+
+    // buildQuizTutorInteractiveState: omit score when result is null, errored, or missing numeric marks_awarded
+    const noResultState = buildQuizTutorInteractiveState({ question: SAMPLE_QUESTIONS[0] });
+    assert.equal('score' in noResultState.quiz, false);
+
+    const errorResultState = buildQuizTutorInteractiveState({
+      question: SAMPLE_QUESTIONS[0],
+      result: { isError: true, marks_awarded: 1 },
+    });
+    assert.equal('score' in errorResultState.quiz, false);
+
+    const nonNumericResultState = buildQuizTutorInteractiveState({
+      question: SAMPLE_QUESTIONS[0],
+      result: { isError: false, marks_awarded: '1' },
+    });
+    assert.equal('score' in nonNumericResultState.quiz, false);
   });
 });
